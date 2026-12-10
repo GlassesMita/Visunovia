@@ -106,7 +106,10 @@ async function brandMac(bundle, project, manifest) {
   const plist = path.join(bundle, 'Contents', 'Info.plist')
   const version = String(manifest.version).match(/^\d+(?:\.\d+){0,2}/)?.[0] || '1.0'
   const icon = gameIcon(project, 'icns')
-  const fields = { CFBundleDisplayName: manifest.title, CFBundleName: manifest.title, CFBundleShortVersionString: version }
+  // 只改展示名，不改 CFBundleName：Electron 在 macOS 上按 CFBundleName 查找
+  // `Contents/Frameworks/<CFBundleName> Helper.app`，改掉会让导出的 .app 启动即
+  // FATAL "Unable to find helper app"（helper 仍是模板里的 VisunoviaPlayer Helper）。
+  const fields = { CFBundleDisplayName: manifest.title, CFBundleShortVersionString: version }
   if (icon) {
     await fsp.copyFile(icon, path.join(bundle, 'Contents/Resources/game.icns'))
     fields.CFBundleIconFile = 'game.icns'

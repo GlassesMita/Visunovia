@@ -61,6 +61,17 @@ function positionalPackagePath() {
     .find((argument) => argument.toLowerCase().endsWith('.vnpkg') && !skip.has(argument.toLowerCase())) || null
 }
 
+// 无界面模式在 `app.exit()` 前必须把报告同步写到 stdout：stdout 是管道时，
+// console.log 的异步 flush 可能还没完成进程就退出，CI 解析到空/截断 JSON。
+function writeHeadlessReport(report) {
+  const text = `${JSON.stringify(report)}\n`
+  try {
+    fs.writeSync(1, text)
+  } catch {
+    process.stdout.write(text)
+  }
+}
+
 // 无界面模式在主进程静态校验；动态过图在独立子进程解释图数据和受限指令。
 async function runHeadless() {
   const selftest = process.argv.includes('--selftest')
@@ -104,7 +115,7 @@ async function runHeadless() {
         // PKG-6：空包不再通过——至少要有一个场景
         if (!Array.isArray(manifest.scenes) || manifest.scenes.length === 0) {
           report.error = '包内没有任何场景，校验失败'
-          console.log(JSON.stringify(report, null, 2))
+          writeHeadlessReport(report)
           app.exit(1)
           return
         }
@@ -117,7 +128,7 @@ async function runHeadless() {
         report.coverage = walkthrough.coverage || {}
         report.ok = report.routes.length > 0 && report.routes.every((route) => route.ok === true)
       }
-      console.log(JSON.stringify(report, null, 2))
+      writeHeadlessReport(report)
       app.exit(report.ok ? 0 : 1)
     } finally {
       await source.close()
@@ -125,7 +136,7 @@ async function runHeadless() {
   } catch (error) {
     report.ok = false
     report.error = `${error?.code || ''} ${error?.message || error}`.trim()
-    console.log(JSON.stringify(report, null, 2))
+    writeHeadlessReport(report)
     app.exit(error instanceof PackageError ? 3 : 1)
   }
 }
