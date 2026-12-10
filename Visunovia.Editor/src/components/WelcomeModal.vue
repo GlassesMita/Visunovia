@@ -8,6 +8,7 @@ import { openNativeDialog } from '@/utils/nativeDialog'
 
 const { t } = useLocalization()
 const projectImport = useProjectImport()
+const uiStore = useUIStore()
 
 const props = withDefaults(defineProps<{
   standalone?: boolean
@@ -40,9 +41,12 @@ function handleNewProject() {
     void window.visunoviaDesktop?.openEditorFromWelcome()
     return
   }
-  const uiStore = useUIStore()
   uiStore.closeWelcomeModal()
   uiStore.openNewProjectModal()
+}
+
+function handlePreferences() {
+  void window.visunoviaDesktop?.openPreferencesFromWelcome()
 }
 
 async function handleOpenProject() {
@@ -104,8 +108,8 @@ function handleKeydown(event: KeyboardEvent) {
         <div class="wm-left">
           <div class="wm-logo">
             <svg width="48" height="48" viewBox="0 0 48 48" fill="none">
-              <rect x="4" y="8" width="40" height="32" rx="4" fill="#1a1a2e" stroke="#3B82F6" stroke-width="2"/>
-              <path d="M14 20L20 26L34 12" stroke="#3B82F6" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+              <rect x="4" y="8" width="40" height="32" fill="var(--vn-surface-sunken)" stroke="var(--vn-focus-ring)" stroke-width="2"/>
+              <path d="M14 20L20 26L34 12" stroke="var(--vn-focus-ring)" stroke-width="3" stroke-linejoin="miter"/>
             </svg>
             <span class="wm-app-name">Visunovia</span>
           </div>
@@ -128,6 +132,14 @@ function handleKeydown(event: KeyboardEvent) {
                 <line x1="9" y1="14" x2="15" y2="14"/>
               </svg>
               <span>{{ t('Startup.OpenProject') }}</span>
+            </button>
+
+            <button class="wm-action-btn wm-btn-secondary" @click="handlePreferences">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 2a3 3 0 0 0-3 3v1.1a7 7 0 0 0-2.9 1.7l-1-.6a3 3 0 1 0-3 5.2l1 .6a7.3 7.3 0 0 0 0 3.4l-1 .6a3 3 0 1 0 3 5.2l1-.6A7 7 0 0 0 9 22.9V24a3 3 0 1 0 6 0v-1.1a7 7 0 0 0 2.9-1.7l1 .6a3 3 0 1 0 3-5.2l-1-.6a7.3 7.3 0 0 0 0-3.4l1-.6a3 3 0 1 0-3-5.2l-1 .6A7 7 0 0 0 15 6.1V5a3 3 0 0 0-3-3Z"/>
+                <circle cx="12" cy="14" r="2.5"/>
+              </svg>
+              <span>设置</span>
             </button>
           </div>
         </div>
@@ -188,8 +200,7 @@ function handleKeydown(event: KeyboardEvent) {
   bottom: 0;
   left: 0;
   z-index: 10000;
-  background: rgba(0, 0, 0, 0.65);
-  backdrop-filter: blur(8px);
+  background: var(--vn-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -197,66 +208,67 @@ function handleKeydown(event: KeyboardEvent) {
 
 .wm-overlay-standalone {
   top: 0;
+  background: var(--vn-bg);
 }
 
 /* ========== Window ========== */
 .wm-window {
   display: flex;
-  width: 720px;
-  min-height: 400px;
-  background: var(--md-sys-color-surface-container);
-  border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--md-sys-shape-corner-extra-large);
-  box-shadow: var(--md-sys-elevation-2);
+  width: min(740px, 100% - 32px);
+  min-height: min(410px, 100% - 24px);
+  background: var(--vn-bg-elevated);
+  border: 1px solid var(--vn-border-strong);
+  border-radius: 0;
+  box-shadow: var(--vn-shadow-2);
   overflow: hidden;
 }
 
 /* ========== Left Panel ========== */
 .wm-left {
-  width: 240px;
-  min-width: 240px;
-  background: var(--md-sys-color-surface-container-low);
+  flex: 0 0 clamp(184px, 32%, 236px);
+  background: var(--vn-panel-header);
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 40px 24px 32px;
-  gap: 32px;
+  padding: 36px 22px 28px;
+  gap: 24px;
 }
 
 .wm-logo {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
 }
 
 .wm-app-name {
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 700;
-  color: var(--md-sys-color-on-surface);
-  letter-spacing: 0.5px;
+  color: var(--vn-text);
+  letter-spacing: 0.04em;
 }
 
 .wm-actions {
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 6px;
   width: 100%;
 }
 
 .wm-action-btn {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   width: 100%;
-  height: 44px;
-  padding: 0 16px;
-  border: none;
-  border-radius: 999px;
-  font-size: 14px;
+  height: 30px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 0;
+  font-size: 12.5px;
+  font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .wm-action-btn span {
@@ -265,35 +277,38 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 .wm-btn-primary {
-  background: var(--md-sys-color-primary);
-  color: var(--md-sys-color-on-primary);
+  background: var(--vn-accent);
+  border-color: color-mix(in oklab, var(--vn-focus-ring, var(--vn-accent)) 55%, var(--vn-divider, #0b0c0e));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  color: var(--vn-accent-text, #ffffff);
 }
 
 .wm-btn-primary:hover {
-  box-shadow: var(--md-sys-elevation-1);
+  background: var(--vn-accent-hover);
+  border-color: var(--vn-focus-ring, var(--vn-accent));
 }
 
 .wm-btn-primary:active {
-  background: var(--md-sys-color-primary-container);
+  background: var(--vn-accent-pressed);
 }
 
 .wm-btn-secondary {
-  background: transparent;
-  color: var(--md-sys-color-on-surface-variant);
-  border: 1px solid var(--md-sys-color-outline);
+  background: var(--vn-surface);
+  color: var(--vn-text-soft);
+  border: 1px solid var(--vn-border);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.04);
 }
 
 .wm-btn-secondary:hover {
-  background: var(--md-sys-color-secondary-container);
-  border-color: var(--md-sys-color-primary);
-  color: var(--md-sys-color-on-surface);
+  background: var(--vn-surface-muted);
+  border-color: var(--vn-border-strong);
+  color: var(--vn-text);
 }
 
 /* ========== Divider ========== */
 .wm-divider {
   width: 1px;
-  background: var(--md-sys-color-outline-variant);
-  margin: 24px 0;
+  background: var(--vn-divider, var(--vn-border));
 }
 
 /* ========== Right Panel ========== */
@@ -301,15 +316,20 @@ function handleKeydown(event: KeyboardEvent) {
   flex: 1;
   display: flex;
   flex-direction: column;
-  padding: 32px 28px 24px;
+  padding: 28px 24px 20px;
   min-width: 0;
+  background: var(--vn-bg-elevated);
 }
 
 .wm-recent-title {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--md-sys-color-on-surface);
-  margin: 0 0 16px 0;
+  font-size: 11px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--vn-text-muted);
+  margin: 0 0 12px 0;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--vn-border);
 }
 
 .wm-loading {
@@ -361,8 +381,8 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 .wm-recent-list::-webkit-scrollbar-thumb {
-  background: #444;
-  border-radius: 3px;
+  background: var(--vn-border);
+  border-radius: 0;
 }
 
 .wm-recent-item {
@@ -370,10 +390,10 @@ function handleKeydown(event: KeyboardEvent) {
   align-items: center;
   gap: 12px;
   width: 100%;
-  padding: 10px 12px;
+  padding: 7px 10px;
   background: transparent;
   border: none;
-  border-radius: 6px;
+  border-radius: 0;
   cursor: pointer;
   transition: background 0.12s;
   text-align: left;
@@ -381,7 +401,7 @@ function handleKeydown(event: KeyboardEvent) {
 }
 
 .wm-recent-item:hover {
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--vn-hover);
 }
 
 .wm-recent-icon {
@@ -391,9 +411,9 @@ function handleKeydown(event: KeyboardEvent) {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(59, 130, 246, 0.12);
-  border-radius: 6px;
-  color: #3B82F6;
+  background: var(--vn-accent-soft);
+  border-radius: 0;
+  color: var(--vn-focus-ring);
 }
 
 .wm-recent-info {
@@ -406,7 +426,7 @@ function handleKeydown(event: KeyboardEvent) {
 
 .wm-recent-name {
   font-size: 13px;
-  color: #d0d0e0;
+  color: var(--vn-text);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -414,7 +434,7 @@ function handleKeydown(event: KeyboardEvent) {
 
 .wm-recent-path {
   font-size: 11px;
-  color: #777;
+  color: var(--vn-text-muted);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -423,6 +443,6 @@ function handleKeydown(event: KeyboardEvent) {
 .wm-recent-date {
   flex-shrink: 0;
   font-size: 11px;
-  color: #666;
+  color: var(--vn-text-muted);
 }
 </style>

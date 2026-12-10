@@ -75,7 +75,7 @@ const handleClose = () => {
   display: flex;
   flex-direction: column;
   height: 100vh;
-  background-color: #111827;
+  background-color: var(--vn-bg);
   color: #f3f4f6;
   overflow: hidden;
 }
@@ -98,16 +98,16 @@ const handleClose = () => {
 
 .window-popup-close-button {
   padding: 4px;
-  color: #9ca3af;
+  color: var(--vn-text-muted);
   background: transparent;
   border: none;
-  border-radius: 4px;
+  border-radius: 0;
   cursor: pointer;
   transition: color 0.2s;
 }
 
 .window-popup-close-button:hover {
-  color: #e5e7eb;
+  color: var(--vn-text);
 }
 
 .window-popup-close-button:focus {
@@ -138,7 +138,7 @@ const handleClose = () => {
   font-size: 14px;
   font-weight: 500;
   border: none;
-  border-radius: 4px;
+  border-radius: 0;
   cursor: pointer;
   transition: background-color 0.2s;
 }
@@ -154,11 +154,11 @@ const handleClose = () => {
 
 .confirm-button {
   color: #ffffff;
-  background-color: #2563eb;
+  background-color: var(--vn-accent);
 }
 
 .confirm-button:hover {
-  background-color: #3b82f6;
+  background-color: var(--vn-accent);
 }
 
 .cancel-button:focus,

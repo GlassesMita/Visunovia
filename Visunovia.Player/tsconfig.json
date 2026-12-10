@@ -1,15 +1,20 @@
 {
   "compilerOptions": {
     "target": "ES2020",
-    "useDefineForApi": true,
+    "useDefineForClassFields": true,
     "module": "ESNext",
-    "lib": ["ES2020", "DOM", "DOM.Iterable"],
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
     "skipLibCheck": true,
     "moduleResolution": "bundler",
     "allowImportingTsExtensions": true,
     "isolatedModules": true,
     "noEmit": true,
-    "strict": true
+    "strict": true,
+    "baseUrl": ".",
+    "paths": {
+      "@core": ["../Visunovia.Core/src/index.d.mts"],
+      "@core/*": ["../Visunovia.Core/src/*"]
+    }
   },
   "include": ["src/**/*.ts", "src/**/*.vue", "src/vite-env.d.ts"]
 }

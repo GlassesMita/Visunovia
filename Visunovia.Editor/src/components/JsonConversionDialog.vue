@@ -1,13 +1,15 @@
 <template>
-  <div v-if="visible" class="json-dialog-overlay" @click.self="handleClose">
-    <div class="json-dialog" :class="{ 'json-dialog--expanded': activeTab === 'preview' && previewContent }">
+  <div v-if="visible" class="json-dialog-overlay" data-modal-overlay @click.self="handleClose">
+    <div class="json-dialog" :class="{ 'json-dialog--expanded': previewContent }" role="dialog" aria-modal="true" aria-labelledby="json-dialog-title">
       <!-- 标题栏 -->
       <div class="json-dialog__header">
         <div class="json-dialog__title">
-          <span class="json-dialog__icon">⟷</span>
-          <h2>{{ t('json.title', 'JSON ↔ Blueprint') }}</h2>
+          <ArrowLeftRight class="json-dialog__icon" :size="18" aria-hidden="true" />
+          <h2 id="json-dialog-title">{{ t('json.title', 'JSON ↔ Blueprint') }}</h2>
         </div>
-        <button class="json-dialog__close" @click="handleClose" :title="t('common.close', 'Close')">✕</button>
+        <button class="json-dialog__close" type="button" @click="handleClose" :aria-label="t('common.close', 'Close')">
+          <X :size="16" aria-hidden="true" />
+        </button>
       </div>
 
       <!-- 标签页 -->
@@ -17,7 +19,7 @@
           :class="{ 'json-dialog__tab--active': activeTab === 'export' }"
           @click="activeTab = 'export'"
         >
-          <span class="json-dialog__tab-icon">📤</span>
+          <ArrowUpFromLine :size="14" aria-hidden="true" />
           {{ t('json.export', 'Export') }}
         </button>
         <button
@@ -25,7 +27,7 @@
           :class="{ 'json-dialog__tab--active': activeTab === 'import' }"
           @click="activeTab = 'import'"
         >
-          <span class="json-dialog__tab-icon">📥</span>
+          <ArrowDownToLine :size="14" aria-hidden="true" />
           {{ t('json.import', 'Import') }}
         </button>
         <button
@@ -33,7 +35,7 @@
           :class="{ 'json-dialog__tab--active': activeTab === 'uuid' }"
           @click="activeTab = 'uuid'; loadUuidRegistry()"
         >
-          <span class="json-dialog__tab-icon">🔑</span>
+          <KeyRound :size="14" aria-hidden="true" />
           {{ t('json.uuidRegistry', 'UUID Registry') }}
         </button>
       </div>
@@ -135,7 +137,7 @@
               class="json-dialog__file-input"
               @change="handleFileSelect"
             />
-            <div class="json-dialog__upload-icon">📄</div>
+            <FileJson class="json-dialog__upload-icon" :size="28" aria-hidden="true" />
             <p class="json-dialog__upload-text">
               {{ t('json.dragDrop', 'Drag & drop JSON file here, or') }}
               <button class="json-dialog__upload-btn" @click="fileInputRef?.click()">
@@ -187,9 +189,7 @@
           <div v-if="validationResult" class="json-dialog__validation"
                :class="validationResult.valid ? 'json-dialog__validation--valid' : 'json-dialog__validation--invalid'">
             <div class="json-dialog__validation-header">
-              <span class="json-dialog__validation-icon">
-                {{ validationResult.valid ? '✓' : '✗' }}
-              </span>
+              <component :is="validationResult.valid ? Check : X" :size="16" aria-hidden="true" />
               <span>{{ validationResult.valid ? t('json.valid', 'Valid JSON') : t('json.invalid', 'Invalid JSON') }}</span>
             </div>
             <div v-if="validationResult.errors?.length" class="json-dialog__validation-section">
@@ -215,7 +215,7 @@
           <!-- 导入结果 -->
           <div v-if="importResult" class="json-dialog__result json-dialog__result--success">
             <div class="json-dialog__result-header">
-              <span class="json-dialog__result-icon">✓</span>
+              <Check :size="16" aria-hidden="true" />
               <span>{{ t('json.importSuccess', 'Import Successful') }}</span>
             </div>
             <div class="json-dialog__result-details">
@@ -288,6 +288,7 @@
 </template>
 
 <script setup lang="ts">
+import { ArrowDownToLine, ArrowLeftRight, ArrowUpFromLine, Check, FileJson, KeyRound, X } from 'lucide-vue-next'
 import { ref, computed, watch } from 'vue'
 import { jsonConversionApi, type UuidEntry, type JsonValidationResult, type JsonImportResult } from '@/api'
 import { tSync } from '@/services/translationService'
@@ -390,14 +391,21 @@ async function handleExport() {
   }
 }
 
-function handleDownload() {
-  if (!exportForm.value.sceneId) return
-  const url = jsonConversionApi.downloadJson(exportForm.value.sceneId, {
-    displayName: exportForm.value.displayName,
-    description: exportForm.value.description,
-    author: exportForm.value.author,
-  })
-  window.open(url, '_blank')
+async function handleDownload() {
+  const { sceneId, displayName, description, author } = exportForm.value
+  if (!sceneId) return
+  try {
+    const result = await jsonConversionApi.exportJson(sceneId, { displayName, description, author })
+    if (!result.success || !result.data) throw new Error(result.error || '导出 JSON 失败')
+    const url = URL.createObjectURL(new Blob([result.data.jsonContent], { type: 'application/json' }))
+    const link = document.createElement('a')
+    link.href = url
+    link.download = `${sceneId}.json`
+    link.click()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+  } catch (error) {
+    showStatus(error instanceof Error ? error.message : String(error), 'error')
+  }
 }
 
 function copyPreview() {
@@ -559,7 +567,7 @@ function handleClose() {
 .json-dialog-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--vn-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -568,15 +576,15 @@ function handleClose() {
 }
 
 .json-dialog {
-  background: #1e1e2e;
-  border-radius: 12px;
+  background: var(--vn-bg);
+  border-radius: 0;
   width: 720px;
   max-width: 90vw;
   max-height: 80vh;
   display: flex;
   flex-direction: column;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
-  border: 1px solid #313244;
+  border: 1px solid var(--vn-surface);
   overflow: hidden;
 }
 
@@ -590,8 +598,8 @@ function handleClose() {
   align-items: center;
   justify-content: space-between;
   padding: 16px 20px;
-  border-bottom: 1px solid #313244;
-  background: #181825;
+  border-bottom: 1px solid var(--vn-surface);
+  background: var(--vn-bg);
 }
 
 .json-dialog__title {
@@ -604,35 +612,33 @@ function handleClose() {
   margin: 0;
   font-size: 18px;
   font-weight: 600;
-  color: #cdd6f4;
+  color: var(--vn-text);
 }
 
 .json-dialog__icon {
-  font-size: 20px;
-  color: #89b4fa;
+  color: var(--vn-focus-ring);
 }
 
 .json-dialog__close {
   background: none;
   border: none;
-  color: #6c7086;
-  font-size: 18px;
+  color: var(--vn-text-muted);
   cursor: pointer;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: 0;
   transition: all 0.2s;
 }
 
 .json-dialog__close:hover {
-  background: #45475a;
-  color: #cdd6f4;
+  background: var(--vn-surface-muted);
+  color: var(--vn-text);
 }
 
 /* ==================== 标签页 ==================== */
 .json-dialog__tabs {
   display: flex;
-  border-bottom: 1px solid #313244;
-  background: #181825;
+  border-bottom: 1px solid var(--vn-surface);
+  background: var(--vn-bg);
 }
 
 .json-dialog__tab {
@@ -640,7 +646,7 @@ function handleClose() {
   padding: 12px 16px;
   background: none;
   border: none;
-  color: #6c7086;
+  color: var(--vn-text-muted);
   font-size: 14px;
   cursor: pointer;
   transition: all 0.2s;
@@ -652,18 +658,14 @@ function handleClose() {
 }
 
 .json-dialog__tab:hover {
-  color: #cdd6f4;
-  background: #1e1e2e;
+  color: var(--vn-text);
+  background: var(--vn-bg);
 }
 
 .json-dialog__tab--active {
-  color: #89b4fa;
-  border-bottom-color: #89b4fa;
-  background: #1e1e2e;
-}
-
-.json-dialog__tab-icon {
-  font-size: 14px;
+  color: var(--vn-accent);
+  border-bottom-color: var(--vn-accent);
+  background: var(--vn-bg);
 }
 
 /* ==================== 内容区 ==================== */
@@ -689,16 +691,16 @@ function handleClose() {
 .json-dialog__form-group label {
   font-size: 13px;
   font-weight: 500;
-  color: #a6adc8;
+  color: var(--vn-text-muted);
 }
 
 .json-dialog__input,
 .json-dialog__textarea {
-  background: #181825;
-  border: 1px solid #313244;
-  border-radius: 6px;
+  background: var(--vn-bg);
+  border: 1px solid var(--vn-surface);
+  border-radius: 0;
   padding: 8px 12px;
-  color: #cdd6f4;
+  color: var(--vn-text);
   font-size: 14px;
   font-family: inherit;
   transition: border-color 0.2s;
@@ -707,7 +709,7 @@ function handleClose() {
 .json-dialog__input:focus,
 .json-dialog__textarea:focus {
   outline: none;
-  border-color: #89b4fa;
+  border-color: var(--vn-accent);
 }
 
 .json-dialog__textarea {
@@ -731,11 +733,11 @@ function handleClose() {
   gap: 8px;
   cursor: pointer;
   font-size: 13px;
-  color: #a6adc8;
+  color: var(--vn-text-muted);
 }
 
 .json-dialog__checkbox input[type="checkbox"] {
-  accent-color: #89b4fa;
+  accent-color: var(--vn-accent);
 }
 
 /* ==================== 按钮 ==================== */
@@ -747,7 +749,7 @@ function handleClose() {
 
 .json-dialog__btn {
   padding: 8px 16px;
-  border-radius: 6px;
+  border-radius: 0;
   font-size: 14px;
   font-weight: 500;
   cursor: pointer;
@@ -764,8 +766,8 @@ function handleClose() {
 }
 
 .json-dialog__btn--primary {
-  background: #89b4fa;
-  color: #1e1e2e;
+  background: var(--vn-accent);
+  color: var(--vn-bg);
 }
 
 .json-dialog__btn--primary:hover:not(:disabled) {
@@ -773,13 +775,13 @@ function handleClose() {
 }
 
 .json-dialog__btn--secondary {
-  background: #313244;
-  color: #cdd6f4;
-  border-color: #45475a;
+  background: var(--vn-surface);
+  color: var(--vn-text);
+  border-color: var(--vn-border);
 }
 
 .json-dialog__btn--secondary:hover:not(:disabled) {
-  background: #45475a;
+  background: var(--vn-surface-muted);
 }
 
 .json-dialog__btn--small {
@@ -789,8 +791,8 @@ function handleClose() {
 
 /* ==================== 上传区域 ==================== */
 .json-dialog__upload-area {
-  border: 2px dashed #313244;
-  border-radius: 8px;
+  border: 2px dashed var(--vn-surface);
+  border-radius: 0;
   padding: 24px;
   text-align: center;
   transition: all 0.2s;
@@ -800,7 +802,7 @@ function handleClose() {
 
 .json-dialog__upload-area:hover,
 .json-dialog__upload-area--dragover {
-  border-color: #89b4fa;
+  border-color: var(--vn-accent);
   background: rgba(137, 180, 250, 0.05);
 }
 
@@ -812,12 +814,12 @@ function handleClose() {
 }
 
 .json-dialog__upload-icon {
-  font-size: 32px;
-  margin-bottom: 8px;
+  margin: 0 auto 8px;
+  color: var(--vn-text-muted);
 }
 
 .json-dialog__upload-text {
-  color: #6c7086;
+  color: var(--vn-text-muted);
   font-size: 13px;
   margin: 0;
 }
@@ -825,7 +827,7 @@ function handleClose() {
 .json-dialog__upload-btn {
   background: none;
   border: none;
-  color: #89b4fa;
+  color: var(--vn-accent);
   cursor: pointer;
   font-size: 13px;
   text-decoration: underline;
@@ -833,15 +835,15 @@ function handleClose() {
 }
 
 .json-dialog__file-name {
-  color: #a6e3a1;
+  color: var(--vn-success);
   font-size: 12px;
   margin: 8px 0 0;
 }
 
 /* ==================== 预览 ==================== */
 .json-dialog__preview {
-  border: 1px solid #313244;
-  border-radius: 8px;
+  border: 1px solid var(--vn-surface);
+  border-radius: 0;
   overflow: hidden;
 }
 
@@ -850,14 +852,14 @@ function handleClose() {
   align-items: center;
   justify-content: space-between;
   padding: 8px 12px;
-  background: #181825;
-  border-bottom: 1px solid #313244;
+  background: var(--vn-bg);
+  border-bottom: 1px solid var(--vn-surface);
 }
 
 .json-dialog__preview-header h3 {
   margin: 0;
   font-size: 13px;
-  color: #a6adc8;
+  color: var(--vn-text-muted);
 }
 
 .json-dialog__preview-content {
@@ -866,8 +868,8 @@ function handleClose() {
   font-family: 'JetBrains Mono', 'Fira Code', monospace;
   font-size: 11px;
   line-height: 1.5;
-  color: #cdd6f4;
-  background: #11111b;
+  color: var(--vn-text);
+  background: var(--vn-bg);
   max-height: 300px;
   overflow: auto;
   white-space: pre-wrap;
@@ -876,19 +878,19 @@ function handleClose() {
 
 /* ==================== 验证结果 ==================== */
 .json-dialog__validation {
-  border-radius: 8px;
+  border-radius: 0;
   padding: 12px;
   border: 1px solid;
 }
 
 .json-dialog__validation--valid {
   background: rgba(166, 227, 161, 0.1);
-  border-color: #a6e3a1;
+  border-color: var(--vn-success);
 }
 
 .json-dialog__validation--invalid {
   background: rgba(243, 139, 168, 0.1);
-  border-color: #f38ba8;
+  border-color: var(--vn-danger);
 }
 
 .json-dialog__validation-header {
@@ -900,15 +902,11 @@ function handleClose() {
 }
 
 .json-dialog__validation--valid .json-dialog__validation-header {
-  color: #a6e3a1;
+  color: var(--vn-success);
 }
 
 .json-dialog__validation--invalid .json-dialog__validation-header {
-  color: #f38ba8;
-}
-
-.json-dialog__validation-icon {
-  font-size: 16px;
+  color: var(--vn-danger);
 }
 
 .json-dialog__validation-section {
@@ -918,7 +916,7 @@ function handleClose() {
 .json-dialog__validation-section h4 {
   margin: 0 0 4px;
   font-size: 12px;
-  color: #a6adc8;
+  color: var(--vn-text-muted);
 }
 
 .json-dialog__validation-section ul {
@@ -928,7 +926,7 @@ function handleClose() {
 }
 
 .json-dialog__validation-section li {
-  color: #cdd6f4;
+  color: var(--vn-text);
   margin-bottom: 2px;
 }
 
@@ -937,21 +935,21 @@ function handleClose() {
   gap: 16px;
   margin-top: 10px;
   padding-top: 8px;
-  border-top: 1px solid #313244;
+  border-top: 1px solid var(--vn-surface);
   font-size: 12px;
-  color: #a6adc8;
+  color: var(--vn-text-muted);
 }
 
 /* ==================== 导入结果 ==================== */
 .json-dialog__result {
-  border-radius: 8px;
+  border-radius: 0;
   padding: 12px;
   border: 1px solid;
 }
 
 .json-dialog__result--success {
   background: rgba(166, 227, 161, 0.1);
-  border-color: #a6e3a1;
+  border-color: var(--vn-success);
 }
 
 .json-dialog__result-header {
@@ -959,18 +957,14 @@ function handleClose() {
   align-items: center;
   gap: 8px;
   font-weight: 600;
-  color: #a6e3a1;
+  color: var(--vn-success);
   font-size: 14px;
-}
-
-.json-dialog__result-icon {
-  font-size: 16px;
 }
 
 .json-dialog__result-details {
   margin-top: 6px;
   font-size: 13px;
-  color: #cdd6f4;
+  color: var(--vn-text);
 }
 
 .json-dialog__result-details p {
@@ -992,24 +986,24 @@ function handleClose() {
 
 .json-dialog__filter-btn {
   padding: 4px 10px;
-  border-radius: 4px;
-  border: 1px solid #313244;
-  background: #181825;
-  color: #6c7086;
+  border-radius: 0;
+  border: 1px solid var(--vn-surface);
+  background: var(--vn-bg);
+  color: var(--vn-text-muted);
   font-size: 12px;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .json-dialog__filter-btn:hover {
-  color: #cdd6f4;
-  border-color: #45475a;
+  color: var(--vn-text);
+  border-color: var(--vn-border);
 }
 
 .json-dialog__filter-btn--active {
-  background: #89b4fa;
-  color: #1e1e2e;
-  border-color: #89b4fa;
+  background: var(--vn-accent);
+  color: var(--vn-bg);
+  border-color: var(--vn-accent);
 }
 
 .json-dialog__uuid-list {
@@ -1021,15 +1015,15 @@ function handleClose() {
 }
 
 .json-dialog__uuid-item {
-  border: 1px solid #313244;
-  border-radius: 6px;
+  border: 1px solid var(--vn-surface);
+  border-radius: 0;
   overflow: hidden;
   cursor: pointer;
   transition: border-color 0.2s;
 }
 
 .json-dialog__uuid-item:hover {
-  border-color: #45475a;
+  border-color: var(--vn-border);
 }
 
 .json-dialog__uuid-item-header {
@@ -1037,41 +1031,41 @@ function handleClose() {
   align-items: center;
   gap: 8px;
   padding: 8px 12px;
-  background: #181825;
+  background: var(--vn-bg);
 }
 
 .json-dialog__uuid-type {
   padding: 2px 8px;
-  border-radius: 3px;
+  border-radius: 0;
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
 }
 
 .json-dialog__uuid-type--node {
-  background: #89b4fa;
-  color: #1e1e2e;
+  background: var(--vn-accent);
+  color: var(--vn-bg);
 }
 
 .json-dialog__uuid-type--resource {
-  background: #a6e3a1;
-  color: #1e1e2e;
+  background: var(--vn-success);
+  color: var(--vn-bg);
 }
 
 .json-dialog__uuid-type--edge {
-  background: #f9e2af;
-  color: #1e1e2e;
+  background: var(--vn-warning);
+  color: var(--vn-bg);
 }
 
 .json-dialog__uuid-type--scene {
   background: #cba6f7;
-  color: #1e1e2e;
+  color: var(--vn-bg);
 }
 
 .json-dialog__uuid-name {
   flex: 1;
   font-size: 13px;
-  color: #cdd6f4;
+  color: var(--vn-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -1080,15 +1074,15 @@ function handleClose() {
 .json-dialog__uuid-short {
   font-family: monospace;
   font-size: 11px;
-  color: #6c7086;
+  color: var(--vn-text-muted);
 }
 
 .json-dialog__uuid-detail {
   padding: 10px 12px;
-  background: #11111b;
-  border-top: 1px solid #313244;
+  background: var(--vn-bg);
+  border-top: 1px solid var(--vn-surface);
   font-size: 12px;
-  color: #a6adc8;
+  color: var(--vn-text-muted);
 }
 
 .json-dialog__uuid-detail p {
@@ -1096,7 +1090,7 @@ function handleClose() {
 }
 
 .json-dialog__uuid-detail strong {
-  color: #cdd6f4;
+  color: var(--vn-text);
 }
 
 /* ==================== 加载和空状态 ==================== */
@@ -1107,7 +1101,7 @@ function handleClose() {
   align-items: center;
   justify-content: center;
   padding: 40px;
-  color: #6c7086;
+  color: var(--vn-text-muted);
   font-size: 14px;
   gap: 12px;
 }
@@ -1116,21 +1110,21 @@ function handleClose() {
 .json-dialog__status {
   padding: 8px 20px;
   font-size: 13px;
-  border-top: 1px solid #313244;
-  background: #181825;
+  border-top: 1px solid var(--vn-surface);
+  background: var(--vn-bg);
   transition: all 0.3s;
 }
 
 .json-dialog__status--info {
-  color: #89b4fa;
+  color: var(--vn-accent);
 }
 
 .json-dialog__status--success {
-  color: #a6e3a1;
+  color: var(--vn-success);
 }
 
 .json-dialog__status--error {
-  color: #f38ba8;
+  color: var(--vn-danger);
 }
 
 /* ==================== 加载动画 ==================== */

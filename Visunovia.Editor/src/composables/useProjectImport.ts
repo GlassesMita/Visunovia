@@ -1,13 +1,11 @@
 import { ref, onMounted } from 'vue'
 import { parseProjectFromUrl, importProject, clearUrlParams, type ProjectParseResult, type SceneInfo } from '@/api/projectApi'
-import { useLorToBlueprint } from './useLorToBlueprint'
 import { useNodeOperations } from './useNodeOperations'
 import { useEditorStore } from '@/stores/useEditorStore'
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
 import { useCharacterStore } from '@/stores/useCharacterStore'
 
 export function useProjectImport() {
-  const lorConverter = useLorToBlueprint()
   const nodeOperations = useNodeOperations()
   const editorStore = useEditorStore()
   const nodeGraphStore = useNodeGraphStore()
@@ -51,8 +49,8 @@ export function useProjectImport() {
         return false
       }
 
-      // 自动导入第一个场景
-      const firstScene = result.scenes[0]
+      // 优先打开项目入口，兼容没有入口字段的旧后端。
+      const firstScene = result.scenes.find(scene => scene.id === result.entryScene) ?? result.scenes[0]
       if (firstScene && firstScene.content) {
         await loadSceneContent(firstScene)
         importedSceneId.value = firstScene.id
@@ -96,24 +94,12 @@ export function useProjectImport() {
    * 将场景内容转换为蓝图并加载到编辑器
    */
   async function loadSceneContent(sceneInfo: SceneInfo): Promise<void> {
-    if (!sceneInfo.content) {
-      throw new Error('场景内容为空')
+    const loaded = await nodeOperations.loadSceneGraph(sceneInfo.id)
+    // loaded=false 可能是被更新的加载请求取代（竞态保护），不视为错误
+    if (!loaded && nodeGraphStore.currentSceneId !== sceneInfo.id) {
+      throw new Error(`无法加载场景图: ${sceneInfo.id}`)
     }
-
-    // 解析 JSON 为蓝图
-    const blueprint = await lorConverter.convertFromJson(sceneInfo.content)
-    blueprint.id = sceneInfo.id
-
-    // 获取编辑器实例
-    const editor = (window as any).__editor
-    if (!editor) {
-      throw new Error('编辑器实例未初始化')
-    }
-
-    // 清空当前图并加载新内容
-    await nodeOperations.deserializeToEditor(editor, blueprint)
     editorStore.currentFileName = `${sceneInfo.id}.lor`
-    nodeGraphStore.currentSceneId = sceneInfo.id
     nodeGraphStore.markClean()
   }
 

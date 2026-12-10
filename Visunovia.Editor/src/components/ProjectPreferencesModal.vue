@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
+import { ExternalLink, Palette } from 'lucide-vue-next'
 import { useLocalization } from '@/composables/useLocalization'
 import { useUIStore } from '@/stores/useUIStore'
-import { getCurrentProject, updateProjectSettings } from '@/api/projectApi'
-import type { CurrentProjectInfo } from '@/api/projectApi'
+import { getCurrentProject, getProjectTheme, saveProjectTheme, updateProjectSettings } from '@/api/projectApi'
+import { buildStageThemeCss, useThemePacks } from '@/theme'
+import { resolveAppRoute } from '@/utils/appRoutes'
 
 const { t } = useLocalization()
 const uiStore = useUIStore()
+const themePackState = useThemePacks()
 
 const projectName = ref('')
 const companyName = ref('')
@@ -21,6 +24,14 @@ const isSaving = ref(false)
 const error = ref<string | null>(null)
 const success = ref<string | null>(null)
 const hasProject = ref(false)
+
+// 舞台主题包选择与当前项目主题缓存
+const stagePackOptions = computed(() => themePackState.stagePacks.value)
+const selectedStagePackId = ref('')
+const initialStagePackId = ref('')
+const stageThemeIsCustom = ref(false)
+const existingThemeJs = ref('')
+const existingThemeLayout = ref<any>(undefined)
 
 type RatingSystem = 'CADPA' | 'GSRR' | 'CERO' | 'PEGI'
 
@@ -71,11 +82,40 @@ const ratingOptions: Record<RatingSystem, RatingOption[]> = {
 const currentRatingOptions = computed(() => ratingOptions[ratingSystem.value])
 const selectedRatingOption = computed(() => currentRatingOptions.value.find(option => option.value === ratingValue.value) ?? currentRatingOptions.value[0])
 
+function stageSwatchStyle(pack: { stage?: { tokens?: Record<string, string> } }) {
+  const tokens = pack.stage?.tokens || {}
+  return {
+    '--swatch-bg': tokens.background || '#0a0a0c',
+    '--swatch-surface': tokens['dialogue-bg'] || '#18181b',
+    '--swatch-border': tokens['dialogue-border'] || '#3f3f46',
+    '--swatch-accent': tokens['dialogue-accent'] || tokens.name || '#4c94f0',
+    '--swatch-text': tokens.text || '#ffffff',
+  }
+}
+
+function selectStagePack(id: string) {
+  if (isSaving.value) return
+  selectedStagePackId.value = id
+  stageThemeIsCustom.value = false
+  // 立即更新编辑器内的舞台预览 scope 并同步到其它窗口
+  void themePackState.setStagePack(id).catch(() => {})
+}
+
+function openStageThemeEditor() {
+  const opened = window.open(resolveAppRoute('/Stage'), 'VisunoviaStageEditor', 'width=1440,height=900,scrollbars=no,resizable=yes')
+  if (!opened) {
+    error.value = '无法打开舞台主题编辑器窗口，请检查弹窗策略。'
+  }
+}
+
 async function loadProjectInfo() {
   isLoading.value = true
   error.value = null
   try {
-    const result = await getCurrentProject()
+    const [result, projectTheme] = await Promise.all([
+      getCurrentProject(),
+      getProjectTheme().catch(() => null),
+    ])
     if (result.data) {
       hasProject.value = true
       projectName.value = result.data.projectName
@@ -86,11 +126,30 @@ async function loadProjectInfo() {
       ratingValue.value = normalizeRatingValue(ratingSystem.value, result.data.ratingValue)
       projectPath.value = result.data.projectPath
       subDirectories.value = result.data.subDirectories
+
+      const cssText = projectTheme?.css?.content || ''
+      existingThemeJs.value = projectTheme?.js?.content || ''
+      existingThemeLayout.value = projectTheme?.layout ?? undefined
+      const presetMatch = cssText.match(/^\/\* Visunovia stage preset: ([a-z0-9-]+) \*\//)
+      if (presetMatch?.[1] && stagePackOptions.value.some((pack) => pack.id === presetMatch[1])) {
+        selectedStagePackId.value = presetMatch[1]
+        initialStagePackId.value = presetMatch[1]
+        stageThemeIsCustom.value = false
+      } else if (cssText.trim()) {
+        selectedStagePackId.value = ''
+        initialStagePackId.value = ''
+        stageThemeIsCustom.value = true
+      } else {
+        const fallback = themePackState.stagePackId.value || 'vn-classic'
+        selectedStagePackId.value = fallback
+        initialStagePackId.value = fallback
+        stageThemeIsCustom.value = false
+      }
     } else {
       hasProject.value = false
     }
   } catch (e: any) {
-    error.value = e?.message ?? t('Project.LoadFailed', '加载项目信息失败').value
+    error.value = e?.message ?? t('Project.LoadFailed', '加载项目信息失败')
     hasProject.value = false
   } finally {
     isLoading.value = false
@@ -111,9 +170,23 @@ async function handleSave() {
       ratingSystem: ratingSystem.value,
       ratingValue: ratingValue.value,
     })
-    success.value = t('Project.SettingsSaved', '项目设置已保存').value
+
+    if (selectedStagePackId.value && selectedStagePackId.value !== initialStagePackId.value) {
+      const stageCss = buildStageThemeCss(selectedStagePackId.value)
+      await saveProjectTheme(
+        stageCss,
+        existingThemeJs.value,
+        existingThemeLayout.value !== undefined ? { layout: existingThemeLayout.value } : {},
+      )
+      await themePackState.setStagePack(selectedStagePackId.value)
+      initialStagePackId.value = selectedStagePackId.value
+      stageThemeIsCustom.value = false
+    }
+
+    window.dispatchEvent(new CustomEvent('visunovia:project-changed'))
+    success.value = t('Project.SettingsSaved', '项目设置与舞台主题已保存')
   } catch (e: any) {
-    error.value = e?.response?.data?.error ?? e?.message ?? t('Project.SaveFailed', '保存失败').value
+    error.value = e?.response?.data?.error ?? e?.message ?? t('Project.SaveFailed', '保存失败')
   } finally {
     isSaving.value = false
   }
@@ -144,6 +217,11 @@ watch(() => uiStore.showProjectPreferences, (visible) => {
     ratingValue.value = '12+'
     projectPath.value = ''
     subDirectories.value = []
+    selectedStagePackId.value = ''
+    initialStagePackId.value = ''
+    stageThemeIsCustom.value = false
+    existingThemeJs.value = ''
+    existingThemeLayout.value = undefined
     error.value = null
     success.value = null
     hasProject.value = false
@@ -159,8 +237,8 @@ watch(ratingSystem, (system) => {
 <template>
   <Teleport to="body">
     <Transition name="ppm-modal">
-      <div v-if="uiStore.showProjectPreferences" class="ppm-overlay" @click.self="handleClose">
-        <div class="ppm-window" @keydown="handleKeydown" tabindex="-1">
+      <div v-if="uiStore.showProjectPreferences" class="ppm-overlay" data-modal-overlay @click.self="handleClose">
+        <div class="ppm-window" role="dialog" aria-modal="true" aria-labelledby="ppm-title" @keydown="handleKeydown" tabindex="-1">
           <!-- Title Bar -->
           <div class="ppm-titlebar">
             <div class="ppm-titlebar-icon">
@@ -168,7 +246,7 @@ watch(ratingSystem, (system) => {
                 <path d="M8 1L10.5 5.5L15 6.5L11.5 10L12.5 15L8 12.5L3.5 15L4.5 10L1 6.5L5.5 5.5L8 1Z" fill="#FFC107" stroke="#E0A800" stroke-width="0.5"/>
               </svg>
             </div>
-            <span class="ppm-titlebar-text">{{ t('Project.ProjectPreferences', '项目首选项') }}</span>
+            <span class="ppm-titlebar-text" id="ppm-title">{{ t('Project.ProjectPreferences', '项目首选项') }}</span>
             <div class="ppm-titlebar-buttons">
               <button class="ppm-titlebar-btn ppm-titlebar-close" @click="handleClose" :title="t('Common.Close', '关闭')">
                 <svg width="10" height="10" viewBox="0 0 10 10">
@@ -189,7 +267,7 @@ watch(ratingSystem, (system) => {
             <!-- No Project -->
             <div v-else-if="!hasProject" class="ppm-no-project">
               <svg width="48" height="48" viewBox="0 0 16 16" fill="none">
-                <path d="M1 3.5C1 2.67 1.67 2 2.5 2H6L7.5 3.5H13.5C14.33 3.5 15 4.17 15 5V12.5C15 13.33 14.33 14 13.5 14H2.5C1.67 14 1 13.33 1 12.5V3.5Z" stroke="#666" stroke-width="1" fill="none"/>
+                <path d="M1 3.5C1 2.67 1.67 2 2.5 2H6L7.5 3.5H13.5C14.33 3.5 15 4.17 15 5V12.5C15 13.33 14.33 14 13.5 14H2.5C1.67 14 1 13.33 1 12.5V3.5Z" stroke="currentColor" stroke-width="1" fill="none"/>
               </svg>
               <p>{{ t('Project.NoProjectOpen', '当前没有打开的项目') }}</p>
             </div>
@@ -268,6 +346,48 @@ watch(ratingSystem, (system) => {
                 </div>
               </div>
 
+              <!-- Stage Theme Section -->
+              <div class="ppm-stage-section">
+                <div class="ppm-stage-header">
+                  <div class="ppm-stage-heading">
+                    <Palette :size="14" aria-hidden="true" />
+                    <span class="ppm-stage-title">{{ t('Project.StageTheme', '舞台主题（游戏演出样式）') }}</span>
+                    <span v-if="stageThemeIsCustom" class="ppm-stage-badge">自定义 CSS</span>
+                  </div>
+                  <button
+                    type="button"
+                    class="ppm-stage-editor-btn"
+                    :disabled="isSaving"
+                    @click="openStageThemeEditor"
+                  >
+                    <ExternalLink :size="12" aria-hidden="true" />
+                    <span>{{ t('Project.OpenStageThemeEditor', '打开舞台主题编辑器…') }}</span>
+                  </button>
+                </div>
+                <p class="ppm-stage-desc">
+                  {{ t('Project.StageThemeDesc', '控制视觉小说对话框、角色名条与选项按钮的演出风格，不影响编辑器自身界面。') }}
+                </p>
+                <div class="ppm-stage-grid" role="radiogroup" :aria-label="t('Project.StageTheme', '舞台主题')">
+                  <button
+                    v-for="pack in stagePackOptions"
+                    :key="pack.id"
+                    type="button"
+                    role="radio"
+                    class="ppm-stage-card"
+                    :class="{ active: selectedStagePackId === pack.id }"
+                    :aria-checked="selectedStagePackId === pack.id"
+                    :disabled="isSaving"
+                    @click="selectStagePack(pack.id)"
+                  >
+                    <span class="ppm-stage-swatch" :style="stageSwatchStyle(pack)" aria-hidden="true"></span>
+                    <span class="ppm-stage-meta">
+                      <strong>{{ pack.name }}</strong>
+                      <small>{{ pack.description }}</small>
+                    </span>
+                  </button>
+                </div>
+              </div>
+
               <!-- Project Path (Read-only) -->
               <div class="ppm-field">
                 <label class="ppm-label">{{ t('Project.ProjectPath', '项目路径') }}</label>
@@ -286,8 +406,8 @@ watch(ratingSystem, (system) => {
             <!-- Error Message -->
             <div v-if="error" class="ppm-error">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <circle cx="8" cy="8" r="7" stroke="#f44336" stroke-width="1.5"/>
-                <path d="M8 4V9M8 11V12" stroke="#f44336" stroke-width="1.5" stroke-linecap="round"/>
+                <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M8 4V9M8 11V12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
               </svg>
               <span>{{ error }}</span>
             </div>
@@ -295,8 +415,8 @@ watch(ratingSystem, (system) => {
             <!-- Success Message -->
             <div v-if="success" class="ppm-success">
               <svg width="16" height="16" viewBox="0 0 16 16" fill="none">
-                <circle cx="8" cy="8" r="7" stroke="#4caf50" stroke-width="1.5"/>
-                <path d="M5 8L7 10L11 6" stroke="#4caf50" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                <circle cx="8" cy="8" r="7" stroke="currentColor" stroke-width="1.5"/>
+                <path d="M5 8L7 10L11 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
               </svg>
               <span>{{ success }}</span>
             </div>
@@ -323,52 +443,57 @@ watch(ratingSystem, (system) => {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--vn-scrim);
   z-index: 9998;
   display: flex;
   justify-content: center;
   align-items: center;
-  backdrop-filter: blur(2px);
+  padding: 20px;
 }
 
 .ppm-window {
-  width: 520px;
+  width: min(640px, 100%);
+  max-height: min(86vh, 780px);
   min-height: 200px;
-  background: #1e1e1e;
-  border: 1px solid #3c3c3c;
-  border-radius: 8px 8px 0 0;
+  background: var(--vn-bg-elevated);
+  border: 1px solid var(--vn-border-strong);
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
-  box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
-  font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
-  font-size: 13px;
-  color: #cccccc;
+  box-shadow: var(--vn-shadow-2);
+  font-family: var(--vn-font-ui, Inter, 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif);
+  font-size: 12px;
+  color: var(--vn-text);
   outline: none;
   user-select: none;
   -webkit-user-select: none;
 }
 
 .ppm-titlebar {
-  height: 32px;
-  background: #2d2d2d;
+  height: 30px;
+  background: var(--vn-panel-header);
+  border-bottom: 1px solid var(--vn-divider, var(--vn-border));
   display: flex;
   align-items: center;
-  padding: 0 8px;
+  padding: 0 0 0 10px;
   flex-shrink: 0;
 }
 
 .ppm-titlebar-icon {
-  width: 16px;
-  height: 16px;
+  width: 15px;
+  height: 15px;
   margin-right: 8px;
   flex-shrink: 0;
+  display: flex;
+  align-items: center;
 }
 
 .ppm-titlebar-text {
   flex: 1;
   font-size: 12px;
-  color: #cccccc;
+  font-weight: 600;
+  color: var(--vn-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -380,32 +505,33 @@ watch(ratingSystem, (system) => {
 }
 
 .ppm-titlebar-btn {
-  width: 46px;
-  height: 32px;
+  width: 36px;
+  height: 30px;
   display: flex;
   align-items: center;
   justify-content: center;
   background: none;
   border: none;
-  color: #cccccc;
+  color: var(--vn-text-muted);
   cursor: pointer;
-  transition: background 0.1s;
+  transition: background-color 0.1s ease, color 0.1s ease;
 }
 
 .ppm-titlebar-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--vn-hover-strong);
+  color: var(--vn-text);
 }
 
 .ppm-titlebar-close:hover {
-  background: #e81123;
-  color: #fff;
+  background: var(--vn-danger);
+  color: #ffffff;
 }
 
 .ppm-content {
-  padding: 20px 24px;
+  padding: 16px 20px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   flex: 1;
   overflow-y: auto;
 }
@@ -413,7 +539,7 @@ watch(ratingSystem, (system) => {
 .ppm-field {
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 5px;
 }
 
 .ppm-field-row {
@@ -426,36 +552,36 @@ watch(ratingSystem, (system) => {
 }
 
 .ppm-label {
-  font-size: 12px;
-  color: #999999;
+  font-size: 11.5px;
+  color: var(--vn-text-muted);
   font-weight: 500;
 }
 
 .ppm-input {
-  height: 32px;
-  padding: 0 10px;
-  background: #2d2d2d;
-  border: 1px solid #3c3c3c;
-  border-radius: 4px;
-  color: #cccccc;
-  font-size: 13px;
+  height: 28px;
+  padding: 0 8px;
+  background: var(--vn-control-bg);
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
+  color: var(--vn-text);
+  font-size: 12px;
   font-family: inherit;
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color 0.12s ease;
   box-sizing: border-box;
 }
 
 .ppm-input:focus {
-  border-color: #0078d4;
+  border-color: var(--vn-focus-ring, var(--vn-accent));
 }
 
 .ppm-input:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .ppm-input::placeholder {
-  color: #666666;
+  color: var(--vn-text-muted);
 }
 
 .ppm-select {
@@ -469,7 +595,7 @@ watch(ratingSystem, (system) => {
 }
 
 .ppm-rating-label {
-  width: 60px;
+  width: 56px;
   height: auto;
   object-fit: contain;
   display: block;
@@ -477,42 +603,191 @@ watch(ratingSystem, (system) => {
 }
 
 .ppm-rating-preview {
-  width: 78px;
-  min-height: 44px;
-  padding: 6px 8px;
-  background: #252526;
-  border: 1px solid #3c3c3c;
-  border-radius: 4px;
+  width: 74px;
+  min-height: 40px;
+  padding: 5px 8px;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
   display: flex;
   align-items: center;
   justify-content: center;
   box-sizing: border-box;
 }
 
-.ppm-readonly-path {
-  padding: 8px 10px;
-  background: #252526;
-  border: 1px solid #3c3c3c;
-  border-radius: 4px;
-  color: #999999;
+/* Stage Theme Section */
+.ppm-stage-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-border);
+}
+
+.ppm-stage-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.ppm-stage-heading {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--vn-text);
+}
+
+.ppm-stage-title {
   font-size: 12px;
-  font-family: 'Consolas', 'Courier New', monospace;
+  font-weight: 600;
+}
+
+.ppm-stage-badge {
+  padding: 1px 6px;
+  font-size: 10px;
+  color: var(--vn-warning);
+  background: var(--vn-warning-soft, rgba(230, 180, 76, 0.14));
+  border: 1px solid var(--vn-border);
+}
+
+.ppm-stage-editor-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 9px;
+  background: var(--vn-surface-muted);
+  border: 1px solid var(--vn-border-strong);
+  color: var(--vn-text);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.1s ease, border-color 0.1s ease;
+}
+
+.ppm-stage-editor-btn:hover:not(:disabled) {
+  background: var(--vn-selection);
+  border-color: var(--vn-focus-ring, var(--vn-accent));
+  color: var(--vn-selection-text, var(--vn-text));
+}
+
+.ppm-stage-desc {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.45;
+  color: var(--vn-text-muted);
+}
+
+.ppm-stage-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+
+.ppm-stage-card {
+  display: flex;
+  align-items: stretch;
+  gap: 8px;
+  padding: 7px 8px;
+  text-align: left;
+  background: var(--vn-bg-elevated);
+  border: 1px solid var(--vn-border);
+  color: var(--vn-text);
+  cursor: pointer;
+  transition: border-color 0.1s ease, background-color 0.1s ease;
+}
+
+.ppm-stage-card:hover:not(:disabled) {
+  background: var(--vn-surface-muted);
+  border-color: var(--vn-border-strong);
+}
+
+.ppm-stage-card.active {
+  background: var(--vn-selection);
+  border-color: var(--vn-focus-ring, var(--vn-accent));
+  box-shadow: inset 0 0 0 1px var(--vn-focus-ring, var(--vn-accent));
+}
+
+.ppm-stage-swatch {
+  position: relative;
+  flex: 0 0 30px;
+  min-height: 30px;
+  border: 1px solid var(--swatch-border);
+  background:
+    linear-gradient(135deg, var(--swatch-accent) 0 28%, transparent 28%),
+    linear-gradient(180deg, var(--swatch-bg) 0 48%, var(--swatch-surface) 48%);
+}
+
+.ppm-stage-swatch::after {
+  content: '';
+  position: absolute;
+  left: 4px;
+  right: 4px;
+  bottom: 4px;
+  height: 3px;
+  background: var(--swatch-text);
+  opacity: 0.85;
+}
+
+.ppm-stage-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.ppm-stage-meta strong {
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--vn-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ppm-stage-card.active .ppm-stage-meta strong,
+.ppm-stage-card.active .ppm-stage-meta small {
+  color: var(--vn-selection-text, var(--vn-text));
+}
+
+.ppm-stage-meta small {
+  font-size: 10.5px;
+  line-height: 1.3;
+  color: var(--vn-text-muted);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.ppm-readonly-path {
+  padding: 6px 8px;
+  background: var(--vn-surface-sunken, var(--vn-surface));
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
+  color: var(--vn-text-muted);
+  font-size: 11.5px;
+  font-family: var(--vn-font-mono, Consolas, monospace);
   word-break: break-all;
+  user-select: text;
 }
 
 .ppm-subdirs {
   display: flex;
   flex-wrap: wrap;
-  gap: 6px;
+  gap: 5px;
 }
 
 .ppm-subdir-tag {
-  padding: 4px 10px;
-  background: #2d2d2d;
-  border: 1px solid #3c3c3c;
-  border-radius: 4px;
-  color: #cccccc;
-  font-size: 12px;
+  padding: 2px 8px;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
+  color: var(--vn-text-soft);
+  font-size: 11px;
 }
 
 .ppm-loading {
@@ -520,7 +795,7 @@ watch(ratingSystem, (system) => {
   align-items: center;
   gap: 10px;
   padding: 20px;
-  color: #999999;
+  color: var(--vn-text-muted);
 }
 
 .ppm-no-project {
@@ -529,23 +804,23 @@ watch(ratingSystem, (system) => {
   align-items: center;
   gap: 12px;
   padding: 30px 20px;
-  color: #666666;
+  color: var(--vn-text-muted);
 }
 
 .ppm-no-project p {
   margin: 0;
-  font-size: 13px;
+  font-size: 12.5px;
 }
 
 .ppm-error {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  background: rgba(244, 67, 54, 0.1);
-  border: 1px solid rgba(244, 67, 54, 0.3);
-  border-radius: 4px;
-  color: #f44336;
+  padding: 8px 10px;
+  background: var(--vn-danger-soft);
+  border: 1px solid var(--vn-danger);
+  border-radius: 0;
+  color: var(--vn-danger-text, var(--vn-danger));
   font-size: 12px;
 }
 
@@ -553,69 +828,73 @@ watch(ratingSystem, (system) => {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 12px;
-  background: rgba(76, 175, 80, 0.1);
-  border: 1px solid rgba(76, 175, 80, 0.3);
-  border-radius: 4px;
-  color: #4caf50;
+  padding: 8px 10px;
+  background: var(--vn-success-soft, rgba(94, 194, 150, 0.14));
+  border: 1px solid var(--vn-success);
+  border-radius: 0;
+  color: var(--vn-success);
   font-size: 12px;
 }
 
 .ppm-footer {
   display: flex;
   justify-content: flex-end;
-  gap: 10px;
-  padding: 16px 24px;
-  background: #252526;
-  border-top: 1px solid #3c3c3c;
+  gap: 8px;
+  padding: 12px 20px;
+  background: var(--vn-panel-header);
+  border-top: 1px solid var(--vn-divider, var(--vn-border));
   flex-shrink: 0;
 }
 
 .ppm-btn-cancel {
-  height: 32px;
-  padding: 0 20px;
-  background: #3c3c3c;
-  border: 1px solid #555555;
-  border-radius: 4px;
-  color: #cccccc;
-  font-size: 13px;
+  height: 28px;
+  padding: 0 16px;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
+  color: var(--vn-text-soft);
+  font-size: 12px;
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.12s ease, border-color 0.12s ease, color 0.12s ease;
 }
 
 .ppm-btn-cancel:hover:not(:disabled) {
-  background: #4a4a4a;
+  background: var(--vn-surface-muted);
+  border-color: var(--vn-border-strong);
+  color: var(--vn-text);
 }
 
 .ppm-btn-cancel:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
 .ppm-btn-save {
-  height: 32px;
-  padding: 0 20px;
-  background: #0078d4;
-  border: 1px solid #0078d4;
-  border-radius: 4px;
-  color: #ffffff;
-  font-size: 13px;
+  height: 28px;
+  padding: 0 18px;
+  background: var(--vn-accent);
+  border: 1px solid color-mix(in oklab, var(--vn-focus-ring, var(--vn-accent)) 55%, var(--vn-divider, #0b0c0e));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);
+  border-radius: 0;
+  color: var(--vn-accent-text, #ffffff);
+  font-size: 12px;
+  font-weight: 600;
   font-family: inherit;
   cursor: pointer;
-  transition: all 0.15s;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
   display: flex;
   align-items: center;
   gap: 6px;
 }
 
 .ppm-btn-save:hover:not(:disabled) {
-  background: #1a8ae8;
-  border-color: #1a8ae8;
+  background: var(--vn-accent-hover);
+  border-color: var(--vn-focus-ring, var(--vn-accent));
 }
 
 .ppm-btn-save:disabled {
-  opacity: 0.5;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 
@@ -623,8 +902,8 @@ watch(ratingSystem, (system) => {
   display: inline-block;
   width: 14px;
   height: 14px;
-  border: 2px solid rgba(255, 255, 255, 0.3);
-  border-top-color: #ffffff;
+  border: 2px solid var(--vn-border-strong);
+  border-top-color: var(--vn-focus-ring, var(--vn-accent));
   border-radius: 50%;
   animation: ppm-spin 0.6s linear infinite;
 }
@@ -633,15 +912,21 @@ watch(ratingSystem, (system) => {
   to { transform: rotate(360deg); }
 }
 
+@media (max-width: 560px) {
+  .ppm-stage-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Transition */
 .ppm-modal-enter-active,
 .ppm-modal-leave-active {
-  transition: opacity 0.2s ease;
+  transition: opacity 0.16s ease;
 }
 
 .ppm-modal-enter-active .ppm-window,
 .ppm-modal-leave-active .ppm-window {
-  transition: transform 0.2s ease, opacity 0.2s ease;
+  transition: transform 0.16s ease, opacity 0.16s ease;
 }
 
 .ppm-modal-enter-from,
@@ -651,7 +936,7 @@ watch(ratingSystem, (system) => {
 
 .ppm-modal-enter-from .ppm-window,
 .ppm-modal-leave-to .ppm-window {
-  transform: scale(0.95);
+  transform: scale(0.97);
   opacity: 0;
 }
 </style>

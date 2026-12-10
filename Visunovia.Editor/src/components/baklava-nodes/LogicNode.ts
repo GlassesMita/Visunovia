@@ -7,7 +7,7 @@ import {
 import { LogicType, logicTypeConfig, logicTypeLabels } from '@/types'
 import { tSync } from '@/services/translationService'
 import {
-  ARROW_SYMBOL,
+  createExecBranchPort,
   createExecInPort,
   setNodeI18nTitle,
 } from './BaseNode'
@@ -23,7 +23,7 @@ export default defineDynamicNode({
   title: 'Logic',
 
   inputs: {
-    execIn: createExecInPort(ARROW_SYMBOL),
+    execIn: createExecInPort(),
 
     /**
      * 子类型选择器
@@ -95,10 +95,10 @@ export default defineDynamicNode({
     const outputs: Record<string, () => NodeInterface<any>> = {}
 
     if (subType === LogicType.Conditional) {
-      outputs.execTrue = () => new NodeInterface('✓', undefined).setPort(true)
-      outputs.execFalse = () => new NodeInterface('✗', undefined).setPort(true)
-    } else {
-      outputs.execOut = () => new NodeInterface(ARROW_SYMBOL, undefined).setPort(true)
+      outputs.execTrue = createExecBranchPort('✓')
+      outputs.execFalse = createExecBranchPort('✗')
+    } else if (subType !== LogicType.Return) {
+      outputs.execOut = createExecBranchPort()
     }
 
     return { inputs, outputs }

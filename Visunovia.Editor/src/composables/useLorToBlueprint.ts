@@ -1,6 +1,7 @@
 import { ref } from 'vue'
 import type { SerializedNode, SerializedConnection, SerializedSceneGraph } from './useNodeOperations'
 import { normalizeAssetProperties } from '@/utils/assetPaths'
+import { normalizeCharacterControl, parseCharacterControls, serializeCharacterControls, generateUUID } from '@/utils/nodeTypeUtils'
 
 /**
  * Lor 剧本文件的数据结构定义
@@ -118,68 +119,6 @@ interface ParsedLrcLine {
   text: string
 }
 
-function normalizeCharacterControl(control: any, fallbackSlot = '1') {
-  const slot = String(control?.slot || fallbackSlot || '1')
-  const action = String(control?.action || control?.mode || 'show').trim() || 'show'
-  return {
-    slot,
-    mode: action,
-    action,
-    character: slot === '6'
-      ? String(control?.unmanagedCharacter || control?.character || '').trim()
-      : String(control?.character || '').trim(),
-    unmanagedCharacter: String(control?.unmanagedCharacter || '').trim(),
-    sprite: slot === '6' ? '' : String(control?.sprite || '').trim(),
-    sfx: String(control?.sfx || '').trim(),
-    expression: String(control?.expression || 'default').trim() || 'default',
-    fromPosition: String(control?.fromPosition || '').trim(),
-    toPosition: String(control?.toPosition || 'none').trim() || 'none',
-    position: String(control?.position || 'center').trim() || 'center',
-    animation: String(control?.animation || 'fade').trim() || 'fade',
-    easing: String(control?.easing || 'easeOutCubic').trim() || 'easeOutCubic',
-    duration: Number(control?.duration ?? 0.3) || 0.3,
-    expressionBalloon: String(control?.expressionBalloon || '').trim(),
-    expressionIcon: String(control?.expressionIcon || '').trim(),
-    expressionPreset: String(control?.expressionPreset || '').trim(),
-    expressionCorner: String(control?.expressionCorner || 'top-right').trim() || 'top-right',
-    expressionDuration: Number(control?.expressionDuration ?? 2) || 2,
-    expressionScale: Number(control?.expressionScale ?? 1) || 1,
-  }
-}
-
-function parseCharacterControls(value: unknown) {
-  if (Array.isArray(value)) return value.map((control, index) => normalizeCharacterControl(control, String(index + 1)))
-  if (typeof value !== 'string') return []
-  const trimmed = value.trim()
-  if (!trimmed) return []
-  try {
-    const parsed = JSON.parse(trimmed)
-    return Array.isArray(parsed) ? parsed.map((control, index) => normalizeCharacterControl(control, String(index + 1))) : []
-  } catch {
-    return []
-  }
-}
-
-function serializeCharacterControls(controls: any[]) {
-  return JSON.stringify(controls.map((control, index) => normalizeCharacterControl(control, String(index + 1))))
-}
-
-/**
- * 生成 UUID v4
- */
-function generateUUID(): string {
-  // 优先使用 crypto.randomUUID
-  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
-    return crypto.randomUUID()
-  }
-  // 回退方案
-  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => {
-    const r = (Math.random() * 16) | 0
-    const v = c === 'x' ? r : (r & 0x3) | 0x8
-    return v.toString(16)
-  })
-}
-
 function normalizeBlueprintPosition(position: { x: number; y: number }) {
   return {
     x: Math.max(0, Number(position.x || 0)),
@@ -201,7 +140,6 @@ export function useLorToBlueprint() {
    * Lor JSON 解析器。
    */
   function parseJson(jsonContent: string): LorScene {
-    console.log('[useLorToBlueprint] parseLorContent called, content length:', jsonContent.length)
     try {
       return JSON.parse(jsonContent.trim()) as LorScene
     } catch (error) {
@@ -747,9 +685,6 @@ export function useLorToBlueprint() {
       }
     }
     
-    console.log('[useLorToBlueprint] Generated nodes:', nodes.length, 'connections:', connections.length)
-    console.log('[useLorToBlueprint] Connections:', connections.map(c => `${c.source}:${c.sourcePort} -> ${c.target}:${c.targetPort}`))
-    
     return {
       id: scene.id,
       nodes,
@@ -769,8 +704,6 @@ export function useLorToBlueprint() {
       conversionProgress.value = 20
       
       const scene = parseJson(jsonContent)
-      console.log('[useLorToBlueprint] Lor parsed, scene.id:', scene?.id, 'dialogues count:', scene?.dialogues?.length)
-      console.log('[useLorToBlueprint] Scene details:', JSON.stringify(scene, null, 2).substring(0, 1000))
       conversionProgress.value = 50
       
       if (!scene.id) {
@@ -785,7 +718,6 @@ export function useLorToBlueprint() {
       conversionProgress.value = 70
       
       const blueprint = convertLorToBlueprint(scene)
-      console.log('[useLorToBlueprint] Blueprint generated, nodes:', blueprint?.nodes?.length)
       conversionProgress.value = 100
       
       return blueprint

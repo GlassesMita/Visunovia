@@ -42,10 +42,11 @@ export const useUndoRedoStore = defineStore('undoRedo', () => {
   function undo(): HistoryState | null {
     if (undoStack.value.length <= 1) return null
 
-    const currentState = undoStack.value.pop()!
-    redoStack.value.push(currentState)
+    // 快照栈语义：弹出当前状态放入 redo，恢复的新栈顶才是上一个状态
+    const removed = undoStack.value.pop()!
+    redoStack.value.push(removed)
 
-    return currentState
+    return undoStack.value[undoStack.value.length - 1]
   }
 
   function redo(): HistoryState | null {

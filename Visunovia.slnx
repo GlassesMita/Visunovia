@@ -2,6 +2,25 @@
   <Folder Name="/Documentation/">
     <File Path="Visunovia_UI_Alpha_Roadmap.md" />
     <File Path="Visunovia_UI_Modernization_Roadmap.md" />
+    <File Path="docs/core-architecture.md" />
+  </Folder>
+  <Folder Name="/Core/">
+    <File Path="Visunovia.Core/package.json" />
+    <File Path="Visunovia.Core/README.md" />
+    <File Path="Visunovia.Core/src/index.mjs" />
+    <File Path="Visunovia.Core/src/index.d.mts" />
+    <File Path="Visunovia.Core/src/schema.mjs" />
+    <File Path="Visunovia.Core/src/expression.mjs" />
+    <File Path="Visunovia.Core/src/graph.mjs" />
+    <File Path="Visunovia.Core/src/runtime.mjs" />
+    <File Path="Visunovia.Core/src/theme.mjs" />
+    <File Path="Visunovia.Core/src/themePacks.mjs" />
+  </Folder>
+  <Folder Name="/Shared/">
+    <File Path="Visunovia.Shared/playerInterface.ts" />
+    <File Path="Visunovia.Shared/playerInterfaceRuntime.ts" />
+    <File Path="Visunovia.Shared/playerInterfaceSandboxFrame.js" />
+    <File Path="Visunovia.Shared/playerInterfaceSandboxPlugin.mjs" />
   </Folder>
   <Folder Name="/Electron Hosts/">
     <File Path="apps/editor-desktop/backend.cjs" />
@@ -10,6 +29,19 @@
     <File Path="apps/player-desktop/main.cjs" />
     <File Path="apps/player-desktop/package.json" />
     <File Path="apps/player-desktop/preload.cjs" />
+  </Folder>
+  <Folder Name="/Script Host/">
+    <File Path="apps/script-host/README.md" />
+    <File Path="apps/script-host/Visunovia.Scripting/Scripting.cs" />
+    <File Path="apps/script-host/Visunovia.Scripting/Visunovia.Scripting.csproj" />
+    <File Path="apps/script-host/VNScriptHost/Program.cs" />
+    <File Path="apps/script-host/VNScriptHost/VNScriptHost.csproj" />
+    <File Path="apps/script-host/samples/drive.mjs" />
+    <File Path="apps/script-host/samples/WeatherScripts/Weather.cs" />
+    <File Path="apps/script-host/samples/WeatherScripts/WeatherScripts.csproj" />
+    <File Path="Visunovia.Editor/src/components/panels/VnScriptInspector.vue" />
+    <File Path="Visunovia.Editor/src/script/vnscriptInspector.mjs" />
+    <File Path="Visunovia.Editor/src/script/vnscriptInspector.d.mts" />
   </Folder>
   <Folder Name="/Root/">
     <File Path=".editorconfig" />
@@ -20,6 +52,7 @@
     <File Path="README.md" />
   </Folder>
   <Folder Name="/Tests/">
+    <File Path="tests/core-structure.test.cjs" />
     <File Path="tests/editor-backend.test.cjs" />
     <File Path="tests/editor-electron.spec.ts" />
   </Folder>

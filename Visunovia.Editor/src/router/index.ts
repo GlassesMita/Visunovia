@@ -55,6 +55,29 @@ const router = createRouter({
       name: 'console',
       alias: '/console',
       component: () => import('@/pages/ConsolePage.vue')
+    },
+    {
+      path: '/FileBrowser',
+      name: 'file-browser',
+      alias: '/file-browser',
+      component: () => import('@/pages/FileBrowserPage.vue')
+    },
+    {
+      path: '/Stage',
+      name: 'stage-editor',
+      alias: '/stage',
+      component: () => import('@/pages/StageEditorPage.vue')
+    },
+    {
+      path: '/PlayerInterface',
+      name: 'player-interface',
+      alias: '/player-interface',
+      component: () => import('@/pages/PlayerInterfaceEditorPage.vue')
+    },
+    {
+      path: '/panel',
+      name: 'panel-window',
+      component: () => import('@/pages/PanelWindowPage.vue')
     }
   ]
 })

@@ -3,7 +3,9 @@ import { defineComponent, h, onMounted, ref } from 'vue'
 import NativeFreeSelect from '@/components/NativeFreeSelect.vue'
 import { getEntries, type DirEntry } from '@/api/fileBrowser'
 import { getCurrentProject } from '@/api/projectApi'
-import { resolveAssetUrl, toFolderRelativeAssetPath } from '@/utils/assetPaths'
+import { resolveAssetUrl, toFolderRelativeAssetPath, toStoredAssetPath } from '@/utils/assetPaths'
+import { joinProjectPath } from '@/utils/paths'
+import { tSync } from '@/services/translationService'
 
 export type AssetSelectKind = 'background' | 'bgm' | 'sfx' | 'voice'
 
@@ -48,13 +50,6 @@ const ASSET_CONFIG: Record<AssetSelectKind, { folder: AssetFolder; label: string
 
 const cache = new Map<string, { expiresAt: number; options: AssetOption[] }>()
 const CACHE_TTL_MS = 5000
-
-function joinPath(...parts: string[]) {
-  return parts
-    .filter(Boolean)
-    .join('\\')
-    .replace(/[\\/]+/g, '\\')
-}
 
 function getExtension(name: string) {
   const dotIndex = name.lastIndexOf('.')
@@ -138,7 +133,7 @@ async function loadAssetOptions(kind: AssetSelectKind, intf?: any) {
   const projectPath = currentProject.data?.projectPath
   if (!projectPath) return []
 
-  const assetsRoot = joinPath(projectPath, 'Assets', config.folder, voiceCharacterId)
+  const assetsRoot = joinProjectPath(projectPath, 'Assets', config.folder, voiceCharacterId)
   const options = (await collectAssets(assetsRoot, config.folder, config.extensions))
     .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
 
@@ -178,7 +173,14 @@ const AssetSelectComponent = defineComponent({
       try {
         options.value = await loadAssetOptions(kind, props.intf)
       } catch (err: any) {
-        error.value = err?.message || '读取资产列表失败'
+        const raw = String(err?.message || '')
+        const config = ASSET_CONFIG[kind]
+        // 目录不存在是首次打开空项目的常见情况，直接把 ENOENT 抛到节点卡片上
+        // 既吓人又没有可执行的下一步；改成「缺哪个目录 + 怎么补」。
+        error.value = /ENOENT|no such file/i.test(raw)
+          ? tSync('assetSelect.folderMissing', '未找到资源目录 Assets/%s，请先在项目面板导入资源')
+              .replace('%s', String(config?.folder || ''))
+          : raw || tSync('assetSelect.loadFailed', '读取资产列表失败')
         options.value = []
       } finally {
         loading.value = false
@@ -229,6 +231,11 @@ export class AssetSelectInterface extends NodeInterface<string> {
   public assetKind: AssetSelectKind
   public voiceCharacterIdInputKey?: string
   public voiceSlot?: string
+
+  pathForDroppedAsset(path: string): string | null {
+    const config = ASSET_CONFIG[this.assetKind]
+    return config.extensions.includes(getExtension(path)) ? toStoredAssetPath(path, config.folder) : null
+  }
 
   constructor(name: string, value = '', assetKind: AssetSelectKind = 'background', options: AssetSelectOptions = {}) {
     super(name, value)

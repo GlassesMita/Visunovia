@@ -40,7 +40,7 @@ async function openFolderBrowser() {
   try {
     const selectedPath = await openNativeDialog({
       kind: 'directory',
-      title: t('Project.SelectFolder', '选择项目文件夹').value,
+      title: t('Project.SelectFolder', '选择项目文件夹'),
       defaultPath: projectPath.value || undefined,
     })
     if (selectedPath) projectPath.value = selectedPath
@@ -66,18 +66,14 @@ async function handleCreate() {
       version.value.trim(),
       versionCode.value.trim()
     )
-    success.value = t('Project.CreateSuccess', `项目 "${result.name}" 创建成功！`).value
+    success.value = t('Project.CreateSuccess', `项目 "${result.name}" 创建成功！`)
     createdFolderTree.value = result.folderTree
     showStructurePreview.value = true
 
-    // 关闭模态框并打开 start.lor
     uiStore.closeNewProjectModal()
-    if (result.projectPath) {
-      const startLorPath = `${result.projectPath}\\Scripts\\Main\\start.lor`
-      uiStore.openFileByPath(startLorPath)
-    }
+    if (result.projectPath) uiStore.openFileByPath('start')
   } catch (e: any) {
-    error.value = e?.response?.data?.error ?? e?.message ?? t('Project.CreateFailed', '创建项目失败').value
+    error.value = e?.response?.data?.error ?? e?.message ?? t('Project.CreateFailed', '创建项目失败')
   } finally {
     isCreating.value = false
   }
@@ -108,7 +104,7 @@ function handleKeydown(event: KeyboardEvent) {
 async function loadPlaceholderFromConfig() {
   try {
     const response = await settingsApi.get()
-    const settings = response?.data?.settings
+    const settings = response?.data?.data?.settings
     if (settings && typeof settings === 'object') {
       // Pre-fill company name
       const savedCompanyName = settings['PlaceholderCompanyName']
@@ -149,8 +145,8 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 <template>
   <Teleport to="body">
     <Transition name="npm-modal">
-      <div v-if="uiStore.showNewProjectModal" class="npm-overlay" @click.self="handleCancel">
-        <div class="npm-window" @keydown="handleKeydown" tabindex="-1">
+      <div v-if="uiStore.showNewProjectModal" class="npm-overlay" data-modal-overlay @click.self="handleCancel">
+        <div class="npm-window" role="dialog" aria-modal="true" aria-labelledby="npm-title" @keydown="handleKeydown" tabindex="-1">
         <!-- Title Bar -->
         <div class="npm-titlebar">
           <div class="npm-titlebar-icon">
@@ -159,7 +155,7 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
               <path d="M1 6H15V12.5C15 13.33 14.33 14 13.5 14H2.5C1.67 14 1 13.33 1 12.5V6Z" fill="#FFD54F" stroke="#E0A800" stroke-width="0.5"/>
             </svg>
           </div>
-          <span class="npm-titlebar-text">{{ t('Project.NewProject', '新建项目') }}</span>
+          <span class="npm-titlebar-text" id="npm-title">{{ t('Project.NewProject', '新建项目') }}</span>
           <div class="npm-titlebar-buttons">
             <button class="npm-titlebar-btn npm-titlebar-close" @click="handleCancel" title="关闭">
               <svg width="10" height="10" viewBox="0 0 10 10">
@@ -312,7 +308,7 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
   left: 0;
   width: 100%;
   height: 100%;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--vn-scrim);
   z-index: 9998;
   display: flex;
   justify-content: center;
@@ -324,16 +320,16 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 .npm-window {
   width: 520px;
   min-height: 200px;
-  background: #1e1e1e;
-  border: 1px solid #3c3c3c;
-  border-radius: 8px 8px 0 0;
+  background: var(--vn-bg);
+  border: 1px solid var(--vn-control-bg);
+  border-radius: 0;
   overflow: hidden;
   display: flex;
   flex-direction: column;
   box-shadow: 0 16px 48px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.05);
   font-family: 'Segoe UI', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
   font-size: 13px;
-  color: #cccccc;
+  color: var(--vn-text-muted);
   outline: none;
   user-select: none;
   -webkit-user-select: none;
@@ -342,7 +338,7 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 /* ========== Title Bar ========== */
 .npm-titlebar {
   height: 32px;
-  background: #2d2d2d;
+  background: var(--vn-surface);
   display: flex;
   align-items: center;
   padding: 0 8px;
@@ -359,7 +355,7 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 .npm-titlebar-text {
   flex: 1;
   font-size: 12px;
-  color: #cccccc;
+  color: var(--vn-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -378,18 +374,18 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
   justify-content: center;
   background: none;
   border: none;
-  color: #cccccc;
+  color: var(--vn-text-muted);
   cursor: pointer;
   transition: background 0.1s;
 }
 
 .npm-titlebar-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--vn-hover-strong);
 }
 
 .npm-titlebar-close:hover {
   background: #e81123;
-  color: #fff;
+  color: #ffffff;
 }
 
 /* ========== Content ========== */
@@ -418,17 +414,17 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 
 .npm-label {
   font-size: 12px;
-  color: #999999;
+  color: var(--vn-text-muted);
   font-weight: 500;
 }
 
 .npm-input {
   height: 32px;
   padding: 0 10px;
-  background: #2d2d2d;
-  border: 1px solid #3c3c3c;
-  border-radius: 4px;
-  color: #cccccc;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-control-bg);
+  border-radius: 0;
+  color: var(--vn-text-muted);
   font-size: 13px;
   font-family: inherit;
   outline: none;
@@ -437,7 +433,7 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 }
 
 .npm-input:focus {
-  border-color: #0078d4;
+  border-color: var(--vn-accent);
 }
 
 .npm-input:disabled {
@@ -446,7 +442,7 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 }
 
 .npm-input::placeholder {
-  color: #666666;
+  color: var(--vn-text-muted);
 }
 
 .npm-path-row {
@@ -460,7 +456,7 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 }
 
 .npm-path-input:hover {
-  border-color: #555555;
+  border-color: var(--vn-border);
 }
 
 .npm-browse-btn {
@@ -469,10 +465,10 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
   gap: 6px;
   height: 32px;
   padding: 0 14px;
-  background: #2d2d2d;
-  border: 1px solid #3c3c3c;
-  border-radius: 4px;
-  color: #cccccc;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-control-bg);
+  border-radius: 0;
+  color: var(--vn-text-muted);
   font-size: 12px;
   font-family: inherit;
   cursor: pointer;
@@ -482,8 +478,8 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 }
 
 .npm-browse-btn:hover:not(:disabled) {
-  background: #3c3c3c;
-  border-color: #555555;
+  background: var(--vn-control-bg);
+  border-color: var(--vn-border);
 }
 
 .npm-browse-btn:disabled {
@@ -493,10 +489,10 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 
 .npm-full-path {
   padding: 8px 10px;
-  background: #252526;
-  border: 1px solid #3c3c3c;
-  border-radius: 4px;
-  color: #999999;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-control-bg);
+  border-radius: 0;
+  color: var(--vn-text-muted);
   font-size: 12px;
   font-family: 'Consolas', 'Courier New', monospace;
   word-break: break-all;
@@ -510,8 +506,8 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
   padding: 8px 12px;
   background: rgba(244, 67, 54, 0.1);
   border: 1px solid rgba(244, 67, 54, 0.3);
-  border-radius: 4px;
-  color: #f44336;
+  border-radius: 0;
+  color: var(--vn-danger);
   font-size: 12px;
 }
 
@@ -522,8 +518,8 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
   padding: 8px 12px;
   background: rgba(76, 175, 80, 0.1);
   border: 1px solid rgba(76, 175, 80, 0.3);
-  border-radius: 4px;
-  color: #4caf50;
+  border-radius: 0;
+  color: var(--vn-success);
   font-size: 12px;
 }
 
@@ -533,18 +529,18 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
   justify-content: flex-end;
   gap: 10px;
   padding: 16px 24px;
-  background: #252526;
-  border-top: 1px solid #3c3c3c;
+  background: var(--vn-surface);
+  border-top: 1px solid var(--vn-control-bg);
   flex-shrink: 0;
 }
 
 .npm-btn-cancel {
   height: 32px;
   padding: 0 20px;
-  background: #3c3c3c;
-  border: 1px solid #555555;
-  border-radius: 4px;
-  color: #cccccc;
+  background: var(--vn-control-bg);
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
+  color: var(--vn-text-muted);
   font-size: 13px;
   font-family: inherit;
   cursor: pointer;
@@ -552,7 +548,7 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 }
 
 .npm-btn-cancel:hover:not(:disabled) {
-  background: #4a4a4a;
+  background: var(--vn-border);
 }
 
 .npm-btn-cancel:disabled {
@@ -563,10 +559,10 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 .npm-btn-create {
   height: 32px;
   padding: 0 20px;
-  background: #0078d4;
-  border: 1px solid #0078d4;
-  border-radius: 4px;
-  color: #ffffff;
+  background: var(--vn-accent);
+  border: 1px solid var(--vn-accent);
+  border-radius: 0;
+  color: var(--md-sys-color-on-primary);
   font-size: 13px;
   font-family: inherit;
   cursor: pointer;
@@ -577,8 +573,8 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 }
 
 .npm-btn-create:hover:not(:disabled) {
-  background: #1a8ae8;
-  border-color: #1a8ae8;
+  background: var(--vn-accent);
+  border-color: var(--vn-accent);
 }
 
 .npm-btn-create:active:not(:disabled) {
@@ -595,7 +591,7 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
   width: 14px;
   height: 14px;
   border: 2px solid rgba(255, 255, 255, 0.3);
-  border-top-color: #ffffff;
+  border-top-color: var(--vn-text);
   border-radius: 50%;
   animation: npm-spin 0.6s linear infinite;
 }
@@ -609,9 +605,9 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
   max-height: 240px;
   overflow-y: auto;
   padding: 8px 10px;
-  background: #1a1a1a;
-  border: 1px solid #3c3c3c;
-  border-radius: 4px;
+  background: var(--vn-bg);
+  border: 1px solid var(--vn-control-bg);
+  border-radius: 0;
   font-family: 'Consolas', 'Courier New', monospace;
   font-size: 12px;
 }
@@ -626,7 +622,7 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
   align-items: center;
   gap: 6px;
   padding: 2px 0;
-  color: #cccccc;
+  color: var(--vn-text-muted);
   white-space: nowrap;
 }
 
@@ -637,13 +633,13 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 }
 
 .npm-tree-name {
-  color: #cccccc;
+  color: var(--vn-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 .npm-tree-size {
-  color: #666666;
+  color: var(--vn-text-muted);
   font-size: 10px;
   margin-left: auto;
   flex-shrink: 0;
@@ -659,8 +655,8 @@ watch(() => uiStore.showNewProjectModal, async (visible) => {
 }
 
 .npm-tree::-webkit-scrollbar-thumb {
-  background: #555;
-  border-radius: 3px;
+  background: var(--vn-border);
+  border-radius: 0;
 }
 
 /* ========== Modal Transition (fade + scale) ========== */

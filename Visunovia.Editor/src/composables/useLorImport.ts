@@ -34,6 +34,8 @@ export function useLorImport() {
     importError.value = null
     importSuccess.value = false
     validationResult.value = null
+    // 与 loadSceneGraph 相同的自动保存守卫
+    nodeGraphStore.isLoadingScene = true
     
     try {
       // 可选：验证文件格式
@@ -58,13 +60,16 @@ export function useLorImport() {
       if (!editor) {
         throw new Error('编辑器实例未初始化')
       }
-      
+
       // 使用 nodeOperations 的反序列化功能加载蓝图
-      await nodeOperations.deserializeToEditor(editor, blueprint)
+      await nodeGraphStore.restoreScene(sceneId, () => nodeOperations.deserializeToEditor(editor, blueprint))
+
+      // 同步 store 节点列表（状态栏/检查器依赖）
+      nodeGraphStore.syncNodes()
+      nodeGraphStore.syncConnections()
       
       // 更新编辑器状态
       editorStore.currentFileName = `${sceneId}.lor`
-      nodeGraphStore.currentSceneId = sceneId
       nodeGraphStore.markClean()
       
       importSuccess.value = true
@@ -75,6 +80,7 @@ export function useLorImport() {
       return false
     } finally {
       isImporting.value = false
+      nodeGraphStore.isLoadingScene = false
     }
   }
 

@@ -1,7 +1,7 @@
 import type { AxiosResponse } from 'axios'
 import type { ApiResponse, VNSceneGraph, VNNode, VNEdge } from '@/types'
+import type { VnsGraph } from '@/script/vnsCompile.mjs'
 import { createBackendProvider, toAxiosLikeResponse } from './backendProvider'
-import { resolveBackendUrl } from '@/utils/backendUrl'
 
 const backendProvider = createBackendProvider()
 
@@ -9,45 +9,59 @@ export function isDesktopBackend(): boolean {
   return window.visunoviaDesktop?.platform === 'electron'
 }
 
+export function checkBackendConnection() {
+  return backendProvider.checkHealth()
+}
+
+export interface ApiRequestConfig {
+  params?: unknown
+  headers?: Record<string, string>
+  timeout?: number
+}
+
 const apiClient = {
-  async get<T = unknown>(url: string, config?: { params?: unknown; headers?: Record<string, string> }): Promise<AxiosResponse<T>> {
+  async get<T = any>(url: string, config?: ApiRequestConfig): Promise<AxiosResponse<T>> {
     const response = await backendProvider.request<T>({
       method: 'GET',
       url,
       params: config?.params,
       headers: config?.headers,
+      timeout: config?.timeout,
     })
     return toAxiosLikeResponse(response)
   },
 
-  async post<T = unknown>(url: string, data?: unknown, config?: { params?: unknown; headers?: Record<string, string> }): Promise<AxiosResponse<T>> {
+  async post<T = any>(url: string, data?: unknown, config?: ApiRequestConfig): Promise<AxiosResponse<T>> {
     const response = await backendProvider.request<T>({
       method: 'POST',
       url,
       data,
       params: config?.params,
       headers: config?.headers,
+      timeout: config?.timeout,
     })
     return toAxiosLikeResponse(response)
   },
 
-  async put<T = unknown>(url: string, data?: unknown, config?: { params?: unknown; headers?: Record<string, string> }): Promise<AxiosResponse<T>> {
+  async put<T = any>(url: string, data?: unknown, config?: ApiRequestConfig): Promise<AxiosResponse<T>> {
     const response = await backendProvider.request<T>({
       method: 'PUT',
       url,
       data,
       params: config?.params,
       headers: config?.headers,
+      timeout: config?.timeout,
     })
     return toAxiosLikeResponse(response)
   },
 
-  async delete<T = unknown>(url: string, config?: { params?: unknown; headers?: Record<string, string> }): Promise<AxiosResponse<T>> {
+  async delete<T = any>(url: string, config?: ApiRequestConfig): Promise<AxiosResponse<T>> {
     const response = await backendProvider.request<T>({
       method: 'DELETE',
       url,
       params: config?.params,
       headers: config?.headers,
+      timeout: config?.timeout,
     })
     return toAxiosLikeResponse(response)
   },
@@ -174,6 +188,38 @@ export async function switchLanguage(
 
 export { apiClient }
 
+export interface SceneVnsDocument {
+  sceneId: string
+  path: string
+  content: string | null
+  revision: string | null
+  graph: VnsGraph | null
+  sourceOutOfDate: boolean
+  embedded: boolean
+}
+
+export interface SceneVnsEdit {
+  revision: string | null
+  content: string | null
+  graph?: VnsGraph
+  positions?: Record<string, { x: number; y: number }>
+  refreshSource?: boolean
+  relayout?: boolean
+}
+
+export const sceneVnsApi = {
+  async read(sceneId: string) {
+    const response = await apiClient.get<ApiResponse<SceneVnsDocument>>(`/scenegraphs/${encodeURIComponent(sceneId)}/vns`)
+    if (!response.data.data) throw new Error('无法读取场景剧本')
+    return response.data.data
+  },
+  async write(sceneId: string, edit: SceneVnsEdit) {
+    const response = await apiClient.put<ApiResponse<SceneVnsDocument>>(`/scenegraphs/${encodeURIComponent(sceneId)}/vns`, edit)
+    if (!response.data.data) throw new Error('无法保存场景剧本')
+    return response.data.data
+  },
+}
+
 export const sceneGraphApi = {
   get: async (id: string) => {
     return await apiClient.get(`/scenegraphs/${id}`)
@@ -195,8 +241,18 @@ export const sceneGraphApi = {
     return await sceneGraphApi.put(sceneId, data)
   },
 
+  copy: async (sourceSceneId: string, destinationSceneId: string, graph?: unknown) => {
+    return await apiClient.post(`/scenegraphs/${encodeURIComponent(destinationSceneId)}/copy`, { sourceSceneId, graph })
+  },
+
   create: async (data: any) => {
     return await sceneGraphApi.post(data)
+  },
+
+  exportScript: async (sceneId: string, scriptPath: string, graph: unknown) => {
+    return await apiClient.put<ApiResponse<unknown> & { action: 'created' | 'updated' }>(
+      `/scenegraphs/${encodeURIComponent(sceneId)}/vns-export`, { scriptPath, graph },
+    )
   },
 
   list: async () => {
@@ -220,12 +276,20 @@ export const localizationApi = {
 
   getLanguages: async () => {
     return await apiClient.get('/localization/languages')
+  },
+
+  /**
+   * 写入项目译文：后端合并进 Locales/<lang>.po（已有条目更新，其它条目保留）。
+   * key 取自场景节点的 textKey / choiceText_iKey。
+   */
+  saveTranslations: async (language: string, translations: Record<string, string>, sources?: Record<string, string>) => {
+    return await apiClient.put('/localization/translations', { language, translations, sources })
   }
 }
 
 export const settingsApi = {
   get: async () => {
-    return await apiClient.get('/settings')
+    return await apiClient.get<{ success: boolean; data?: { settings?: Record<string, unknown> }; error?: string }>('/settings')
   },
 
   put: async (settings: any) => {
@@ -238,7 +302,40 @@ export const settingsApi = {
 
   saveSettings: async (settings: Record<string, unknown>) => {
     return await apiClient.put('/settings', { settings })
+  },
+
+  getMcpStatus: async () => {
+    return await apiClient.get<{ success: boolean; data?: McpStatus; error?: string }>('/mcp/status')
+  },
+
+  runMcpCurlTest: async () => {
+    return await apiClient.post<{ success: boolean; data?: { command: string; output: string; failed?: boolean }; error?: string }>('/mcp/curl-test')
   }
+}
+
+export interface McpRuntimeSummary {
+  serverInfo: { name: string; version: string }
+  protocolVersions: string[]
+  latestProtocolVersion: string
+  capabilities: Record<string, unknown>
+  counts: { tools: number; resources: number; prompts: number }
+  tools: string[]
+  resources: string[]
+  prompts: string[]
+  sessions: number
+  requests: number
+  lastRequestAt: string | null
+  startedAt: string | null
+  endpoint?: string
+}
+
+export interface McpStatus {
+  enabled: boolean
+  endpoint: string
+  curlCommand: string
+  config: Record<string, unknown>
+  logs: Array<{ timestamp: string; level: string; message: string }>
+  runtime?: McpRuntimeSummary | null
 }
 
 export const projectApi = {
@@ -331,19 +428,6 @@ export const jsonConversionApi = {
     return response.data
   },
 
-  /** 下载 JSON 文件 */
-  downloadJson: (
-    sceneId: string,
-    options?: { displayName?: string; description?: string; author?: string }
-  ): string => {
-    const params = new URLSearchParams()
-    if (options?.displayName) params.set('displayName', options.displayName)
-    if (options?.description) params.set('description', options.description)
-    if (options?.author) params.set('author', options.author)
-    const qs = params.toString() ? `?${params.toString()}` : ''
-    return resolveBackendUrl(`/api/json/download/${sceneId}${qs}`)
-  },
-
   /** 从 JSON 内容导入蓝图 */
   importJson: async (
     sceneId: string,
@@ -403,6 +487,238 @@ export const jsonConversionApi = {
     sceneId: string
   ): Promise<ApiResponse<{ sceneId: string; jsonContent: string }>> => {
     const response = await apiClient.get(`/json/snapshot/${sceneId}`)
+    return response.data
+  },
+}
+
+// ---------------------------------------------------------------------------
+// 旧项目在 Assets/Scripts 中使用的独立 VNS 文本资产
+// ---------------------------------------------------------------------------
+
+export interface ScriptSummary {
+  name: string
+  path: string
+  size: number
+  updatedAt: string
+}
+
+export interface ScriptDocument extends ScriptSummary {
+  content: string
+}
+
+export const scriptApi = {
+  /** 列出 Assets/Scripts 下的全部 .vns */
+  list: async (): Promise<ApiResponse<{ root: string; scripts: ScriptSummary[] }>> => {
+    const response = await apiClient.get('/scripts')
+    return response.data
+  },
+
+  /** 读取单个脚本 */
+  read: async (scriptPath: string): Promise<ApiResponse<ScriptDocument>> => {
+    const response = await apiClient.get('/scripts/content', { params: { path: scriptPath } })
+    return response.data
+  },
+
+  /** 保存脚本正文 */
+  write: async (scriptPath: string, content: string): Promise<ApiResponse<ScriptSummary>> => {
+    const response = await apiClient.put('/scripts/content', { path: scriptPath, content })
+    return response.data
+  },
+
+  /** 新建脚本（同名已存在时返回 409） */
+  create: async (name: string, content = ''): Promise<ApiResponse<ScriptSummary>> => {
+    const response = await apiClient.post('/scripts', { name, content })
+    return response.data
+  },
+
+  /** 删除脚本 */
+  remove: async (scriptPath: string): Promise<ApiResponse<ScriptSummary>> => {
+    const response = await apiClient.delete('/scripts', { params: { path: scriptPath } })
+    return response.data
+  },
+}
+
+// ---------------------------------------------------------------------------
+// VNScript（真 C# 脚本）：宿主进程提供的检查器数据
+// 失败时后端额外带 code，面板据此区分「没装 .NET」和「脚本写错了」。
+// ---------------------------------------------------------------------------
+
+export type VnScriptValue = string | number | boolean | null | { X: number; Y: number } | { R: number; G: number; B: number; A: number }
+
+export interface VnScriptMember {
+  name: string
+  kind: string
+  type?: string
+  header?: string | null
+  tooltip?: string | null
+  readOnly?: boolean
+  value?: VnScriptValue
+  range?: { min: number; max: number } | null
+  asset?: string | null
+  options?: string[] | null
+  lines?: { min: number; max: number } | null
+}
+
+export interface VnScriptSchema {
+  script: string
+  type: string
+  members: VnScriptMember[]
+  valuesFile?: string
+}
+
+export interface VnScriptEntry extends ScriptSummary {
+  id: string
+  valuesPath: string
+  loaded: boolean
+  type: string | null
+  hooks: string[]
+}
+
+export interface VnScriptListResult {
+  root: string
+  bundle: string | null
+  rid: string
+  host: { running: boolean; command: string; pending: number } | null
+  executionEnabled: boolean
+  scripts: VnScriptEntry[]
+}
+
+export interface VnScriptFieldError {
+  name: string
+  code?: string
+  message: string
+}
+
+export interface VnScriptValuesResult {
+  applied: string[]
+  clamped: string[]
+  errors: VnScriptFieldError[]
+  values: Record<string, VnScriptValue>
+  file: string
+}
+
+export interface VnScriptFailure {
+  success: false
+  error: string
+  code: string
+}
+
+export interface VnScriptDiagnostic {
+  severity: 'error' | 'warning' | 'info'
+  id: string
+  message: string
+  file: string
+  line: number
+  column: number
+}
+
+export interface VnScriptCompileResult {
+  compiled: boolean
+  bundle: string | null
+  rid?: string
+  files?: number
+  references?: number
+  errors: number
+  warnings: number
+  elapsedMs: number
+  diagnostics: VnScriptDiagnostic[]
+}
+
+export interface VnScriptDocument {
+  id: string
+  path: string
+  content: string
+}
+
+export interface VnScriptFileSummary {
+  id: string
+  path: string
+  size: number
+  updatedAt: string
+}
+
+export const vnScriptApi = {
+  /** 列出 VNScripts/*.vnscript，并附带宿主加载状态 */
+  list: async (): Promise<ApiResponse<VnScriptListResult>> => {
+    const response = await apiClient.get('/vnscript/scripts')
+    return response.data
+  },
+
+  setExecution: async (enabled: boolean): Promise<{ enabled: boolean; error?: string }> => {
+    const bridge = window.visunoviaDesktop
+    if (!bridge?.setVnScriptExecution) return { enabled: false, error: '请使用桌面编辑器启用脚本执行' }
+    return bridge.setVnScriptExecution(enabled)
+  },
+
+  /** 取检查器成员表（宿主的当前值） */
+  schema: async (script: string): Promise<ApiResponse<VnScriptSchema>> => {
+    const response = await apiClient.get('/vnscript/schema', { params: { script } })
+    return response.data
+  },
+
+  /** 写入字段；宿主钳制/拒绝后返回 applied 与 errors */
+  setValues: async (script: string, values: Record<string, VnScriptValue>): Promise<ApiResponse<VnScriptValuesResult>> => {
+    const response = await apiClient.put('/vnscript/values', { script, values })
+    return response.data
+  },
+
+  /** 重新载入当前已授权的程序集 */
+  reload: async (): Promise<ApiResponse<unknown>> => {
+    const response = await apiClient.post('/vnscript/reload', {})
+    return response.data
+  },
+
+  /** Roslyn 编译 VNScripts/*.vnscript 并返回诊断 */
+  compile: async (): Promise<ApiResponse<VnScriptCompileResult>> => {
+    const response = await apiClient.post('/vnscript/compile', {}, { timeout: 130000 })
+    return response.data
+  },
+
+  format: async (content: string): Promise<ApiResponse<{ content: string }>> => {
+    const response = await apiClient.post('/vnscript/format', { content })
+    return response.data
+  },
+
+  /** 读脚本源码（Monaco 加载用） */
+  readScript: async (script: string): Promise<ApiResponse<VnScriptDocument>> => {
+    const response = await apiClient.get('/vnscript/content', { params: { script } })
+    return response.data
+  },
+
+  /** 保存脚本源码；不编译，编译由 compile() 单独触发 */
+  writeScript: async (script: string, content: string): Promise<ApiResponse<VnScriptFileSummary>> => {
+    const response = await apiClient.put('/vnscript/content', { script, content })
+    return response.data
+  },
+
+  /** 新建脚本（同名已存在返回 409） */
+  createScript: async (name: string, content?: string): Promise<ApiResponse<VnScriptFileSummary>> => {
+    const response = await apiClient.post('/vnscript/scripts', { name, content })
+    return response.data
+  },
+
+  /** 宿主进程状态，用于面板角标 */
+  status: async (): Promise<ApiResponse<{ host: unknown; bundle: string | null; rid: string; scripts: string[] }>> => {
+    const response = await apiClient.get('/vnscript/status')
+    return response.data
+  },
+}
+
+// ---------------------------------------------------------------------------
+// 项目资源清单：剧本补全需要知道有哪些背景/音乐/音效/语音文件
+// ---------------------------------------------------------------------------
+
+export interface ProjectResourceScan {
+  sprites: string[]
+  backgrounds: string[]
+  bgm: string[]
+  voice: string[]
+  sfx: string[]
+}
+
+export const resourceApi = {
+  list: async (): Promise<ProjectResourceScan> => {
+    const response = await apiClient.get('/resources')
     return response.data
   },
 }

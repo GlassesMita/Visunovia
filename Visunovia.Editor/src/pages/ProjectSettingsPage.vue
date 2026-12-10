@@ -105,6 +105,25 @@
         </div>
       </div>
 
+      <!-- 舞台主题 -->
+      <div class="settings-section">
+        <div class="section-header-row">
+          <h2>{{ t('Project.StageTheme') || '舞台主题' }}</h2>
+          <button type="button" class="btn-secondary" @click="openStageThemeEditor">
+            {{ t('Project.OpenStageThemeEditor') || '打开舞台主题编辑器…' }}
+          </button>
+        </div>
+        <div class="setting-item">
+          <label>{{ t('Project.StageThemePreset') || '舞台主题预设' }}</label>
+          <select v-model="selectedStagePackId" @change="onStagePackSelect">
+            <option v-if="stageThemeIsCustom" value="">自定义 CSS（保持当前）</option>
+            <option v-for="pack in stagePackOptions" :key="pack.id" :value="pack.id">
+              {{ pack.name }}
+            </option>
+          </select>
+        </div>
+      </div>
+
       <!-- 操作按钮区域 -->
       <div class="settings-actions">
         <button class="btn-primary" @click="saveSettings" :disabled="isSaving">
@@ -122,11 +141,30 @@
 </template>
 
 <script setup lang="ts">
-import { reactive, ref, onMounted } from 'vue'
+import { computed, reactive, ref, onMounted } from 'vue'
 import { useLocalization } from '@/composables/useLocalization'
-import { getCurrentProject, updateProjectSettings } from '@/api/projectApi'
+import { getCurrentProject, getProjectTheme, saveProjectTheme, updateProjectSettings } from '@/api/projectApi'
+import { buildStageThemeCss, useThemePacks } from '@/theme'
+import { resolveAppRoute } from '@/utils/appRoutes'
 
 const { t } = useLocalization()
+const themePackState = useThemePacks()
+const stagePackOptions = computed(() => themePackState.stagePacks.value)
+const selectedStagePackId = ref('')
+const initialStagePackId = ref('')
+const stageThemeIsCustom = ref(false)
+const existingThemeJs = ref('')
+const existingThemeLayout = ref<any>(undefined)
+
+function onStagePackSelect() {
+  if (!selectedStagePackId.value) return
+  stageThemeIsCustom.value = false
+  void themePackState.setStagePack(selectedStagePackId.value).catch(() => {})
+}
+
+function openStageThemeEditor() {
+  window.open(resolveAppRoute('/Stage'), 'VisunoviaStageEditor', 'width=1440,height=900,scrollbars=no,resizable=yes')
+}
 
 // 默认项目设置
 const defaultSettings = {
@@ -166,8 +204,29 @@ onMounted(() => {
  */
 async function loadSettings() {
   try {
-    const result = await getCurrentProject()
+    const [result, projectTheme] = await Promise.all([
+      getCurrentProject(),
+      getProjectTheme().catch(() => null),
+    ])
     settings.projectName = result.data?.projectName || defaultSettings.projectName
+    const cssText = projectTheme?.css?.content || ''
+    existingThemeJs.value = projectTheme?.js?.content || ''
+    existingThemeLayout.value = projectTheme?.layout ?? undefined
+    const presetMatch = cssText.match(/^\/\* Visunovia stage preset: ([a-z0-9-]+) \*\//)
+    if (presetMatch?.[1] && stagePackOptions.value.some((pack) => pack.id === presetMatch[1])) {
+      selectedStagePackId.value = presetMatch[1]
+      initialStagePackId.value = presetMatch[1]
+      stageThemeIsCustom.value = false
+    } else if (cssText.trim()) {
+      selectedStagePackId.value = ''
+      initialStagePackId.value = ''
+      stageThemeIsCustom.value = true
+    } else {
+      const fallback = themePackState.stagePackId.value || 'vn-classic'
+      selectedStagePackId.value = fallback
+      initialStagePackId.value = fallback
+      stageThemeIsCustom.value = false
+    }
   } catch (error) {
     console.error('[ProjectSettingsPage] Failed to load current project settings:', error)
     saveMessage.value = t('projectSettings.loadFailed') || '项目设置加载失败'
@@ -176,8 +235,7 @@ async function loadSettings() {
 }
 
 /**
- * 保存设置到 localStorage
- * 优先本地存储保证用户体验
+ * 保存设置到项目配置及舞台主题
  */
 async function saveSettings() {
   isSaving.value = true
@@ -185,6 +243,16 @@ async function saveSettings() {
 
   try {
     await updateProjectSettings({ projectName: settings.projectName.trim() })
+    if (selectedStagePackId.value && selectedStagePackId.value !== initialStagePackId.value) {
+      await saveProjectTheme(
+        buildStageThemeCss(selectedStagePackId.value),
+        existingThemeJs.value,
+        existingThemeLayout.value !== undefined ? { layout: existingThemeLayout.value } : {},
+      )
+      await themePackState.setStagePack(selectedStagePackId.value)
+      initialStagePackId.value = selectedStagePackId.value
+      stageThemeIsCustom.value = false
+    }
 
     saveMessage.value = t('projectSettings.savedSuccess') || '设置已保存'
     saveError.value = false
@@ -254,6 +322,32 @@ h1 {
   color: var(--md-sys-color-on-surface-variant);
   text-transform: uppercase;
   letter-spacing: 0.5px;
+}
+
+.section-header-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.section-header-row h2 {
+  margin-bottom: 0;
+}
+
+.btn-secondary {
+  padding: 5px 12px;
+  background: var(--vn-surface-muted);
+  border: 1px solid var(--vn-border-strong);
+  color: var(--vn-text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.btn-secondary:hover {
+  background: var(--vn-selection);
+  border-color: var(--vn-focus-ring, var(--vn-accent));
 }
 
 /* 单个设置项布局 */
@@ -355,7 +449,7 @@ h1 {
   padding: 8px 24px;
   background: var(--md-sys-color-primary);
   border: none;
-  border-radius: 999px;
+  border-radius: 0;
   color: var(--md-sys-color-on-primary);
   font-size: 14px;
   font-weight: 500;
@@ -384,7 +478,7 @@ h1 {
   margin-top: 16px;
   padding: 12px;
   background: #1a472e;
-  border-radius: 4px;
+  border-radius: 0;
   color: #89d185;
   font-size: 14px;
   text-align: center;
@@ -393,7 +487,7 @@ h1 {
 
 .save-message.error {
   background: #5a1d1d;
-  color: #f48771;
+  color: var(--vn-danger);
 }
 
 @keyframes fadeIn {
@@ -405,7 +499,7 @@ h1 {
 .loading-indicator-inline {
   width: 14px;
   height: 14px;
-  border: 2px solid #ffffff;
+  border: 2px solid var(--vn-text);
   border-top-color: transparent;
   border-radius: 50%;
   animation: spin 0.8s linear infinite;

@@ -513,7 +513,7 @@ msgstr "バージョン"
 
 # About Page - Description
 msgid "About.Description"
-msgstr "Vue 3 と ASP.NET Core で構築されたクロスプラットフォームのビジュアルノベルエディタ。直感的なノードベースのエディタでインタラクティブなビジュアルノベルを作成でき、多言語サポートとリアルタイムプレビューを備えています。"
+msgstr "Vue 3、Electron、内蔵 Node.js バックエンドを使用したビジュアルノベルエディタ。ノードグラフでインタラクティブな作品を作成でき、多言語表示とリアルタイムプレビューに対応しています。"
 
 # About Page - License intro
 msgid "About.LicenseIntro"
@@ -524,7 +524,7 @@ msgstr "本プロジェクト自体は GPL-3.0 ライセンスの下でライセ
 
 # About Page - Footer
 msgid "About.Footer.BuiltWith"
-msgstr "Visunovia チームによって ❤️ を込めて構築されました"
+msgstr "Visunovia チームが開発しました"
 
 msgid "About.Footer.BuildDate"
 msgstr "ビルド日：{0}"
@@ -562,6 +562,12 @@ msgstr "元に戻す"
 
 msgid "menu.redo"
 msgstr "やり直し"
+
+msgid "menu.selectAllText"
+msgstr "テキストをすべて選択"
+
+msgid "menu.formatDocument"
+msgstr "ドキュメントの整形"
 
 msgid "menu.cut"
 msgstr "切り取り"
@@ -997,6 +1003,21 @@ msgstr "リクエストタイムアウト"
 
 msgid "settings.language.desc"
 msgstr "インターフェイスの表示言語"
+
+msgid "settings.uiThemePack"
+msgstr "エディターテーマパック"
+
+msgid "settings.uiThemePack.desc"
+msgstr "ゲームの外観はステージエディターで設定できます。"
+
+msgid "settings.importThemePack"
+msgstr "テーマパックをインポート…"
+
+msgid "settings.exportThemePack"
+msgstr "現在のテーマパックをエクスポート"
+
+msgid "settings.deleteThemePack"
+msgstr "テーマパックを削除"
 
 msgid "settings.theme.desc"
 msgstr "エディタの配色テーマ"
@@ -1517,6 +1538,11 @@ msgstr "効果音再生"
 msgid "eventTypes.playVoice"
 msgstr "ボイス再生"
 
+msgid "eventTypes.playMovie"
+msgstr "動画再生"
+
+msgid "eventTypes.stopMovie"
+msgstr "動画停止"
 msgid "eventTypes.changeBackground"
 msgstr "背景変更"
 
@@ -1618,10 +1644,303 @@ msgstr "フェードイン"
 msgid "eventOptions.out"
 msgstr "フェードアウト"
 
+# Choice Node (N-3)
+msgid "choice.hideUnavailable"
+msgstr "不可項目を隠す"
+
+msgid "choice.timeout"
+msgstr "制限時間(秒、0=なし)"
+
+msgid "choice.defaultOption"
+msgstr "タイムアウト時の既定項目"
+
+msgid "choice.condition"
+msgstr "選択肢条件"
+# Project Check (A-2/A-3)
+msgid "projectCheck.menu"
+msgstr "プロジェクト検査"
+
+msgid "projectCheck.title"
+msgstr "プロジェクト検査"
+
+msgid "projectCheck.description"
+msgstr "全シーンの接続構造と変数の使われ方を静的検査します（ファイルは変更しません）。"
+
+msgid "projectCheck.close"
+msgstr "閉じる"
+
+msgid "projectCheck.run"
+msgstr "再検査"
+
+msgid "projectCheck.running"
+msgstr "検査中…"
+
+msgid "projectCheck.tabIssues"
+msgstr "問題"
+
+msgid "projectCheck.tabVariables"
+msgstr "変数"
+
+msgid "projectCheck.noIssues"
+msgstr "構造上の問題は見つかりませんでした。"
+
+msgid "projectCheck.noVariables"
+msgstr "まだ変数が使われていません。"
+
+msgid "projectCheck.variableName"
+msgstr "変数"
+
+msgid "projectCheck.variableWrites"
+msgstr "書き込み"
+
+msgid "projectCheck.variableReads"
+msgstr "読み取り"
+
+msgid "projectCheck.variablePersistent"
+msgstr "スコープ"
+
+msgid "projectCheck.persistentYes"
+msgstr "周回跨ぎ"
+
+msgid "projectCheck.persistentNo"
+msgstr "今回のみ"
+
+msgid "script.importFromScene"
+msgstr "シーンから取り込み"
+
+msgid "script.importEmpty"
+msgstr "現在のシーンは空です。取り込める内容がありません"
+
+msgid "script.importFailed"
+msgstr "現在のシーンからスクリプトを生成できませんでした"
+
+msgid "script.importedWithWarnings"
+msgstr "{name} として取り込みました（{n} 箇所は完全に復元できず、スクリプト内にコメントで残しています）"
+
+msgid "script.imported"
+msgstr "シーン {id} を {name} として取り込みました"
+
+msgid "script.confirm"
+msgstr "確認"
+
+msgid "script.cancel"
+msgstr "キャンセル"
+
+msgid "script.confirmDelete"
+msgstr "このスクリプトを削除します"
+
+msgid "localization.menu"
+msgstr "スクリプト翻訳"
+
+msgid "localization.title"
+msgstr "スクリプト翻訳"
+
+msgid "localization.hint"
+msgstr "各シーンのセリフと選択肢をワークシートに抽出し、翻訳は Locales/<言語>.po に書き出します（プレイヤーは言語切替後に反映）。"
+
+msgid "localization.language"
+msgstr "対象言語"
+
+msgid "localization.scan"
+msgstr "シーンをスキャン"
+
+msgid "localization.generateKeys"
+msgstr "テキストキーを生成"
+
+msgid "localization.export"
+msgstr "ワークシートを書き出し"
+
+msgid "localization.import"
+msgstr "ワークシートを取り込み"
+
+msgid "localization.summary"
+msgstr "{total} 件 · キー未設定 {missing} · 翻訳済み {translated}"
+
+msgid "localization.columnScene"
+msgstr "シーン"
+
+msgid "localization.columnNode"
+msgstr "ノード"
+
+msgid "localization.columnKind"
+msgstr "種類"
+
+msgid "localization.columnSource"
+msgstr "原文"
+
+msgid "localization.columnKey"
+msgstr "テキストキー"
+
+msgid "localization.columnTranslated"
+msgstr "訳文"
+
+msgid "localization.kindChoice"
+msgstr "選択肢 {n}"
+
+msgid "localization.kindDialogue"
+msgstr "セリフ"
+
+msgid "localization.noKey"
+msgstr "未設定"
+
+msgid "localization.empty"
+msgstr "翻訳対象のテキストがまだありません。「シーンをスキャン」を押してください。"
+
+msgid "localization.footer"
+msgstr "取り込んだ訳文は Locales/<言語>.po にマージされます（既存項目は更新、その他は保持）。"
+
+msgid "localization.scanned"
+msgstr "{n} 個のシーンをスキャンしました"
+
+msgid "localization.noMissingKeys"
+msgstr "すべてのテキストにキーが設定済みです。"
+
+msgid "localization.keysGenerated"
+msgstr "{n} 件のキーを追加し、{s} 個のシーンを保存しました。"
+
+msgid "localization.exported"
+msgstr "ワークシートを書き出しました。Excel かテキストエディタで訳文を入力してください。"
+
+msgid "localization.importEmpty"
+msgstr "ワークシートに有効な訳文がありません（キーと訳文の両方が必要です）。"
+
+msgid "localization.imported"
+msgstr "{n} 件の訳文を Locales/{lang}.po に書き込みました"
+
+msgid "localization.importSkipped"
+msgstr "（{n} 件はキーまたは訳文が無いためスキップ）"
+
+msgid "localization.importFormatIssues"
+msgstr "（{n} 行の形式が不正）"
+
+# Script Editor (VNS)
+msgid "panels.script"
+msgstr "脚本"
+
+msgid "script.new"
+msgstr "新規スクリプト"
+
+msgid "script.refresh"
+msgstr "一覧を更新"
+
+msgid "script.delete"
+msgstr "削除"
+
+msgid "script.emptyList"
+msgstr "シーンがありません。＋ で .lor を作成"
+
+msgid "script.attachLegacy"
+msgstr "LOR シーンにコピー"
+
+msgid "script.refreshFromBlueprint"
+msgstr "ブループリントから台本を更新"
+
+msgid "script.lorConflict"
+msgstr "シーンが更新されました。下書きは保持されています。"
+
+msgid "script.lorSourceStale"
+msgstr "ブループリントが変更されました。台本を更新してください。"
+
+msgid "script.lorProjection"
+msgstr "VNS で表現できないノードがあるため、台本は読み取り専用です。"
+
+msgid "script.lorSaveBlueprint"
+msgstr "ブループリントを保存するか、シーンの読み込みをお待ちください。"
+
+msgid "script.lorOpenFailed"
+msgstr "関連するブループリントを開けませんでした。"
+
+msgid "script.lorFixBeforeSave"
+msgstr "台本のエラーを修正してからシーンを保存してください。"
+
+msgid "script.lorRefreshUnsupported"
+msgstr "ブループリントを完全に VNS に変換できません。台本は保持されています。"
+
+msgid "script.lorRefreshDraft"
+msgstr "ブループリントに合わせて下書きを更新しました。"
+
+msgid "script.lorCopied"
+msgstr "シーン {id} にコピーしました"
+
+msgid "script.lorLayoutOnly"
+msgstr "保存するとブループリントの配置が適用されます。"
+
+msgid "script.lorFormatted"
+msgstr "保存すると台本の整形とブループリントの配置が適用されます。"
+
+
+msgid "script.none"
+msgstr "スクリプト未選択"
+
+msgid "script.dirty"
+msgstr "未保存"
+
+msgid "script.save"
+msgstr "保存"
+
+msgid "script.saving"
+msgstr "保存中…"
+
+msgid "script.run"
+msgstr "試走"
+
+msgid "script.export"
+msgstr "シーンとして書き出し"
+
+msgid "script.exportIdPlaceholder"
+msgstr "新規シーン ID"
+
+msgid "script.exportHint"
+msgstr "書き出しは新しいシーンを作成します。既存のブループリントは変更しません"
+
+msgid "script.issueSummary"
+msgstr "エラー {e} · 警告 {w}"
+
+msgid "script.sceneWriteBusy"
+msgstr "シーンを読み込み中または保存中です。しばらくしてからお試しください。"
+
+msgid "script.sceneGraphDirty"
+msgstr "このシーンのスクリプトを編集する前に、ブループリントの変更を保存してください。"
+
+msgid "script.sceneRefreshFailed"
+msgstr "スクリプトを保存しました。シーンを開き直すとブループリントが更新されます。"
+
+msgid "script.sceneWriting"
+msgstr "シーンを保存中…"
+
+msgid "script.languageMode"
+msgstr "スクリプトの言語モードを切り替え"
+
+msgid "script.transcript"
+msgstr "試走結果（最初の選択可能な項目を自動選択）"
+
+msgid "script.stats"
+msgstr "ノード {n} · 台詞 {d} · 選択 {c} · ラベル {l}"
+
+msgid "script.created"
+msgstr "スクリプトを作成しました"
+
+msgid "script.saved"
+msgstr "保存しました"
+
+msgid "script.discardHint"
+msgstr "未保存の変更はエディタに残したまま切り替えました"
+
+msgid "script.runBlocked"
+msgstr "エラーを直してから試走してください"
+
+msgid "script.exportNeedId"
+msgstr "新規シーン ID を入力してください"
+
+msgid "script.exported"
+msgstr "シーン {id} として書き出しました（既存のブループリントは未変更）"
+
 # Logic Types
 msgid "logicTypes.setVariable"
 msgstr "変数設定"
 
+msgid "logicTypes.setPersistent"
+msgstr "永続変数"
 msgid "logicTypes.conditional"
 msgstr "条件分岐"
 
@@ -1786,6 +2105,33 @@ msgstr "製品名（プレースホルダー）"
 
 msgid "settings.placeholderProduct.desc"
 msgstr "新規プロジェクトのデフォルト製品名"
+
+msgid "characterManager.expressions"
+msgstr "表情差分"
+
+msgid "characterManager.addExpression"
+msgstr "＋ 表情を追加"
+
+msgid "characterManager.autoFillExpressions"
+msgstr "ファイル名から補完"
+
+msgid "characterManager.autoFillHint"
+msgstr "ファイル名がそのまま表情名なら一括で補完できます"
+
+msgid "characterManager.noExpressions"
+msgstr "表情が未設定です。「キャラ(微笑): …」と書くと、ここで設定した立ち絵が優先されます（ファイル名＝表情名なら設定不要）。"
+
+msgid "characterManager.expressionName"
+msgstr "表情名"
+
+msgid "characterManager.expressionSpritePlaceholder"
+msgstr "（未指定：ファイル名で照合）"
+
+msgid "characterManager.removeExpression"
+msgstr "表情を削除"
+
+msgid "dialogue.speakerEmotion"
+msgstr "表情（差分）"
 
 # Character Manager
 msgid "common.refresh"
@@ -1980,3 +2326,328 @@ msgstr "新規表情"
 
 msgid "expressionManager.customBezier"
 msgstr "カスタムベジェ"
+
+#. 插件系统（Plugin Manager / Plugin Registry）
+
+msgid "plugins.menu"
+msgstr "プラグインマネージャー"
+
+msgid "plugins.title"
+msgstr "プラグインマネージャー"
+
+msgid "plugins.subtitle"
+msgstr "外部コード（JS / WASM / IL）を読み込みます。すべてのアセンブリはインストール・有効化前に静的安全スキャンを受け、難読化や危険な API を含むものは拒否されます。"
+
+msgid "plugins.pathPlaceholder"
+msgstr "プラグインディレクトリのパス（plugin.json を含む）"
+
+msgid "plugins.scan"
+msgstr "スキャン"
+
+msgid "plugins.install"
+msgstr "インストール"
+
+msgid "plugins.errorPathRequired"
+msgstr "プラグインのソースディレクトリを入力してください"
+
+msgid "plugins.installedNotice"
+msgstr "{id} をインストールしました（既定で無効、手動で有効化してください）"
+
+msgid "plugins.verdictUnknown"
+msgstr "未スキャン"
+
+msgid "plugins.verdictAllow"
+msgstr "スキャン通過"
+
+msgid "plugins.verdictReject"
+msgstr "スキャン拒否"
+
+msgid "plugins.loading"
+msgstr "読み込み中..."
+
+msgid "plugins.empty"
+msgstr "インストール済みのプラグインはありません"
+
+msgid "plugins.enable"
+msgstr "有効化"
+
+msgid "plugins.disable"
+msgstr "無効化"
+
+msgid "plugins.uninstall"
+msgstr "アンインストール"
+
+msgid "plugins.confirmUninstall"
+msgstr "プラグイン {id} をアンインストールしますか？ディスク上のファイルも削除されます。"
+
+msgid "plugins.showReport"
+msgstr "スキャンレポート"
+
+msgid "plugins.hideReport"
+msgstr "レポートを隠す"
+
+msgid "plugins.noPermissions"
+msgstr "権限なし"
+
+msgid "plugins.capabilities"
+msgstr "検出された機能要求"
+
+msgid "plugins.noFindings"
+msgstr "リスク項目なし"
+
+msgid "plugins.commandPlaceholder"
+msgstr "コマンドを選択"
+
+msgid "plugins.argsPlaceholder"
+msgstr "JSON 引数（例: [1, 2]）"
+
+msgid "plugins.run"
+msgstr "実行"
+
+msgid "plugins.auditLog"
+msgstr "監査ログ"
+
+msgid "plugins.errorArgsArray"
+msgstr "引数は JSON 配列である必要があります"
+
+# Inspector / dialogue properties
+msgid "dialogue.speakerSlot"
+msgstr "話者スロット"
+
+msgid "dialogue.speakerSlot.none"
+msgstr "話者なし"
+
+msgid "dialogue.speakerSlot.all"
+msgstr "全キャラクター"
+
+msgid "dialogue.voiceCount"
+msgstr "ボイス数"
+
+msgid "nodeUI.advanced"
+msgstr "詳細設定"
+
+msgid "nodeUI.collapseAdvanced"
+msgstr "詳細設定を閉じる"
+
+msgid "nodeUI.duplicateNode"
+msgstr "ノードを複製"
+
+msgid "nodeUI.openInspector"
+msgstr "インスペクターで開く"
+
+msgid "nodeUI.deleteNode"
+msgstr "ノードを削除"
+
+msgid "nodeUI.nodeInfo"
+msgstr "ノード情報"
+
+msgid "nodeUI.openInspectorHint"
+msgstr "ノードを選択すると右側のインスペクターで全パラメータを編集できます"
+
+msgid "nodeUI.noNodes"
+msgstr "キャンバスは空です"
+
+msgid "nodeUI.autoLayoutDone"
+msgstr "レイアウトを再配置しました"
+
+msgid "nodeUI.branchTrue"
+msgstr "条件成立"
+
+msgid "nodeUI.branchFalse"
+msgstr "条件不成立"
+
+msgid "nodeUI.execInput"
+msgstr "実行フロー入力"
+
+msgid "nodeUI.execOutput"
+msgstr "実行フロー出力"
+
+msgid "nodeUI.characterControlPort"
+msgstr "キャラクター制御接続"
+
+msgid "nodeUI.untypedPort"
+msgstr "型未指定のポート"
+
+msgid "nodeUI.incompatiblePorts"
+msgstr "ポート型が一致しません：%s を %s に接続できません"
+
+msgid "nodeUI.changedSlots"
+msgstr "変更 Slot"
+
+msgid "nodeUI.characters"
+msgstr "キャラクター"
+
+msgid "nodeUI.unspecified"
+msgstr "未指定"
+
+msgid "nodeUI.status"
+msgstr "状態"
+
+msgid "nodeUI.noCharacterChange"
+msgstr "全キャラクター変更なし"
+
+msgid "nodeUI.speakerSlot"
+msgstr "話者 Slot"
+
+msgid "nodeUI.voiceCount"
+msgstr "ボイス数"
+
+msgid "nodeUI.none"
+msgstr "なし"
+
+msgid "nodeUI.empty"
+msgstr "（空）"
+
+msgid "nodeUI.nodeType"
+msgstr "ノード種別"
+
+msgid "nodeUI.inputCount"
+msgstr "入力フィールド"
+
+msgid "nodeUI.outputCount"
+msgstr "出力ポート"
+
+msgid "nodeUI.autoLayout"
+msgstr "自動レイアウト"
+
+msgid "nodeUI.nodeLibrary"
+msgstr "ノードライブラリ"
+
+msgid "nodeUI.showNodeLibrary"
+msgstr "ノードライブラリを開く"
+
+msgid "nodeUI.hideNodeLibrary"
+msgstr "ノードライブラリを閉じる"
+
+msgid "nodeCategories.flow"
+msgstr "フロー制御"
+
+msgid "nodeCategories.event"
+msgstr "イベントと演出"
+
+msgid "nodeCategories.dialogue"
+msgstr "会話と分岐"
+
+msgid "nodeCategories.logic"
+msgstr "ロジックと変数"
+
+msgid "nodeCategories.resources"
+msgstr "リソース"
+
+msgid "nodes.customEvent"
+msgstr "カスタムイベント"
+
+msgid "props.branch"
+msgstr "分岐"
+
+msgid "assetSelect.folderMissing"
+msgstr "アセットフォルダー Assets/%s が見つかりません。先にプロジェクトパネルでアセットをインポートしてください。"
+
+msgid "assetSelect.loadFailed"
+msgstr "アセットの読み込みに失敗しました"
+
+msgid "assetSelect.spriteFolderMissing"
+msgstr "立ち絵フォルダーがありません。先にキャラクターマネージャーで設定してください。"
+
+msgid "assetSelect.spriteLoadFailed"
+msgstr "立ち絵の読み込みに失敗しました"
+
+msgid "nodeUI.paletteHint"
+msgstr "クリックでキャンバスに追加、ドラッグで位置を指定"
+
+
+msgid "menu.view.detachSuffix"
+msgstr "（別ウィンドウ）"
+
+msgid "menu.view.dockAll"
+msgstr "すべてメインウィンドウに戻す"
+
+msgid "Player 界面编辑器"
+msgstr "Player インターフェースエディター"
+
+msgid "panels.followingHint"
+msgstr "メインウィンドウのシーンと選択に追従中"
+
+msgid "panels.waitingHint"
+msgstr "メインウィンドウを待機中…"
+
+msgid "panels.pin"
+msgstr "ウィンドウを最前面に固定"
+
+msgid "panels.unpin"
+msgstr "最前面固定を解除"
+
+msgid "panels.dockBack"
+msgstr "メインウィンドウに戻す"
+
+msgid "panels.dockBackShort"
+msgstr "戻す"
+
+msgid "panels.missing"
+msgstr "パネルが見つかりません"
+
+msgid "nodeUI.addedNode"
+msgstr "ノードを追加しました"
+
+msgid "workspace.views"
+msgstr "編集ワークスペース"
+
+msgid "workspace.preview"
+msgstr "プロジェクトをプレビュー"
+
+msgid "workspace.files"
+msgstr "プロジェクトファイル"
+
+msgid "workspace.focus"
+msgstr "集中表示"
+
+msgid "workspace.restore"
+msgstr "ドックを表示"
+
+msgid "menu.exportGame"
+msgstr "デスクトップゲームを書き出す…"
+
+msgid "menu.previewPlayer"
+msgstr "プレイヤーで試遊"
+
+msgid "menu.exportWeb"
+msgstr "ウェブゲームを書き出す…"
+
+msgid "menu.exportMobile"
+msgstr "Android/iOS プロジェクトを書き出す…"
+
+msgid "menu.exportRequiresSave"
+msgstr "ゲームを書き出す前に、現在のシーンを保存してください。"
+
+msgid "menu.exportFinished"
+msgstr "ゲームの書き出し先"
+
+msgid "menu.sceneManager"
+msgstr "シーンマネージャー"
+
+msgid "menu.blueprint"
+msgstr "ブループリント"
+
+msgid "menu.resourceBrowser"
+msgstr "リソースブラウザー"
+
+msgid "menu.autoLayout"
+msgstr "レイアウトを自動整列"
+
+msgid "menu.stageThemeEditor"
+msgstr "ステージテーマエディター"
+
+msgid "menu.playerInterface"
+msgstr "Player インターフェースエディター"
+
+msgid "menu.fullscreen"
+msgstr "全画面"
+
+msgid "menu.extensions"
+msgstr "拡張機能"
+
+msgid "menu.extensionManager"
+msgstr "拡張機能マネージャー（Editor/）"
+
+msgid "shortcuts.newProjectConfirm"
+msgstr "新規プロジェクトを作成しますか？保存されていない変更は失われます。"

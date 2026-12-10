@@ -1,6 +1,8 @@
 <script setup lang="ts">
+import { X } from 'lucide-vue-next'
 import { computed, ref, watch } from 'vue'
 import { createScene, deleteScene, getCurrentProject, getProjectScenes, renameScene, type SceneListItem } from '@/api/projectApi'
+import { sceneGraphApi } from '@/api'
 import { useUIStore } from '@/stores/useUIStore'
 import { useEditorStore } from '@/stores/useEditorStore'
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
@@ -65,7 +67,7 @@ function validateSceneName(value: string): string {
 }
 
 async function saveCurrentSceneIfNeeded() {
-  if (nodeGraphStore.currentSceneId) {
+  if (nodeGraphStore.currentSceneId && editorStore.isModified) {
     await editorStore.save()
     if (editorStore.error) {
       throw new Error(editorStore.error)
@@ -83,6 +85,7 @@ async function handleCreateScene() {
     await saveCurrentSceneIfNeeded()
     await createScene(sceneId)
     await loadScenes()
+    window.dispatchEvent(new CustomEvent('visunovia:scene-list-changed'))
     await loadSceneGraph(sceneId)
     newSceneName.value = ''
     uiStore.refreshProjectTree()
@@ -93,8 +96,35 @@ async function handleCreateScene() {
   }
 }
 
-function startRename(scene: SceneListItem) {
-  renameTarget.value = scene
+/**
+ * 用新 ID 复制 LOR 场景及其中保存的剧本。
+ * 项目里常见「拿一章当模板开新支线」，手抄一遍节点不现实。
+ */
+async function handleDuplicateScene(scene: SceneListItem) {
+  isLoading.value = true
+  error.value = ''
+  try {
+    await saveCurrentSceneIfNeeded()
+    const base = `${scene.id}_copy`
+    let candidate = base
+    let suffix = 2
+    while (scenes.value.some((entry) => entry.id === candidate)) {
+      candidate = `${base}${suffix}`
+      suffix += 1
+    }
+
+    await sceneGraphApi.copy(scene.id, candidate)
+    await loadScenes()
+    window.dispatchEvent(new CustomEvent('visunovia:scene-list-changed'))
+    uiStore.refreshProjectTree()
+  } catch (err) {
+    error.value = err instanceof Error ? err.message : '复制场景失败'
+  } finally {
+    isLoading.value = false
+  }
+}
+
+function startRename(scene: SceneListItem) {  renameTarget.value = scene
   renameSceneName.value = scene.id
   error.value = ''
 }
@@ -120,6 +150,7 @@ async function handleRenameScene() {
 
     await renameScene(oldSceneId, newSceneId)
     await loadScenes()
+    window.dispatchEvent(new CustomEvent('visunovia:scene-list-changed'))
     if (currentSceneId.value === oldSceneId) {
       await loadSceneGraph(newSceneId)
     }
@@ -145,6 +176,7 @@ async function handleDeleteScene(scene: SceneListItem) {
 
     await deleteScene(scene.id)
     await loadScenes()
+    window.dispatchEvent(new CustomEvent('visunovia:scene-list-changed'))
     if (deletingCurrent) {
       const nextScene = scenes.value[0]
       if (nextScene) {
@@ -189,7 +221,7 @@ function close() {
               <h3 id="scene-manager-title">场景管理</h3>
               <p>新建、重命名或删除当前项目中的场景文件。</p>
             </div>
-            <button class="icon-button" type="button" @click="close">✕</button>
+            <button class="icon-button" type="button" aria-label="关闭" @click="close"><X :size="16" aria-hidden="true" /></button>
           </header>
 
           <div class="scene-create-row">
@@ -233,6 +265,7 @@ function close() {
                   <span v-if="scene.id === currentSceneId" class="scene-current">当前</span>
                 </button>
                 <button type="button" :disabled="isLoading" @click="startRename(scene)">重命名</button>
+                <button type="button" :disabled="isLoading" title="复制为新场景（如分支章节）" @click="handleDuplicateScene(scene)">复制</button>
                 <button type="button" class="danger" :disabled="isLoading || scenes.length <= 1" @click="handleDeleteScene(scene)">删除</button>
               </template>
             </div>
@@ -251,7 +284,7 @@ function close() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.58);
+  background: var(--vn-scrim);
   backdrop-filter: blur(6px);
 }
 
@@ -261,10 +294,10 @@ function close() {
   max-height: calc(100vh - 80px);
   display: flex;
   flex-direction: column;
-  background: #1f1f2d;
-  border: 1px solid #3a3a48;
-  border-radius: 12px;
-  color: #e6e6e6;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
+  color: var(--vn-text);
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
   overflow: hidden;
 }
@@ -274,8 +307,8 @@ function close() {
   align-items: center;
   justify-content: space-between;
   padding: 18px 20px;
-  background: #181824;
-  border-bottom: 1px solid #333344;
+  background: var(--vn-bg);
+  border-bottom: 1px solid var(--vn-border);
 }
 
 .scene-header h3 {
@@ -285,22 +318,24 @@ function close() {
 
 .scene-header p {
   margin: 4px 0 0;
-  color: #9ca3af;
+  color: var(--vn-text-muted);
   font-size: 12px;
 }
 
 .icon-button {
+  display: inline-grid;
+  place-items: center;
   width: 30px;
   height: 30px;
   border: none;
-  border-radius: 6px;
+  border-radius: 0;
   background: transparent;
-  color: #cfcfcf;
+  color: var(--vn-text);
   cursor: pointer;
 }
 
 .icon-button:hover {
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--vn-hover-strong);
 }
 
 .scene-create-row {
@@ -313,16 +348,16 @@ function close() {
 .rename-input {
   flex: 1;
   height: 34px;
-  border: 1px solid #3d3d4d;
-  border-radius: 7px;
-  background: #151520;
+  border: 1px solid var(--vn-surface-muted);
+  border-radius: 0;
+  background: var(--vn-bg);
   color: #f2f2f2;
   padding: 0 11px;
 }
 
 .scene-error {
   margin: 0 20px 10px;
-  color: #ff9b9b;
+  color: var(--vn-danger);
   font-size: 12px;
 }
 
@@ -337,7 +372,7 @@ function close() {
 .scene-empty {
   padding: 30px 0;
   text-align: center;
-  color: #9ca3af;
+  color: var(--vn-text-muted);
 }
 
 .scene-item {
@@ -346,12 +381,12 @@ function close() {
   gap: 8px;
   padding: 8px;
   border: 1px solid #343445;
-  border-radius: 9px;
-  background: #262638;
+  border-radius: 0;
+  background: var(--vn-surface);
 }
 
 .scene-item.active {
-  border-color: #3b82f6;
+  border-color: var(--vn-accent);
   background: rgba(59, 130, 246, 0.12);
 }
 
@@ -363,7 +398,7 @@ function close() {
   min-width: 0;
   border: none;
   background: transparent;
-  color: #eeeeee;
+  color: var(--vn-text);
   cursor: pointer;
   text-align: left;
 }
@@ -376,7 +411,7 @@ function close() {
 
 .scene-current {
   margin-left: 10px;
-  color: #60a5fa;
+  color: var(--vn-accent);
   font-size: 12px;
 }
 
@@ -384,9 +419,9 @@ button {
   height: 32px;
   padding: 0 12px;
   border: 1px solid #44445a;
-  border-radius: 7px;
-  background: #2d2d3f;
-  color: #eeeeee;
+  border-radius: 0;
+  background: var(--vn-surface);
+  color: var(--vn-text);
   cursor: pointer;
 }
 
@@ -400,8 +435,9 @@ button:disabled {
 }
 
 button.primary {
-  border-color: #2563eb;
-  background: #2563eb;
+  border-color: var(--vn-accent);
+  background: var(--vn-accent);
+  color: var(--md-sys-color-on-primary);
 }
 
 button.primary:hover:not(:disabled) {
@@ -409,12 +445,12 @@ button.primary:hover:not(:disabled) {
 }
 
 button.danger {
-  border-color: #7f1d1d;
-  color: #fecaca;
+  border-color: var(--vn-danger-soft);
+  color: var(--md-sys-color-error);
 }
 
 button.danger:hover:not(:disabled) {
-  background: #7f1d1d;
+  background: var(--vn-danger-soft);
 }
 
 .scene-modal-fade-enter-active,

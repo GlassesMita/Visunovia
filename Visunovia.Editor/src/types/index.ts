@@ -86,6 +86,8 @@ export interface VNSceneGraph {
   viewport: Viewport
   nodes: VNNode[]
   sceneConfig: SceneConfig
+  /** 场景内容版本；保存时回传，后端据此拒绝覆盖并发修改 */
+  revision?: string | null
 }
 
 export interface ApiResponse<T> {
@@ -132,6 +134,10 @@ export enum EventType {
   SetModVolume = 'setModVolume',
   PlaySFX = 'playSfx',
   PlayVoice = 'playVoice',
+  // V-1：视频（OP/ED/过场）。文件放 Backgrounds 目录，支持 .mp4/.webm。
+  PlayMovie = 'playMovie',
+  StopMovie = 'stopMovie',
+  AnimateCharacter = 'animateCharacter',
   ChangeBackground = 'changeBackground',
   ShowCharacter = 'showCharacter',
   HideCharacter = 'hideCharacter',
@@ -149,8 +155,12 @@ export enum EventType {
 // LogicNode 子类型
 export enum LogicType {
   SetVariable = 'setVariable',
+  // N-4：跨存档、跨周目的持久值（二周目解锁、画廊、成就旗标）
+  SetPersistent = 'setPersistent',
   Conditional = 'conditional',
   Delay = 'delay',
+  Call = 'call',
+  Return = 'return',
 }
 
 // i18n key 映射
@@ -165,6 +175,9 @@ export const eventTypeLabels: Record<EventType, string> = {
   [EventType.SetModVolume]: 'eventTypes.setModVolume',
   [EventType.PlaySFX]: 'eventTypes.playSfx',
   [EventType.PlayVoice]: 'eventTypes.playVoice',
+  [EventType.PlayMovie]: 'eventTypes.playMovie',
+  [EventType.StopMovie]: 'eventTypes.stopMovie',
+  [EventType.AnimateCharacter]: '角色动画',
   [EventType.ChangeBackground]: 'eventTypes.changeBackground',
   [EventType.ShowCharacter]: 'eventTypes.showCharacter',
   [EventType.HideCharacter]: 'eventTypes.hideCharacter',
@@ -181,8 +194,11 @@ export const eventTypeLabels: Record<EventType, string> = {
 
 export const logicTypeLabels: Record<LogicType, string> = {
   [LogicType.SetVariable]: 'logicTypes.setVariable',
+  [LogicType.SetPersistent]: 'logicTypes.setPersistent',
   [LogicType.Conditional]: 'logicTypes.conditional',
   [LogicType.Delay]: 'logicTypes.delay',
+  [LogicType.Call]: '调用标签',
+  [LogicType.Return]: '返回调用点',
 }
 
 // 节点接口配置
@@ -320,6 +336,41 @@ export const eventTypeConfig: Record<EventType, SubTypeConfig> = {
       outputs: [{ id: 'exec_out', label: 'exec_out', type: 'exec', direction: 'output' }]
     }
   },
+  // V-1：视频播放（OP/ED/过场）。文件放 Backgrounds 目录（.mp4/.webm）
+  [EventType.PlayMovie]: {
+    type: EventType.PlayMovie,
+    labelKey: 'eventTypes.playMovie',
+    properties: [
+      { name: 'moviePath', type: 'resource', defaultValue: '', options: [] },
+      { name: 'loop', type: 'boolean', defaultValue: false, options: [] },
+      { name: 'skippable', type: 'boolean', defaultValue: true, options: [] }
+    ],
+    ports: {
+      inputs: [{ id: 'exec_in', label: 'exec_in', type: 'exec', direction: 'input' }],
+      outputs: [{ id: 'exec_out', label: 'exec_out', type: 'exec', direction: 'output' }]
+    }
+  },
+  [EventType.StopMovie]: {
+    type: EventType.StopMovie,
+    labelKey: 'eventTypes.stopMovie',
+    properties: [],
+    ports: {
+      inputs: [{ id: 'exec_in', label: 'exec_in', type: 'exec', direction: 'input' }],
+      outputs: [{ id: 'exec_out', label: 'exec_out', type: 'exec', direction: 'output' }]
+    }
+  },
+  [EventType.AnimateCharacter]: {
+    type: EventType.AnimateCharacter,
+    labelKey: eventTypeLabels[EventType.AnimateCharacter],
+    properties: [
+      { name: 'animationName', type: 'string', defaultValue: '', label: '项目动画预设名称' },
+      { name: 'tracksJson', type: 'string', defaultValue: '', label: '角色动画轨道 (JSON)' },
+    ],
+    ports: {
+      inputs: [{ id: 'exec_in', label: 'exec_in', type: 'exec', direction: 'input' }],
+      outputs: [{ id: 'exec_out', label: 'exec_out', type: 'exec', direction: 'output' }]
+    }
+  },
   [EventType.ChangeBackground]: {
     type: EventType.ChangeBackground,
     labelKey: 'eventTypes.changeBackground',
@@ -347,7 +398,15 @@ export const eventTypeConfig: Record<EventType, SubTypeConfig> = {
         { value: 'left', label: 'Left' },
         { value: 'center', label: 'Center' },
         { value: 'right', label: 'Right' }
-      ]}
+      ]},
+      // V-2：立绘补间（出场/换表情）与时长
+      { name: 'transition', type: 'select', defaultValue: 'none', options: [
+        { value: 'none', label: 'Instant' },
+        { value: 'fade', label: 'Fade' },
+        { value: 'slide', label: 'Slide' },
+        { value: 'zoom', label: 'Zoom' }
+      ]},
+      { name: 'duration', type: 'number', defaultValue: 300, options: [] }
     ],
     ports: {
       inputs: [{ id: 'exec_in', label: 'exec_in', type: 'exec', direction: 'input' }],
@@ -498,6 +557,24 @@ export const logicTypeConfig: Record<LogicType, SubTypeConfig> = {
       outputs: [{ id: 'exec_out', label: 'exec_out', type: 'exec', direction: 'output' }]
     }
   },
+  // N-4：写入跨周目持久值（不进存档快照，重开/读档都不会回滚）
+  [LogicType.SetPersistent]: {
+    type: LogicType.SetPersistent,
+    labelKey: 'logicTypes.setPersistent',
+    properties: [
+      { name: 'varName', type: 'string', defaultValue: '', options: [] },
+      { name: 'value', type: 'string', defaultValue: '', options: [] },
+      { name: 'operation', type: 'select', defaultValue: 'set', options: [
+        { value: 'set', label: 'Set' },
+        { value: 'add', label: 'Add' },
+        { value: 'subtract', label: 'Subtract' }
+      ]}
+    ],
+    ports: {
+      inputs: [{ id: 'exec_in', label: 'exec_in', type: 'exec', direction: 'input' }],
+      outputs: [{ id: 'exec_out', label: 'exec_out', type: 'exec', direction: 'output' }]
+    }
+  },
   [LogicType.Conditional]: {
     type: LogicType.Conditional,
     labelKey: 'logicTypes.conditional',
@@ -530,6 +607,24 @@ export const logicTypeConfig: Record<LogicType, SubTypeConfig> = {
     ports: {
       inputs: [{ id: 'exec_in', label: 'exec_in', type: 'exec', direction: 'input' }],
       outputs: [{ id: 'exec_out', label: 'exec_out', type: 'exec', direction: 'output' }]
+    }
+  },
+  [LogicType.Call]: {
+    type: LogicType.Call,
+    labelKey: logicTypeLabels[LogicType.Call],
+    properties: [{ name: 'targetLabel', type: 'string', defaultValue: '' }],
+    ports: {
+      inputs: [{ id: 'exec_in', label: 'exec_in', type: 'exec', direction: 'input' }],
+      outputs: [{ id: 'exec_out', label: 'exec_out', type: 'exec', direction: 'output' }]
+    }
+  },
+  [LogicType.Return]: {
+    type: LogicType.Return,
+    labelKey: logicTypeLabels[LogicType.Return],
+    properties: [],
+    ports: {
+      inputs: [{ id: 'exec_in', label: 'exec_in', type: 'exec', direction: 'input' }],
+      outputs: []
     }
   }
 }

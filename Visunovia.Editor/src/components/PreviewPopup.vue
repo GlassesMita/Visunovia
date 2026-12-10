@@ -1,7 +1,7 @@
 <template>
   <Transition name="preview-popup-fade">
     <div v-if="visible" class="preview-popup-overlay" @click.self="closePreview">
-      <section class="preview-popup-dialog" role="dialog" aria-modal="true" aria-labelledby="preview-popup-title">
+      <section ref="dialogRef" class="preview-popup-dialog" role="dialog" aria-modal="true" aria-labelledby="preview-popup-title" tabindex="-1">
         <header class="preview-popup-header">
           <div>
             <h3 id="preview-popup-title">项目预览</h3>
@@ -26,7 +26,9 @@
               <button type="button" @click="openStageModal(1280, 720)">720P</button>
             </div>
             <button type="button" @click="restartPreview">重新播放</button>
-            <button class="preview-popup-close" type="button" @click="closePreview">✕</button>
+            <button class="preview-popup-close" type="button" aria-label="关闭预览" @click="closePreview">
+              <X :size="16" aria-hidden="true" />
+            </button>
           </div>
         </header>
 
@@ -38,6 +40,8 @@
             <div
               ref="stageRef"
               class="preview-stage"
+              data-vn-scope="stage"
+              :class="{ 'preview-camera-shake': cameraShakeActive }"
               :style="stageStyle"
               @click="advanceFromStage"
             >
@@ -90,12 +94,25 @@
                 </div>
               </div>
 
+              <video
+                v-if="movie"
+                :key="movie.id"
+                class="preview-movie"
+                :src="movie.src"
+                :data-movie-id="movie.id"
+                :loop="movie.loop"
+                autoplay
+                playsinline
+                @ended="finishMovieEvent"
+                @error="finishMovieEvent"
+                @click.stop="skipMovie"
+              />
+
               <div v-if="choices.length > 0" class="preview-choices" @click.stop>
                 <button
                   v-for="choice in choices"
                   :key="choice.port"
-                  :class="{ 'preview-choice-selected': selectedChoicePort === choice.port }"
-                  :disabled="isChoiceNavigating"
+                  :disabled="!choice.available"
                   type="button"
                   @click="selectChoice(choice)"
                 >
@@ -113,7 +130,21 @@
                 <div v-if="textComplete && !previewEnded" class="preview-continue-indicator" aria-hidden="true"></div>
               </div>
 
+              <div v-if="inputWait" class="preview-input-wait">
+                <span class="preview-input-wait-prompt">{{ inputWait.prompt }}</span>
+                <span class="preview-input-wait-hint">
+                  <Mouse v-if="inputWait.mode !== 'key'" :size="16" aria-hidden="true" />
+                  <Keyboard v-if="inputWait.mode !== 'click'" :size="16" aria-hidden="true" />
+                  {{ inputWait.mode === 'click' ? '点击继续' : inputWait.mode === 'key' ? '按任意键继续' : '点击 / 按键继续' }}
+                </span>
+              </div>
+
               <div v-if="statusMessage" class="preview-status">{{ statusMessage }}</div>
+              <div
+                class="preview-fade-screen-overlay"
+                :class="{ active: fadeScreenOverlay.active }"
+                :style="{ backgroundColor: fadeScreenOverlay.color, opacity: fadeScreenOverlay.opacity }"
+              ></div>
             </div>
           </div>
         </div>
@@ -123,11 +154,12 @@
 
       <Teleport to="body">
         <div v-if="stageModalVisible" class="preview-recording-modal" @click.self="closeStageModal">
-          <div class="preview-recording-launcher" role="dialog" aria-modal="true" aria-label="录制演出模式">
+          <div class="preview-recording-launcher" ref="recordingDialogRef" role="dialog" aria-modal="true" aria-label="录制演出模式" tabindex="-1">
             <h3>录制演出模式</h3>
             <p>{{ viewport.width }} × {{ viewport.height }}</p>
             <button type="button" class="preview-recording-play" @click="startFullscreenRecordingPreview">
-              ▶ 播放并进入全屏
+              <Play :size="16" aria-hidden="true" />
+              播放并进入全屏
             </button>
             <button type="button" class="preview-recording-cancel" @click="closeStageModal">取消</button>
           </div>
@@ -138,17 +170,19 @@
 </template>
 
 <script setup lang="ts">
+import { Keyboard, Mouse, Play, X } from 'lucide-vue-next'
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import DOMPurify from 'dompurify'
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
-import type { GraphConnection, GraphNode } from '@/stores/useNodeGraphStore'
 import { useCharacterStore } from '@/stores/useCharacterStore'
 import { useExpressionStore } from '@/stores/useExpressionStore'
 import { resolveAssetUrl } from '@/utils/assetPaths'
-import { normalizeRuntimeSceneGraph } from '@/runtime/core'
+import { localizationApi, sceneGraphApi } from '@/api'
+import { getProjectTheme } from '@/api/projectApi'
+import { GameRuntime, normalizeSceneGraph, resolveCharacterSprite, SceneRunner } from '@core'
 import { ModPlayer } from '@/runtime/modPlayer'
 import { parseCustomEventScript, type CustomEventCommand } from '@/runtime/customEventScript'
-import { coreRTLocalization } from '@/services/translationService'
+import { getCurrentLanguage } from '@/services/translationService'
 import {
   countDialogueVisibleCharacters,
   normalizeDialogueEscapes,
@@ -177,6 +211,11 @@ type CharacterSlotState = {
   anchorX?: number
   anchorY?: number
 }
+
+type MotionTransform = { x: number; y: number; scale: number; rotation: number; opacity: number }
+type MotionStep = Partial<MotionTransform> & { durationMs: number; easing: string }
+type MotionTrack = { characterId: string; steps: MotionStep[] }
+const defaultMotion: MotionTransform = { x: 0, y: 0, scale: 1, rotation: 0, opacity: 1 }
 
 type CharacterExpressionState = {
   id: string
@@ -210,19 +249,13 @@ type PreviewChoice = {
   text: string
   port: string
   index: number
+  available: boolean
 }
 
 type PreviewNode = {
   id: string
   type: string
   data: Record<string, any>
-  nextNodeUuids: string[]
-}
-
-type PreviewConnection = {
-  id: string
-  from: { nodeId: string; port: string }
-  to: { nodeId: string; port: string }
 }
 
 type PreviewResourceKind = 'background' | 'character' | 'bgm' | 'sfx' | 'voice'
@@ -259,10 +292,10 @@ const nodeGraphStore = useNodeGraphStore()
 const characterStore = useCharacterStore()
 const expressionStore = useExpressionStore()
 const viewport = ref({ ...DEFAULT_VIEWPORT })
-const graphNodes = ref<PreviewNode[]>([])
-const graphConnections = ref<PreviewConnection[]>([])
-const currentNodeId = ref<string | null>(null)
 const currentBackground = ref<{ url: string; type: 'image' | 'video' }>({ url: '', type: 'image' })
+const movie = ref<{ id: number; src: string; loop: boolean; skippable: boolean } | null>(null)
+let nextMovieId = 0
+let movieFinished: (() => void) | null = null
 const speaker = ref('')
 const speakerAffiliation = ref('')
 const dialogueText = ref('')
@@ -273,14 +306,27 @@ const textComplete = ref(false)
 const statusMessage = ref('')
 const previewEnded = ref(false)
 const choices = ref<PreviewChoice[]>([])
-const selectedChoicePort = ref('')
-const isChoiceNavigating = ref(false)
 const stageRef = ref<HTMLElement | null>(null)
+const dialogRef = ref<HTMLElement | null>(null)
+const recordingDialogRef = ref<HTMLElement | null>(null)
+let previouslyFocusedElement: HTMLElement | null = null
 const bgmAudio = ref<HTMLAudioElement | null>(null)
 const stageModalVisible = ref(false)
 const characterSlots = ref<Record<string, CharacterSlotState>>({})
+const characterMotions = ref<Record<string, { characterId: string; transform: MotionTransform; durationMs: number; easing: string }>>({})
 const activeExpressions = ref<CharacterExpressionState[]>([])
 const resourceTraceByUrl = ref<Record<string, PreviewResourceTrace>>({})
+const fadeScreenOverlay = ref<{ active: boolean; color: string; opacity: number }>({ active: false, color: '#000000', opacity: 0 })
+const cameraShakeActive = ref(false)
+// 等待输入节点状态：激活时舞台点击/按键解析等待，超时自动继续
+const inputWait = ref<{ prompt: string; mode: 'click' | 'key' | 'any' } | null>(null)
+let inputWaitResolve: (() => void) | null = null
+let activeRunner: SceneRunner | null = null
+let playbackAbort = new AbortController()
+let playbackGeneration = 0
+let previewRuntime = new GameRuntime()
+let continueDialogue: (() => void) | null = null
+let chooseOption: ((index?: number) => void) | null = null
 let typewriterTimer: number | null = null
 const expressionTimers = new Map<string, number>()
 const modPlayer = new ModPlayer()
@@ -330,17 +376,26 @@ watch(
   () => props.visible,
   async (visible) => {
     if (visible) {
+      previouslyFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null
+      window.addEventListener('keydown', handlePreviewKeydown)
+      window.addEventListener('contextmenu', handlePreviewContextMenu)
+      previewRuntime = new GameRuntime()
+      await nextTick()
+      if (!props.visible) return
+      dialogRef.value?.focus()
       await characterStore.load().catch((error) => console.warn('[PreviewPopup] 角色配置加载失败', error))
       await expressionStore.load().catch((error) => console.warn('[PreviewPopup] 表情配置加载失败', error))
       await nextTick()
+      if (!props.visible) return
       restartPreview()
-      window.addEventListener('keydown', handlePreviewKeydown)
-      window.addEventListener('contextmenu', handlePreviewContextMenu)
     } else {
       window.removeEventListener('keydown', handlePreviewKeydown)
       window.removeEventListener('contextmenu', handlePreviewContextMenu)
+      stageModalVisible.value = false
+      stopPlayback()
       stopAudio()
       modPlayer.stop()
+      restorePreviewFocus()
     }
   }
 )
@@ -357,7 +412,7 @@ watch(
 onBeforeUnmount(() => {
   window.removeEventListener('keydown', handlePreviewKeydown)
   window.removeEventListener('contextmenu', handlePreviewContextMenu)
-  stopTypewriter()
+  stopPlayback()
   stopAudio()
   modPlayer.stop()
   closeStageModal()
@@ -366,6 +421,7 @@ onBeforeUnmount(() => {
 function openStageModal(width: number, height: number) {
   applyPreviewResolution(width, height)
   stageModalVisible.value = true
+  void nextTick(() => recordingDialogRef.value?.focus())
 }
 
 function startFullscreenRecordingPreview() {
@@ -397,7 +453,11 @@ function handlePreviewContextMenu(event: MouseEvent) {
 }
 
 function closeStageModal() {
+  const wasVisible = stageModalVisible.value
   stageModalVisible.value = false
+  if (wasVisible && props.visible) {
+    void nextTick(() => dialogRef.value?.focus())
+  }
 }
 
 function loadViewportSettings() {
@@ -442,33 +502,58 @@ function clampNumber(value: unknown, fallback: number, min: number, max: number)
   return Math.min(max, Math.max(min, Math.round(numericValue)))
 }
 
+// restartPreview 防抖：visible 与 reloadToken 两个 watch 可能同帧触发，
+// 双重启动会让两轮 runFromNode 交错执行（一轮被另一轮的 reset 唤醒后产生幽灵状态）
+let restartDebounceTimer: number | null = null
+
 function restartPreview() {
+  if (restartDebounceTimer !== null) window.clearTimeout(restartDebounceTimer)
+  restartDebounceTimer = window.setTimeout(() => {
+    restartDebounceTimer = null
+    if (props.visible) void restartPreviewImmediate()
+  }, 60)
+}
+
+async function restartPreviewImmediate() {
   loadViewportSettings()
   resetPlaybackState()
-
+  const generation = playbackGeneration
   const serialized = nodeGraphStore.serializeGraph()
-  const runtimeScene = normalizeRuntimeSceneGraph(serialized)
-  graphNodes.value = runtimeScene.nodes
-  graphConnections.value = runtimeScene.connections
-
-  console.groupCollapsed('[PreviewPopup] 预览执行图')
-  console.log('nodes:', graphNodes.value.map((node) => ({ id: node.id, type: node.type, data: node.data, nextNodeUuids: node.nextNodeUuids })))
-  console.log('connections:', graphConnections.value.map((connection) => `${connection.from.nodeId}:${connection.from.port} -> ${connection.to.nodeId}:${connection.to.port}`))
-  console.groupEnd()
-
-  if (graphNodes.value.length === 0) {
+  if (!serialized?.nodes.length) {
     statusMessage.value = '当前蓝图没有可预览的节点'
-    console.warn('[PreviewPopup] 当前蓝图没有可预览的节点', serialized)
     return
   }
+  const [response, theme] = await Promise.all([
+    localizationApi.get(getCurrentLanguage()).catch(() => null),
+    getProjectTheme().catch(() => null),
+  ])
+  if (generation !== playbackGeneration) return
+  previewRuntime.translation = response?.data?.data?.translations || {}
+  previewRuntime.manifest.animations = theme?.animations || {}
+  const sceneId = nodeGraphStore.currentSceneId || 'preview'
+  await runPreview(normalizeSceneGraph(serialized, sceneId), generation)
+}
 
-  const startNode = graphNodes.value.find(node => node.type === 'StartNode') || graphNodes.value[0]
-  runFromNode(startNode?.id || null, 'restart')
+function stopPlayback() {
+  playbackGeneration += 1
+  if (restartDebounceTimer !== null) {
+    window.clearTimeout(restartDebounceTimer)
+    restartDebounceTimer = null
+  }
+  activeRunner?.abort()
+  activeRunner = null
+  playbackAbort.abort()
+  playbackAbort = new AbortController()
+  stopTypewriter()
+  continueDialogue?.()
+  chooseOption?.()
+  resolveInputWait()
+  finishMovie()
 }
 
 function resetPlaybackState() {
-  stopTypewriter()
-  currentNodeId.value = null
+  stopPlayback()
+  previewRuntime.reset()
   currentBackground.value = { url: '', type: 'image' }
   speaker.value = ''
   speakerAffiliation.value = ''
@@ -480,13 +565,39 @@ function resetPlaybackState() {
   statusMessage.value = ''
   previewEnded.value = false
   choices.value = []
-  selectedChoicePort.value = ''
-  isChoiceNavigating.value = false
   characterSlots.value = {}
+  characterMotions.value = {}
   clearExpressions()
+  fadeScreenOverlay.value = { active: false, color: '#000000', opacity: 0 }
+  cameraShakeActive.value = false
   resourceTraceByUrl.value = {}
   stopAudio()
   modPlayer.stop()
+}
+
+function resolveInputWait() {
+  const resolve = inputWaitResolve
+  inputWaitResolve = null
+  inputWait.value = null
+  resolve?.()
+}
+
+function waitForUserInput({ prompt, waitMode, timeoutSeconds }: { prompt: string; waitMode: string; timeoutSeconds: number }) {
+  return new Promise<void>((resolve) => {
+    const mode = waitMode === 'click' || waitMode === 'key' ? waitMode : 'any'
+    const timeoutMs = Math.max(0, timeoutSeconds) * 1000
+    let timer: number | undefined
+    inputWait.value = { prompt: prompt.trim() || '点击继续', mode }
+    inputWaitResolve = () => {
+      if (timer !== undefined) window.clearTimeout(timer)
+      inputWaitResolve = null
+      inputWait.value = null
+      resolve()
+    }
+    if (timeoutMs > 0) {
+      timer = window.setTimeout(resolveInputWait, timeoutMs)
+    }
+  })
 }
 
 function scheduleExpressionLifecycle(expression: CharacterExpressionState) {
@@ -511,96 +622,113 @@ function playOneShotAudio(type: string, path: string, url: string, volume: numbe
   })
 }
 
-async function runFromNode(nodeId: string | null, reason = 'advance') {
-  if (!nodeId) {
-    pauseWithError('无法继续预览：下一个节点为空', { reason, currentNodeId: currentNodeId.value })
-    return
-  }
-
-  const visited = new Set<string>()
-  let nextNodeId: string | null = nodeId
-
-  while (nextNodeId) {
-    if (visited.has(nextNodeId)) {
-      pauseWithError('检测到循环，预览已暂停', { nodeId: nextNodeId, visited: Array.from(visited) })
-      return
-    }
-
-    visited.add(nextNodeId)
-    const node = findNode(nextNodeId)
-    if (!node) {
-      pauseWithError(`找不到节点：${nextNodeId}`, { nodeId: nextNodeId, reason })
-      return
-    }
-
-    currentNodeId.value = node.id
-    console.debug('[PreviewPopup] 执行节点', { id: node.id, type: node.type, data: node.data })
-
-    if (node.type === 'StartNode') {
-      nextNodeId = getNextNodeId(node.id)
-      if (!nextNodeId) {
-        pauseWithError('StartNode 没有连接到下一个执行节点', { node, connections: graphConnections.value })
+async function runPreview(graph: ReturnType<typeof normalizeSceneGraph>, generation: number) {
+  const runtime = previewRuntime
+  const signal = playbackAbort.signal
+  let startNodeId: string | undefined
+  try {
+    for (let sceneCount = 0; sceneCount < 200 && generation === playbackGeneration; sceneCount += 1) {
+      const currentGraph = graph
+      const getNode = () => currentGraph.nodeMap.get(runner.currentNodeId || '')!
+      const runner = new SceneRunner({
+        graph: currentGraph,
+        runtime,
+        driver: {
+          showDialogue: (entry: { speaker: string; text: string; speakerSlot?: string; emotion?: string }) => {
+            renderDialogueNode(getNode(), entry)
+            return new Promise<void>((resolve) => {
+              continueDialogue = () => {
+                continueDialogue = null
+                stopTypewriter()
+                resolve()
+              }
+            })
+          },
+          showChoices: waitForChoice,
+          waitInput: waitForUserInput,
+          applyEvent: (payload: Record<string, unknown>) => processEventNode({ ...getNode(), data: payload }, signal),
+          runCustomScript: ({ scriptRef }: { scriptRef: string }) => {
+            if (/\.vnscript$/i.test(scriptRef)) throw new Error('此事件使用 C#。请从「文件 → 用正式播放器预览」运行。')
+            return processCustomEventNode(getNode(), signal)
+          },
+          applyCharacterControls: () => processCharacterControlNode(getNode()),
+          preload: () => processResourceNode(getNode()),
+          delay: (seconds: number) => waitForPreview(Math.max(0, seconds * 1000), signal),
+          log: (level: string, message: string) => {
+            if (level === 'error') console.error('[PreviewPopup]', message)
+            else console.warn('[PreviewPopup]', message)
+          },
+        },
+      })
+      activeRunner = runner
+      const outcome = await runner.run({ startNodeId })
+      if (generation !== playbackGeneration || outcome.kind === 'aborted') return
+      if (outcome.kind === 'error') throw outcome.error
+      if (outcome.action !== 'jumpScene' || !outcome.sceneId) {
+        showEnd()
+        if (outcome.action === 'returnToMenu') statusMessage.value = '返回主菜单'
         return
       }
-      continue
+      const response = await sceneGraphApi.get(outcome.sceneId)
+      if (generation !== playbackGeneration) return
+      const nextGraph = response.data?.data
+      if (!Array.isArray(nextGraph?.nodes) || !nextGraph.nodes.length) throw new Error(`场景 ${outcome.sceneId} 没有节点数据`)
+      graph = normalizeSceneGraph(nextGraph, outcome.sceneId)
+      startNodeId = outcome.nodeId ?? undefined
     }
-
-    if (node.type === 'EventNode') {
-      await processEventNode(node)
-      nextNodeId = getNextNodeId(node.id)
-      continue
-    }
-
-    if (node.type === 'CustomEventNode') {
-      await processCustomEventNode(node)
-      nextNodeId = getNextNodeId(node.id)
-      continue
-    }
-
-    if (node.type === 'CharacterControlNode') {
-      processCharacterControlNode(node)
-      nextNodeId = getNextNodeId(node.id)
-      continue
-    }
-
-    if (node.type === 'EndNode') {
-      processEndNode(node)
-      return
-    }
-
-    if (node.type === 'DialogueNode') {
-      renderDialogueNode(node)
-      return
-    }
-
-    if (node.type === 'BranchNode') {
-      renderBranchNode(node)
-      return
-    }
-
-    if (node.type === 'ChoiceNode') {
-      renderChoiceNode(node)
-      return
-    }
-
-    nextNodeId = getNextNodeId(node.id)
-    if (!nextNodeId) {
-      pauseWithError(`节点没有下一个执行连接：${node.type} (${node.id})`, { node, connections: graphConnections.value })
-      return
+    if (generation === playbackGeneration) throw new Error('场景跳转次数超出预览上限')
+  } catch (error) {
+    if (generation === playbackGeneration) {
+      pauseWithError(`节点执行失败：${error instanceof Error ? error.message : String(error)}`, { nodeId: activeRunner?.currentNodeId })
     }
   }
 }
 
-function renderDialogueNode(node: PreviewNode) {
+function waitForChoice(
+  options: Array<{ index: number; text: string; available: boolean }>,
+  { timeoutSeconds = 0 }: { timeoutSeconds?: number } = {},
+) {
+  if (fullDialogueText.value) {
+    completeTypewriter()
+    dialogueVisible.value = true
+  }
+  choices.value = options.map((option) => ({ ...option, port: `execOut_${option.index}` }))
+  return new Promise<number | undefined>((resolve) => {
+    let timer: number | undefined
+    let countdown: number | undefined
+    chooseOption = (index) => {
+      if (timer !== undefined) window.clearTimeout(timer)
+      if (countdown !== undefined) window.clearInterval(countdown)
+      chooseOption = null
+      choices.value = []
+      statusMessage.value = ''
+      resolve(index)
+    }
+    if (timeoutSeconds <= 0) return
+    const deadline = performance.now() + timeoutSeconds * 1000
+    const update = () => { statusMessage.value = `选择剩余 ${Math.max(0, Math.ceil((deadline - performance.now()) / 1000))} 秒` }
+    update()
+    countdown = window.setInterval(update, 200)
+    timer = window.setTimeout(() => chooseOption?.(), timeoutSeconds * 1000)
+  })
+}
+
+function renderDialogueNode(node: PreviewNode, entry: { speaker: string; text: string; speakerSlot?: string; emotion?: string }) {
   applyCharacterControls(node)
+  const slot = entry.speakerSlot && characterSlots.value[entry.speakerSlot]
+  if (slot && entry.emotion) {
+    const profile = characterStore.characters.find(character => character.id === slot.character)
+    const sprite = resolveCharacterSprite(profile, entry.emotion)
+    if (sprite) setCharacterSlot(slot.slot, { ...slot, sprite }, node)
+  }
   playDialogueVoices(node)
   choices.value = []
   statusMessage.value = ''
-  const speakerId = getDialogueSpeaker(node)
+  const speakerId = entry.speaker || getDialogueSpeaker(node)
   const speakerInfo = getCharacterDisplayInfo(speakerId)
   speaker.value = speakerInfo.name
   speakerAffiliation.value = speakerInfo.affiliation
-  startTypewriter(String(node.data.text || ''))
+  startTypewriter(entry.text)
   dialogueVisible.value = true
 }
 
@@ -682,38 +810,7 @@ function getDialogueSpeaker(node: PreviewNode) {
     : firstSpeakerControl.character || '').trim()
 }
 
-function renderBranchNode(node: PreviewNode) {
-  dialogueVisible.value = false
-  statusMessage.value = String(node.data.condition || '请选择分支')
-  choices.value = [
-    { text: '是', port: 'execTrue', index: 1 },
-    { text: '否', port: 'execFalse', index: 2 },
-  ].filter((choice) => Boolean(getNextNodeId(node.id, choice.port)))
-}
-
-function renderChoiceNode(node: PreviewNode) {
-  if (fullDialogueText.value) {
-    completeTypewriter()
-    dialogueVisible.value = true
-  }
-  selectedChoicePort.value = ''
-  isChoiceNavigating.value = false
-  statusMessage.value = ''
-  choices.value = Object.entries(node.data)
-    .filter(([key]) => key.startsWith('choiceText_'))
-    .map(([key, value]) => ({
-      text: String(value || `选项 ${key.replace('choiceText_', '')}`),
-      port: `execOut_${key.replace('choiceText_', '')}`,
-      index: Number(key.replace('choiceText_', '')) || 0,
-    }))
-    .filter((choice) => Boolean(getNextNodeId(node.id, choice.port)))
-
-  if (choices.value.length === 0) {
-    pauseWithError('选择节点没有可用分支连接', { node, connections: graphConnections.value })
-  }
-}
-
-async function processEventNode(node: PreviewNode) {
+async function processEventNode(node: PreviewNode, signal: AbortSignal) {
   const subType = inferEventSubType(node.data)
   const resourcePath = getEventResourcePath(node.data, subType)
 
@@ -749,21 +846,91 @@ async function processEventNode(node: PreviewNode) {
     playSfx(resourcePath.value, Number(node.data.volume ?? 1), createResourceTrace(node, 'sfx', '音效', resourcePath.field, resourcePath.value, resolveAssetUrl(resourcePath.value, 'Sfx')))
   } else if (subType === 'playVoice') {
     playVoice(resourcePath.value, createResourceTrace(node, 'voice', '语音', resourcePath.field, resourcePath.value, resolveAssetUrl(resourcePath.value, 'Voices')))
+  } else if (subType === 'playMovie') {
+    await playMovie(String(node.data.moviePath || ''), node.data.loop === true, node.data.skippable !== false)
+  } else if (subType === 'stopMovie') {
+    finishMovie()
   } else if (subType === 'showCharacter') {
-    setCharacterSlot('1', {
-      character: String(node.data.characterId || ''),
-      sprite: resourcePath.value || String(node.data.characterId || ''),
+    const character = String(node.data.characterId || '')
+    const slot = visibleCharacters.value.find(slot => slot.character === character)?.slot
+      || ['1', '2', '3', '4', '5'].find(id => !characterSlots.value[id]) || '5'
+    const profile = characterStore.characters.find(entry => entry.id === character)
+    setCharacterSlot(slot, {
+      character,
+      sprite: resourcePath.value || resolveCharacterSprite(profile, node.data.expression),
       position: String(node.data.position || 'center'),
-      animation: 'fade',
+      animation: String(node.data.transition || 'none'),
       easing: 'easeOutCubic',
-      duration: 0.3,
+      duration: Math.max(0, Number(node.data.duration) || 300) / 1000,
     }, node)
   } else if (subType === 'hideCharacter') {
     const characterId = String(node.data.characterId || '')
     characterSlots.value = Object.fromEntries(Object.entries(characterSlots.value).filter(([, slot]) => slot.character !== characterId))
+  } else if (subType === 'fadeScreen') {
+    const fadeType = String(node.data.fadeType || 'out').trim().toLowerCase()
+    const color = String(node.data.color || '#000000').trim()
+    const duration = Number(node.data.duration ?? 0.5)
+    await executeFadeScreen(fadeType, color, duration)
+  } else if (subType === 'cameraShake') {
+    const intensity = Number(node.data.intensity ?? 1)
+    const duration = Number(node.data.duration ?? 0.5)
+    await executeCameraShake(intensity, duration)
+  } else if (subType === 'animateCharacter' && Array.isArray(node.data.tracks)) {
+    await Promise.all(node.data.tracks.map((track: MotionTrack) => animatePreviewCharacter(track, signal)))
   } else {
     console.warn('[PreviewPopup] 无法识别 EventNode 类型，已跳过', { node, inferredSubType: subType })
   }
+}
+
+function waitForPreview(durationMs: number, signal: AbortSignal) {
+  if (signal.aborted || durationMs <= 0) return Promise.resolve()
+  return new Promise<void>((resolve) => {
+    const finish = () => {
+      window.clearTimeout(timer)
+      signal.removeEventListener('abort', finish)
+      resolve()
+    }
+    const timer = window.setTimeout(finish, durationMs)
+    signal.addEventListener('abort', finish, { once: true })
+  })
+}
+
+async function animatePreviewCharacter(track: MotionTrack, signal: AbortSignal) {
+  const target = visibleCharacters.value.find(character => character.character === track.characterId)
+  if (!target || signal.aborted) return
+  const prior = characterMotions.value[target.slot]
+  let transform = prior?.characterId === track.characterId ? prior.transform : defaultMotion
+  for (const { durationMs, easing, ...step } of track.steps) {
+    transform = { ...transform, ...step }
+    characterMotions.value[target.slot] = { characterId: track.characterId, transform, durationMs, easing }
+    await waitForPreview(durationMs, signal)
+    if (signal.aborted) return
+  }
+  characterMotions.value[target.slot] = { characterId: track.characterId, transform, durationMs: 0, easing: 'linear' }
+}
+
+function playMovie(path: string, loop: boolean, skippable: boolean) {
+  if (!path) return
+  finishMovie()
+  movie.value = { id: ++nextMovieId, src: resolveAssetUrl(path, 'Backgrounds'), loop, skippable }
+  if (!loop) return new Promise<void>((resolve) => { movieFinished = resolve })
+}
+
+function finishMovie() {
+  movie.value = null
+  const resolve = movieFinished
+  movieFinished = null
+  resolve?.()
+}
+
+function finishMovieEvent(event: Event) {
+  if (Number((event.currentTarget as HTMLElement).dataset.movieId) !== movie.value?.id) return
+  if (event.type === 'error') console.warn('[PreviewPopup] 视频加载失败:', movie.value?.src)
+  finishMovie()
+}
+
+function skipMovie() {
+  if (movie.value?.skippable) finishMovie()
 }
 
 function isStageWindowEvent(subType: string) {
@@ -778,7 +945,52 @@ function isStageWindowEvent(subType: string) {
   ].includes(subType)
 }
 
-async function executeStageWindowCommand(type: string, data: Record<string, any>) {
+async function executeFadeScreen(fadeType: string, color: string, duration: number) {
+  const durationMs = Math.max(100, duration * 1000)
+  const stage = stageRef.value
+  if (stage) {
+    stage.style.setProperty('--fade-duration', `${durationMs}ms`)
+  }
+  if (fadeType === 'in') {
+    fadeScreenOverlay.value = { active: true, color, opacity: 1 }
+    await nextTick()
+    stageRef.value?.offsetHeight
+    fadeScreenOverlay.value = { active: true, color, opacity: 0 }
+    await new Promise(resolve => setTimeout(resolve, durationMs))
+    fadeScreenOverlay.value = { active: false, color, opacity: 0 }
+  } else {
+    fadeScreenOverlay.value = { active: true, color, opacity: 0 }
+    await nextTick()
+    stageRef.value?.offsetHeight
+    fadeScreenOverlay.value = { active: true, color, opacity: 1 }
+    await new Promise(resolve => setTimeout(resolve, durationMs))
+  }
+  if (stage) {
+    stage.style.removeProperty('--fade-duration')
+  }
+}
+
+async function executeCameraShake(intensity: number, duration: number) {
+  const durationMs = Math.max(100, duration * 1000)
+  const stage = stageRef.value
+  if (!stage) return
+  const clampedIntensity = Math.min(20, Math.max(1, intensity * 8))
+  stage.style.setProperty('--shake-intensity', `${clampedIntensity}px`)
+  cameraShakeActive.value = true
+  await new Promise(resolve => setTimeout(resolve, durationMs))
+  cameraShakeActive.value = false
+  stage.style.removeProperty('--shake-intensity')
+}
+
+type StageWindowCommandType =
+  | 'createWindow' | 'closeWindow' | 'showWindow' | 'hideWindow'
+  | 'moveWindow' | 'resizeWindow' | 'setWindowAlwaysOnTop'
+
+const STAGE_WINDOW_COMMAND_TYPES: readonly StageWindowCommandType[] = [
+  'createWindow', 'closeWindow', 'showWindow', 'hideWindow', 'moveWindow', 'resizeWindow', 'setWindowAlwaysOnTop',
+]
+
+async function executeStageWindowCommand(commandType: string, data: Record<string, any>) {
   const targetWindow = Number(data.targetWindow)
   if (!Number.isInteger(targetWindow) || targetWindow < 1 || targetWindow > 8) {
     throw new Error(`辅助窗口编号必须是 1 到 8：${data.targetWindow}`)
@@ -786,6 +998,9 @@ async function executeStageWindowCommand(type: string, data: Record<string, any>
   if (!window.visunoviaDesktop?.executeStageCommand) {
     throw new Error('窗口控制只能在 Electron 编辑器中运行')
   }
+  const type = (STAGE_WINDOW_COMMAND_TYPES as readonly string[]).includes(commandType)
+    ? commandType as StageWindowCommandType
+    : (() => { throw new Error(`不支持的窗口指令：${commandType}`) })()
   await window.visunoviaDesktop.executeStageCommand({
     type,
     targetWindow,
@@ -798,14 +1013,15 @@ async function executeStageWindowCommand(type: string, data: Record<string, any>
   })
 }
 
-async function processCustomEventNode(node: PreviewNode) {
+async function processCustomEventNode(node: PreviewNode, signal: AbortSignal) {
   const commands = parseCustomEventScript(node.data.code)
   for (const command of commands) {
-    await executeCustomEventCommand(command, node)
+    if (signal.aborted) return
+    await executeCustomEventCommand(command, node, signal)
   }
 }
 
-async function executeCustomEventCommand(command: CustomEventCommand, node: PreviewNode) {
+async function executeCustomEventCommand(command: CustomEventCommand, node: PreviewNode, signal: AbortSignal) {
   if (command.target === 'extension') {
     await window.visunoviaDesktop?.emitExtensionEvent?.({
       name: command.name,
@@ -815,8 +1031,14 @@ async function executeCustomEventCommand(command: CustomEventCommand, node: Prev
     return
   }
 
+  if (command.target === 'system') {
+    await executeSystemCommand(command)
+    return
+  }
+
   const [targetWindow, ...args] = command.args
   const data: Record<string, any> = {}
+  const applyEvent = (data: Record<string, unknown>) => processEventNode({ ...node, data }, signal)
 
   switch (command.name) {
     case 'CreateWindow':
@@ -837,28 +1059,31 @@ async function executeCustomEventCommand(command: CustomEventCommand, node: Prev
       Object.assign(data, { targetWindow, alwaysOnTop: args[0] })
       break
     case 'ChangeBackground':
-      await processEventNode({ ...node, data: { subType: 'changeBackground', imagePath: targetWindow, transition: args[0], duration: args[1] } })
+      await applyEvent({ subType: 'changeBackground', imagePath: targetWindow, transition: args[0], duration: args[1] })
       return
     case 'PlayBgm':
-      await processEventNode({ ...node, data: { subType: 'playBgm', bgmPath: targetWindow, volume: args[0], loop: args[1] } })
+      await applyEvent({ subType: 'playBgm', bgmPath: targetWindow, volume: args[0], loop: args[1] })
       return
     case 'StopBgm':
-      await processEventNode({ ...node, data: { subType: 'stopBgm' } })
+      await applyEvent({ subType: 'stopBgm' })
       return
     case 'PlaySfx':
-      await processEventNode({ ...node, data: { subType: 'playSfx', sfxPath: targetWindow, volume: args[0] } })
+      await applyEvent({ subType: 'playSfx', sfxPath: targetWindow, volume: args[0] })
       return
     case 'PlayVoice':
-      await processEventNode({ ...node, data: { subType: 'playVoice', voicePath: targetWindow } })
+      await applyEvent({ subType: 'playVoice', voicePath: targetWindow })
       return
     case 'ShowCharacter':
-      await processEventNode({ ...node, data: { subType: 'showCharacter', characterId: targetWindow, position: args[0] } })
+      await applyEvent({ subType: 'showCharacter', characterId: targetWindow, position: args[0] })
       return
     case 'HideCharacter':
-      await processEventNode({ ...node, data: { subType: 'hideCharacter', characterId: targetWindow } })
+      await applyEvent({ subType: 'hideCharacter', characterId: targetWindow })
       return
     case 'FadeScreen':
-      await processEventNode({ ...node, data: { subType: 'fadeScreen', duration: targetWindow, fadeType: args[0], color: args[1] } })
+      await applyEvent({ subType: 'fadeScreen', duration: targetWindow, fadeType: args[0], color: args[1] })
+      return
+    case 'CameraShake':
+      await applyEvent({ subType: 'cameraShake', intensity: targetWindow, duration: args[0] })
       return
     default:
       throw new Error(`Unsupported Event call: ${command.name}`)
@@ -869,6 +1094,48 @@ async function executeCustomEventCommand(command: CustomEventCommand, node: Prev
 
 function toStageWindowEventType(name: string) {
   return name.charAt(0).toLowerCase() + name.slice(1)
+}
+
+/** System.* 调用：Toast 系统通知 / PowerShell 脚本，经由 Electron 主进程执行（仅桌面端） */
+async function executeSystemCommand(command: CustomEventCommand) {
+  const bridge = window.visunoviaDesktop as any
+  if (!bridge?.systemCommand) {
+    statusMessage.value = `System.${command.name} 仅在 Electron 桌面端可用（Web 预览不支持系统调用）`
+    console.warn('[PreviewPopup] System command skipped in web mode:', command.name)
+    return
+  }
+
+  if (command.name === 'Toast') {
+    const [title, message, durationMs] = command.args
+    const result = await bridge.systemCommand({
+      name: 'Toast',
+      args: {
+        title: String(title ?? 'Visunovia'),
+        message: String(message ?? ''),
+        durationMs: Number(durationMs ?? 5000) || 5000,
+      },
+    })
+    if (result?.ok) console.log('[PreviewPopup] 系统通知已发送')
+    else statusMessage.value = `通知发送失败：${result?.output || '未知原因'}`
+    return
+  }
+
+  if (command.name === 'PowerShell') {
+    const [script] = command.args
+    const result = await bridge.systemCommand({
+      name: 'PowerShell',
+      args: { script: String(script ?? '') },
+    })
+    if (result?.failed) {
+      statusMessage.value = `PowerShell 执行失败：${String(result.output || '').slice(0, 200)}`
+      console.warn('[PreviewPopup] PowerShell 失败', result)
+    } else {
+      console.log('[PreviewPopup] PowerShell 输出:', result?.output)
+    }
+    return
+  }
+
+  throw new Error(`Unsupported System call: ${command.name}`)
 }
 
 function inferEventSubType(data: Record<string, any>) {
@@ -949,20 +1216,13 @@ function normalizeEventSubType(value: unknown) {
     changeBg: 'changeBackground',
     ShowCharacter: 'showCharacter',
     HideCharacter: 'hideCharacter',
+    FadeScreen: 'fadeScreen',
+    fadeScreen: 'fadeScreen',
+    CameraShake: 'cameraShake',
+    cameraShake: 'cameraShake',
   }
 
   return aliases[eventType] || eventType
-}
-
-function processEndNode(node: PreviewNode) {
-  if (node.data.eventType === 'jump_to_scene' && node.data.sceneId) {
-    statusMessage.value = `跳转到场景：${node.data.sceneId}`
-  } else if (node.data.eventType && node.data.eventType !== 'end_game') {
-    statusMessage.value = `执行结束事件：${node.data.eventType}`
-    console.info('[PreviewPopup] 执行 EndNode 事件', node.data)
-  } else {
-    showEnd()
-  }
 }
 
 function applyCharacterControls(dialogueNode: PreviewNode) {
@@ -998,10 +1258,11 @@ function applyCharacterControlEntries(control: any, sourceNode?: PreviewNode, ta
 
 function getCharacterControlsForDialogue(dialogueNode: PreviewNode) {
   const inlineControls = Array.isArray(dialogueNode.data.characterControls) ? dialogueNode.data.characterControls : []
-  const linkedControls = graphConnections.value
+  const graph = activeRunner?.graph
+  const linkedControls = (graph?.connections || [])
     .filter((connection) => connection.to.nodeId === dialogueNode.id)
     .map((connection) => {
-      const controlNode = graphNodes.value.find((node) => node.id === connection.from.nodeId)
+      const controlNode = graph?.nodeMap.get(connection.from.nodeId)
       if (!controlNode || controlNode.type !== 'CharacterControlNode') return null
 
       const targetPort = normalizePort(connection.to.port)
@@ -1208,11 +1469,13 @@ function setCharacterSlot(slot: string, data: Omit<CharacterSlotState, 'slot' | 
 }
 
 function getCharacterStyle(character: CharacterSlotState) {
+  const motion = characterMotions.value[character.slot]
+  const transform = motion?.characterId === character.character ? motion.transform : null
   const duration = Math.max(0, Number(character.duration ?? 0.3))
   const easing = EASING_CURVES[character.easing || 'easeOutCubic'] || EASING_CURVES.easeOutCubic
   const target = character.position || 'center'
   const from = character.fromPosition || ''
-  const moving = character.animation === 'move' && from && from !== target
+  const moving = Boolean(character.animation === 'move' && from && from !== target)
   const anchorX = Math.max(0, Math.min(100, Math.trunc(Number(character.anchorX ?? 50))))
   const anchorY = Math.max(0, Math.min(100, Math.trunc(Number(character.anchorY ?? 100))))
 
@@ -1228,7 +1491,15 @@ function getCharacterStyle(character: CharacterSlotState) {
     left: POSITION_LEFT[target] || POSITION_LEFT.center,
     right: 'auto',
     transform: POSITION_TRANSFORM[target] || POSITION_TRANSFORM.center,
-    animation: getCharacterAnimation(character, moving, duration, easing),
+    animation: transform ? 'none' : getCharacterAnimation(character, moving, duration, easing),
+    ...(transform && motion ? {
+      translate: `${transform.x}px ${transform.y}px`,
+      scale: String(transform.scale),
+      rotate: `${transform.rotation}deg`,
+      opacity: transform.opacity,
+      transition: ['translate', 'scale', 'rotate', 'opacity']
+        .map(property => `${property} ${motion.durationMs}ms ${motion.easing}`).join(', '),
+    } : {}),
   }
 }
 
@@ -1288,140 +1559,137 @@ function getCharacterDisplayInfo(characterId: string) {
 
 function advanceFromStage() {
   if (previewEnded.value) return
+  if (inputWait.value && inputWait.value.mode !== 'key') {
+    resolveInputWait()
+    return
+  }
   if (choices.value.length > 0) return
   if (dialogueVisible.value) advancePreview()
 }
 
+function restorePreviewFocus() {
+  const target = previouslyFocusedElement
+  previouslyFocusedElement = null
+  if (target && target.isConnected) target.focus()
+}
+
+function getActivePreviewDialog(): HTMLElement | null {
+  return stageModalVisible.value ? recordingDialogRef.value : dialogRef.value
+}
+
+function getPreviewFocusableElements(container: HTMLElement): HTMLElement[] {
+  return Array.from(container.querySelectorAll<HTMLElement>(
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+  )).filter(element => element.offsetParent !== null)
+}
+
+function trapPreviewTab(event: KeyboardEvent) {
+  const container = getActivePreviewDialog()
+  if (!container) return
+
+  const focusable = getPreviewFocusableElements(container)
+  if (focusable.length === 0) {
+    event.preventDefault()
+    container.focus()
+    return
+  }
+
+  const first = focusable[0]
+  const last = focusable[focusable.length - 1]
+  const active = document.activeElement as HTMLElement | null
+
+  if (!active || active === container || !container.contains(active)) {
+    event.preventDefault()
+    ;(event.shiftKey ? last : first).focus()
+    return
+  }
+
+  if (event.shiftKey && active === first) {
+    event.preventDefault()
+    last.focus()
+  } else if (!event.shiftKey && active === last) {
+    event.preventDefault()
+    first.focus()
+  }
+}
+
 function handlePreviewKeydown(event: KeyboardEvent) {
   if (!props.visible) return
-  if (event.key !== ' ' && event.key !== 'Spacebar' && event.key !== 'Enter') return
+
+  if (event.key === 'Tab') {
+    trapPreviewTab(event)
+    return
+  }
+
+  if (event.key === 'Escape') {
+    // 录制模式启动器是预览内的二级对话框，Esc 先关它。
+    if (stageModalVisible.value) {
+      event.preventDefault()
+      closeStageModal()
+      return
+    }
+    // 输入等待模式沿用原有按键语义：Esc 不关闭整个预览，避免打断等待。
+    if (inputWait.value) return
+    event.preventDefault()
+    closePreview()
+    return
+  }
 
   const target = event.target as HTMLElement | null
   const tagName = target?.tagName?.toLowerCase()
   if (tagName === 'input' || tagName === 'textarea' || tagName === 'select' || target?.isContentEditable) return
 
+  if (inputWait.value && inputWait.value.mode !== 'click' && !['Tab', 'Shift', 'Control', 'Alt', 'Meta'].includes(event.key)) {
+    event.preventDefault()
+    resolveInputWait()
+    return
+  }
+
+  if (event.key !== ' ' && event.key !== 'Spacebar' && event.key !== 'Enter') return
+  if (target?.closest('button')) return
   event.preventDefault()
+  if (movie.value && !movie.value.loop) {
+    skipMovie()
+    return
+  }
   advanceFromStage()
 }
 
+async function processResourceNode(node: PreviewNode) {
+  // 资源预载：提前拉取资源进入 HTTP 缓存，减少后续演出中的加载停顿
+  const kind = String(node.data.resourceType || 'image').trim()
+  const path = String(node.data.resourcePath || '').trim()
+  if (!path) return
+
+  const category = kind === 'bgm' || kind === 'audio' ? 'Musics'
+    : kind === 'voice' ? 'Voices'
+      : kind === 'scene' ? 'Backgrounds'
+        : 'Backgrounds'
+  const url = resolveAssetUrl(path, category)
+  registerResourceTrace(createResourceTrace(node, 'background', `预载 ${kind}`, 'resourcePath', path, url))
+  try {
+    await fetch(url, { cache: 'force-cache' })
+    console.debug('[PreviewPopup] 资源预载完成', { path, url })
+  } catch (error) {
+    console.warn('[PreviewPopup] 资源预载失败（不阻塞播放）', { path, url, error })
+  }
+}
+
 function advancePreview() {
-  if (previewEnded.value) return
+  if (inputWait.value) {
+    if (inputWait.value.mode !== 'key') resolveInputWait()
+    return
+  }
+  if (previewEnded.value || !continueDialogue) return
   if (!textComplete.value) {
     completeTypewriter()
     return
   }
-  const nextNodeId = getNextNodeId(currentNodeId.value)
-  if (!nextNodeId) {
-    pauseWithError('当前对白节点没有下一个执行连接，预览已暂停', { currentNodeId: currentNodeId.value, connections: graphConnections.value })
-    return
-  }
-  stopTypewriter()
-  const nextNode = findNode(nextNodeId)
-  dialogueVisible.value = nextNode?.type === 'ChoiceNode' && Boolean(fullDialogueText.value)
-  runFromNode(nextNodeId, 'dialogue-click')
+  continueDialogue()
 }
 
-async function selectChoice(choice: PreviewChoice) {
-  if (previewEnded.value || isChoiceNavigating.value) return
-  const nextNodeId = getNextNodeId(currentNodeId.value, choice.port)
-  if (!nextNodeId) {
-    pauseWithError(`选项端口没有连接：${choice.port}`, { currentNodeId: currentNodeId.value, port: choice.port, connections: graphConnections.value })
-    return
-  }
-
-  selectedChoicePort.value = choice.port
-  isChoiceNavigating.value = true
-  await waitForChoicePressAnimation()
-
-  choices.value = []
-  selectedChoicePort.value = ''
-  isChoiceNavigating.value = false
-  statusMessage.value = ''
-  runFromNode(nextNodeId, `choice:${choice.port}`)
-}
-
-function waitForChoicePressAnimation() {
-  return new Promise<void>((resolve) => window.setTimeout(resolve, 320))
-}
-
-function getNextNodeId(nodeId: string | null, sourcePort?: string): string | null {
-  if (!nodeId) return null
-  const connection = graphConnections.value.find((candidate) => {
-    if (candidate.from.nodeId !== nodeId) return false
-    return sourcePort ? portsEqual(candidate.from.port, sourcePort) : isExecOutPort(candidate.from.port)
-  })
-  if (connection?.to.nodeId) return connection.to.nodeId
-
-  const node = findNode(nodeId)
-  const choicePortMatch = String(sourcePort || '').match(/^execOut_(\d+)$/)
-  const choiceFallbackIndex = choicePortMatch ? Math.max(0, Number(choicePortMatch[1]) - 1) : -1
-  const fallbackNext = sourcePort
-    ? choiceFallbackIndex >= 0 ? node?.nextNodeUuids?.[choiceFallbackIndex] : undefined
-    : node?.nextNodeUuids?.[0]
-  if (fallbackNext) {
-    console.warn('[PreviewPopup] 未找到执行连接，使用 nextNodeUuids 兜底', { nodeId, fallbackNext, node })
-    return fallbackNext
-  }
-
-  console.warn('[PreviewPopup] 未找到下一个节点', { nodeId, sourcePort, outgoing: graphConnections.value.filter((candidate) => candidate.from.nodeId === nodeId) })
-  return null
-}
-
-function isExecOutPort(port: string) {
-  const normalizedPort = normalizePort(port)
-  return normalizedPort === 'execOut' || normalizedPort === 'controlOut' || normalizedPort.startsWith('execOut_') || normalizedPort === 'execTrue' || normalizedPort === 'execFalse'
-}
-
-function findNode(nodeId: string) {
-  return graphNodes.value.find((node) => node.id === nodeId)
-}
-
-function normalizePreviewNodes(nodes: GraphNode[]): PreviewNode[] {
-  return nodes.map((node: any) => {
-    const id = String(node.id || node.uuid || '')
-    const type = normalizeNodeType(node.type || node.nodeType)
-    const data = {
-      ...(node.properties || {}),
-      ...(node.data || {}),
-    }
-
-    if (node.subType && !data.subType) {
-      data.subType = node.subType
-    }
-
-    if (data.event?.eventType && !data.subType) {
-      data.subType = data.event.eventType
-    }
-
-    if (data.event?.parameters) {
-      Object.assign(data, normalizeEventParameters(data.event.parameters))
-    }
-
-    return {
-      id,
-      type,
-      data,
-      nextNodeUuids: Array.isArray(node.nextNodeUuids) ? node.nextNodeUuids.map(String) : [],
-    }
-  }).filter((node) => node.id)
-}
-
-function normalizeEventParameters(parameters: Record<string, any>) {
-  const resource = parameters.resource || parameters.path || parameters.file || parameters.filePath
-  const background = parameters.background || parameters.bgFile || parameters.bg || parameters.imagePath || resource
-  const bgmFile = parameters.bgmFile || parameters.bgm || parameters.bgmPath || parameters.musicFile || resource
-
-  return {
-    resource,
-    background,
-    imagePath: background,
-    bgmFile,
-    bgmPath: bgmFile,
-    volume: parameters.volume,
-    loop: parameters.loop,
-    sfxPath: parameters.soundFile || parameters.sfx || resource,
-    voicePath: parameters.voiceFile || parameters.voice || resource,
-  }
+function selectChoice(choice: PreviewChoice) {
+  if (choice.available) chooseOption?.(choice.index)
 }
 
 function toBoolean(value: unknown, fallback = false) {
@@ -1436,47 +1704,12 @@ function toBoolean(value: unknown, fallback = false) {
   return fallback
 }
 
-function normalizePreviewConnections(connections: GraphConnection[]): PreviewConnection[] {
-  return connections.map((connection: any) => {
-    const fromNodeId = String(connection.from?.nodeId || connection.sourceNodeUuid || connection.source || '')
-    const toNodeId = String(connection.to?.nodeId || connection.targetNodeUuid || connection.target || '')
-    const fromPort = normalizePort(connection.from?.port || connection.sourcePort)
-    const toPort = normalizePort(connection.to?.port || connection.targetPort)
-    const id = String(connection.id || connection.uuid || `${fromNodeId}:${fromPort}->${toNodeId}:${toPort}`)
-
-    return {
-      id,
-      from: { nodeId: fromNodeId, port: fromPort },
-      to: { nodeId: toNodeId, port: toPort },
-    }
-  }).filter((connection) => connection.from.nodeId && connection.to.nodeId)
-}
-
-function normalizeNodeType(type: unknown) {
-  const nodeType = String(type || 'UnknownNode')
-  const aliases: Record<string, string> = {
-    Start: 'StartNode',
-    End: 'EndNode',
-    Event: 'EventNode',
-    Dialogue: 'DialogueNode',
-    Branch: 'BranchNode',
-    Choice: 'ChoiceNode',
-    CharacterControl: 'CharacterControlNode',
-  }
-
-  return aliases[nodeType] || nodeType
-}
-
 function normalizePort(port: unknown) {
   const name = String(port || '').trim()
   if (name === 'exec_out') return 'execOut'
   if (name === 'exec_in') return 'execIn'
   if (name === '→') return 'execOut'
   return name
-}
-
-function portsEqual(left: string, right: string) {
-  return normalizePort(left) === normalizePort(right)
 }
 
 function pauseWithError(message: string, detail?: unknown) {
@@ -1600,11 +1833,12 @@ function stopAudio() {
 function showEnd() {
   choices.value = []
   previewEnded.value = true
-  currentNodeId.value = null
   speaker.value = ''
   speakerAffiliation.value = ''
   fullDialogueText.value = '— 预览结束 —'
   dialogueText.value = '— 预览结束 —'
+  // 打字机渲染按可见字符数截取，不设置会让结束文案渲染为空白
+  visibleTextLength.value = countDialogueVisibleCharacters(fullDialogueText.value)
   textComplete.value = true
   dialogueVisible.value = true
   statusMessage.value = ''
@@ -1644,11 +1878,11 @@ function closePreview() {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: #1e1e1e;
-  border: 1px solid #3e3e42;
-  border-radius: 10px;
+  background: var(--vn-bg);
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.45);
-  color: #ffffff !important;
+  color: var(--vn-text) !important;
   forced-color-adjust: none !important;
   isolation: isolate !important;
 }
@@ -1659,19 +1893,19 @@ function closePreview() {
   justify-content: space-between;
   gap: 16px;
   padding: 12px 14px;
-  background: #252526;
-  border-bottom: 1px solid #3e3e42;
+  background: var(--vn-surface);
+  border-bottom: 1px solid var(--vn-border);
 }
 
 .preview-popup-header h3 {
   margin: 0;
-  color: #ffffff;
+  color: var(--vn-text);
   font-size: 15px;
 }
 
 .preview-popup-header p {
   margin: 4px 0 0;
-  color: #9ca3af;
+  color: var(--vn-text-muted);
   font-size: 12px;
 }
 
@@ -1685,18 +1919,18 @@ function closePreview() {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #cbd5e1;
+  color: var(--vn-text);
   font-size: 12px;
   white-space: nowrap;
 }
 
 .preview-resolution-picker select {
   min-width: 132px;
-  border: 1px solid #3e3e42;
-  border-radius: 6px;
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
   padding: 6px 28px 6px 10px;
-  background: #333337;
-  color: #ffffff;
+  background: var(--vn-surface);
+  color: var(--vn-text);
   cursor: pointer;
 }
 
@@ -1704,26 +1938,28 @@ function closePreview() {
   display: flex;
   align-items: center;
   gap: 6px;
-  color: #cbd5e1;
+  color: var(--vn-text);
   font-size: 12px;
   white-space: nowrap;
 }
 
 .preview-popup-actions button {
-  border: 1px solid #3e3e42;
-  border-radius: 6px;
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
   padding: 6px 10px;
-  background: #333337;
-  color: #cccccc;
+  background: var(--vn-surface);
+  color: var(--vn-text-muted);
   cursor: pointer;
 }
 
 .preview-popup-actions button:hover {
-  background: #0e639c;
-  color: #ffffff;
+  background: var(--vn-accent);
+  color: var(--md-sys-color-on-primary);
 }
 
 .preview-popup-close {
+  display: inline-grid;
+  place-items: center;
   width: 30px;
   height: 30px;
   padding: 0 !important;
@@ -1733,7 +1969,7 @@ function closePreview() {
   min-height: 0;
   padding: 16px;
   overflow: auto;
-  background: #111827;
+  background: var(--vn-bg);
 }
 
 .preview-stage-shell {
@@ -1751,7 +1987,7 @@ function closePreview() {
   scale: min(calc((100vw - 80px) / var(--preview-width, 1280)), calc((100vh - 150px) / var(--preview-height, 720)), 1);
   overflow: hidden !important;
   background: #050505 !important;
-  color: #ffffff !important;
+  color: var(--vn-text) !important;
   cursor: pointer !important;
   font-family: Gadugi, "Segoe UI", sans-serif !important;
   forced-color-adjust: none !important;
@@ -1789,7 +2025,7 @@ function closePreview() {
   text-align: center;
   background: rgba(17, 24, 39, 0.96);
   border: 1px solid rgba(148, 163, 184, 0.32);
-  border-radius: 18px;
+  border-radius: 0;
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.5);
 }
 
@@ -1800,7 +2036,7 @@ function closePreview() {
 
 .preview-recording-launcher p {
   margin: 0 0 22px;
-  color: #94a3b8;
+  color: var(--vn-text-muted);
   font-size: 13px;
 }
 
@@ -1808,14 +2044,18 @@ function closePreview() {
 .preview-recording-cancel {
   width: 100%;
   border: 0;
-  border-radius: 10px;
+  border-radius: 0;
   padding: 12px 16px;
   cursor: pointer;
   font-size: 15px;
 }
 
 .preview-recording-play {
-  background: #2563eb;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  background: var(--vn-accent);
   color: #ffffff;
   font-weight: 700;
 }
@@ -1827,11 +2067,11 @@ function closePreview() {
 .preview-recording-cancel {
   margin-top: 10px;
   background: #334155;
-  color: #cbd5e1;
+  color: var(--vn-text);
 }
 
 .preview-recording-cancel:hover {
-  background: #475569;
+  background: var(--vn-surface-muted);
 }
 
 .preview-stage,
@@ -1866,11 +2106,21 @@ function closePreview() {
   filter: none !important;
 }
 
+.preview-movie {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  z-index: 89;
+}
+
 .preview-background-placeholder {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: radial-gradient(circle at center, #263545 0%, #0f172a 62%, #020617 100%);
+  background: radial-gradient(circle at center, #263545 0%, var(--vn-bg) 62%, #020617 100%);
   color: rgba(255, 255, 255, 0.22);
   font-size: 52px;
   letter-spacing: 0.08em;
@@ -2023,7 +2273,7 @@ function closePreview() {
   box-sizing: border-box !important;
   background: linear-gradient(180deg, rgba(7, 10, 18, 0) 0%, rgba(7, 10, 18, 0.16) 48%, rgba(8, 12, 20, 0.72) 77%, rgba(8, 12, 20, 0.9) 100%) !important;
   pointer-events: auto !important;
-  color: #ffffff !important;
+  color: var(--vn-text) !important;
   opacity: 1 !important;
   mix-blend-mode: normal !important;
   filter: none !important;
@@ -2040,7 +2290,7 @@ function closePreview() {
 }
 
 .preview-speaker {
-  color: #ffffff !important;
+  color: var(--vn-text) !important;
   font-family: "Franklin Gothic Demi", "Franklin Gothic Medium", Gadugi, "Segoe UI", sans-serif !important;
   font-size: calc(var(--preview-width, 1920) * 67.54px / 1920) !important;
   font-weight: 700 !important;
@@ -2068,7 +2318,7 @@ function closePreview() {
   right: 8.8% !important;
   top: 79.44% !important;
   height: 2px !important;
-  background: #ffffff !important;
+  background: var(--vn-text) !important;
   opacity: 1 !important;
 }
 
@@ -2109,7 +2359,7 @@ function closePreview() {
 .preview-text :deep(h5),
 .preview-text :deep(h6) {
   margin: 0 0 0.16em !important;
-  color: #ffffff !important;
+  color: var(--vn-text) !important;
   font-family: inherit !important;
   font-weight: 700 !important;
   line-height: 1.08 !important;
@@ -2186,7 +2436,7 @@ function closePreview() {
 }
 
 .preview-text :deep(.dialog-inside),
-:global(#app #app) .preview-popup-overlay .preview-text :deep(.dialog-inside) {
+:global(#app .preview-popup-overlay .preview-text .dialog-inside) {
   display: inline !important;
   background-color: #000000FF !important;
   color: #FFFFFF00 !important;
@@ -2197,7 +2447,7 @@ function closePreview() {
 }
 
 .preview-text :deep(.dialog-inside *),
-:global(#app #app) .preview-popup-overlay .preview-text :deep(.dialog-inside *) {
+:global(#app .preview-popup-overlay .preview-text .dialog-inside *) {
   background: transparent !important;
   color: currentColor !important;
   -webkit-text-fill-color: currentColor !important;
@@ -2206,7 +2456,7 @@ function closePreview() {
 }
 
 .preview-text :deep(.dialog-inside:hover),
-:global(#app #app) .preview-popup-overlay .preview-text :deep(.dialog-inside:hover) {
+:global(#app .preview-popup-overlay .preview-text .dialog-inside:hover) {
   background-color: #00000000 !important;
   color: #FFFFFFFF !important;
   -webkit-text-fill-color: #FFFFFFFF !important;
@@ -2214,7 +2464,7 @@ function closePreview() {
 }
 
 .preview-text :deep(.dialog-inside:not(:hover)),
-:global(#app #app) .preview-popup-overlay .preview-text :deep(.dialog-inside:not(:hover)) {
+:global(#app .preview-popup-overlay .preview-text .dialog-inside:not(:hover)) {
   background-color: #000000FF !important;
   color: #FFFFFF00 !important;
   -webkit-text-fill-color: #FFFFFF00 !important;
@@ -2271,7 +2521,7 @@ function closePreview() {
   padding: 0 0.12em !important;
   border-radius: 0.12em !important;
   background: rgba(122, 204, 249, 0.34) !important;
-  color: #ffffff !important;
+  color: var(--vn-text) !important;
   font: inherit !important;
 }
 
@@ -2327,7 +2577,7 @@ function closePreview() {
   height: 0.06em !important;
   margin: 0.18em 0 !important;
   border: 0 !important;
-  background: rgba(255, 255, 255, 0.76) !important;
+  background: var(--vn-hover-strong) !important;
 }
 
 .preview-text :deep(table) {
@@ -2383,7 +2633,7 @@ function closePreview() {
   padding: calc(var(--preview-width, 1920) * 18px / 1920) calc(var(--preview-width, 1920) * 72px / 1920);
   border: 0;
   border-radius: 0;
-  background: url('/images/UI/Stage/Img_Growth_Effect_LabelBg.png') center / 100% 100% no-repeat;
+  background: #e9f6ff url('/images/UI/Stage/Img_Growth_Effect_LabelBg.png') center / 100% 100% no-repeat;
   background-blend-mode: normal;
   box-shadow: 0 calc(var(--preview-width, 1920) * 10px / 1920) calc(var(--preview-width, 1920) * 24px / 1920) rgba(0, 32, 76, 0.22);
   color: #000000 !important;
@@ -2441,8 +2691,70 @@ function closePreview() {
   padding: 12px 18px;
   border-radius: 999px;
   background: rgba(0, 0, 0, 0.52);
-  color: #e5e7eb;
+  color: #ffffff;
   font-size: 22px;
+}
+
+.preview-input-wait {
+  position: absolute;
+  left: 50%;
+  bottom: 12%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 14px 26px;
+  border: 1px solid var(--vn-border);
+  border-radius: 16px;
+  background: rgba(10, 12, 18, 0.72);
+  backdrop-filter: blur(6px);
+  color: #f8fafc;
+  z-index: 90;
+  pointer-events: none;
+}
+
+.preview-input-wait-prompt {
+  font-size: 24px;
+  line-height: 1.4;
+}
+
+.preview-input-wait-hint {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: rgba(226, 232, 240, 0.72);
+  animation: preview-input-hint-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes preview-input-hint-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.preview-fade-screen-overlay {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  z-index: 100;
+  opacity: 0;
+}
+
+.preview-fade-screen-overlay.active {
+  transition: opacity var(--fade-duration, 500ms) ease;
+}
+
+.preview-camera-shake {
+  animation: camera-shake 0.08s infinite;
+}
+
+@keyframes camera-shake {
+  0% { transform: translate(var(--shake-intensity, 8px), calc(-1 * var(--shake-intensity, 8px))); }
+  25% { transform: translate(calc(-1 * var(--shake-intensity, 8px)), var(--shake-intensity, 8px)); }
+  50% { transform: translate(var(--shake-intensity, 8px), var(--shake-intensity, 8px)); }
+  75% { transform: translate(calc(-1 * var(--shake-intensity, 8px)), calc(-1 * var(--shake-intensity, 8px))); }
+  100% { transform: translate(var(--shake-intensity, 8px), calc(-1 * var(--shake-intensity, 8px))); }
 }
 
 .preview-popup-fade-enter-active,

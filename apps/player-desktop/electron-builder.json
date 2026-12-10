@@ -1,21 +1,33 @@
 {
   "productName": "VisunoviaPlayer",
-  "electronVersion": "43.1.0",
+  "appId": "com.visunovia.player",
+  "electronVersion": "45.6.1",
   "directories": {
     "output": "../../dist-player-desktop"
   },
   "electronDist": "../../node_modules/electron/dist",
   "files": [
-    "**/*"
+    "main.cjs",
+    "preload.cjs",
+    "lib/**/*",
+    "package.json"
   ],
   "extraResources": [
     {
-      "from": "../editor-desktop",
-      "to": "editor-desktop"
-    },
-    {
       "from": "../../www_player_build",
       "to": "www_player_build"
+    },
+    {
+      "from": "../../Visunovia.Core/src",
+      "to": "core"
+    },
+    {
+      "from": "../editor-desktop/lib/plugins",
+      "to": "editor-desktop/lib/plugins"
+    },
+    {
+      "from": "../editor-desktop/lib/vnscript/host.cjs",
+      "to": "editor-desktop/lib/vnscript/host.cjs"
     },
     {
       "from": "../../LICENSE-PLAYER",
@@ -23,7 +35,47 @@
     }
   ],
   "asar": true,
+  "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
   "win": {
-    "target": ["dir"]
+    "extraResources": [{ "from": "../../build/vnscript-host/win-${arch}", "to": "vnscript-host" }],
+    "target": [
+      {
+        "target": "nsis",
+        "arch": ["x64"]
+      },
+      {
+        "target": "portable",
+        "arch": ["x64"]
+      }
+    ]
+  },
+  "nsis": {
+    "oneClick": false,
+    "perMachine": false,
+    "allowToChangeInstallationDirectory": true,
+    "createDesktopShortcut": true,
+    "createStartMenuShortcut": true,
+    "shortcutName": "Visunovia Player",
+    "deleteAppDataOnUninstall": false
+  },
+  "portable": {
+    "artifactName": "${productName}-${version}-portable.${ext}"
+  },
+  "mac": {
+    "extraResources": [{ "from": "../../build/vnscript-host/osx-${arch}", "to": "vnscript-host" }],
+    "target": [
+      {
+        "target": "dmg",
+        "arch": ["arm64", "x64"]
+      }
+    ],
+    "category": "public.app-category.games"
+  },
+  "linux": {
+    "extraResources": [{ "from": "../../build/vnscript-host/linux-${arch}", "to": "vnscript-host" }],
+    "target": ["AppImage", "deb"],
+    "executableName": "visunovia-player",
+    "category": "Game",
+    "maintainer": "Visunovia"
   }
 }

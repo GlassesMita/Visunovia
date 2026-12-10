@@ -13,11 +13,21 @@
 .baklava-context-menu *,
 .baklava-node-palette,
 .baklava-node-palette * {
-  font-family: Gadugi, 'Segoe UI', 'Microsoft YaHei UI', Inter, system-ui, Avenir, Helvetica, Arial, sans-serif !important;
+  font-family: var(--vn-font-ui, Inter, 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif) !important;
 }
 
 :root {
-  /* 节点连线颜色 - 根据源节点类型区分 */
+  --baklava-node-palette-background: var(--vn-bg-elevated);
+
+  /* ===== 端口类型配色（取代箭头标志，高对比度） ===== */
+  /* exec：执行流端口/连线（亮琥珀）；characterControl：角色控制连线（亮洋红） */
+  --port-exec: #FFC94D;
+  --port-exec-dim: #B8860B;
+  --port-control: #FF5CCB;
+  --port-control-dim: #C2185B;
+  --port-untyped: var(--vn-text-muted);
+
+  /* 节点连线颜色 - 根据源节点类型区分（无端口类型连线的回退色） */
   --connection-start: #2E7D32;
   --connection-end: #C62828;
   --connection-event: #E65100;
@@ -38,47 +48,376 @@
   --resource-data: #9E9E9E;
 }
 
+.baklava-editor-wrapper {
+  --baklava-control-color-primary: var(--vn-accent);
+  --baklava-control-color-error: var(--vn-danger);
+  --baklava-control-color-background: var(--vn-control-bg);
+  --baklava-control-color-foreground: var(--vn-text);
+  --baklava-control-color-hover: var(--vn-surface-muted);
+  --baklava-control-color-active: var(--vn-selection);
+  --baklava-control-color-disabled-foreground: var(--vn-text-disabled, var(--vn-text-muted));
+  --baklava-control-border-radius: var(--vn-radius-sm, 0);
+  --baklava-sidebar-color-background: var(--vn-bg-elevated);
+  --baklava-sidebar-color-foreground: var(--vn-text);
+  --baklava-node-color-background: var(--vn-surface);
+  --baklava-node-color-foreground: var(--vn-text);
+  --baklava-node-color-hover: var(--vn-hover-strong);
+  --baklava-node-color-selected: var(--vn-focus-ring, var(--vn-accent));
+  --baklava-node-color-resize-handle: var(--vn-border-strong);
+  --baklava-node-title-color-background: var(--vn-panel-header, var(--vn-header-bg));
+  --baklava-node-title-color-foreground: var(--vn-text);
+  --baklava-node-interface-port-color: var(--vn-text-soft);
+  --baklava-node-interface-port-tooltip-color-foreground: var(--vn-text);
+  --baklava-node-interface-port-tooltip-color-background: var(--vn-surface-sunken, var(--vn-bg));
+  --baklava-node-border-radius: var(--vn-radius-md, 0);
+  --baklava-color-connection-default: var(--vn-border-strong);
+  --baklava-editor-background-pattern-default: var(--vn-canvas-bg);
+  --baklava-editor-background-pattern-line: color-mix(in oklab, var(--vn-canvas-grid) 55%, var(--vn-canvas-bg));
+  --baklava-editor-background-pattern-black: var(--vn-canvas-grid);
+  --baklava-context-menu-background: var(--vn-surface);
+  --baklava-context-menu-shadow: var(--vn-shadow-2);
+  --baklava-toolbar-background: var(--vn-toolbar, var(--vn-panel-header));
+  --baklava-toolbar-foreground: var(--vn-text);
+  --baklava-node-palette-background: var(--vn-panel-header, var(--vn-bg-elevated));
+  --baklava-node-palette-foreground: var(--vn-text);
+  --baklava-selectionbox-color-border: var(--vn-focus-ring, var(--vn-accent));
+  --baklava-selectionbox-color-background: color-mix(in oklab, var(--vn-focus-ring, var(--vn-accent)) 14%, transparent);
+}
+
 .baklava-editor {
+  --baklava-control-border-radius: 0;
+  --baklava-node-border-radius: 0;
   width: 100%;
   height: 100%;
-  background-color: var(--md-sys-color-background);
+  background-color: var(--vn-canvas-bg, var(--md-sys-color-background));
 }
 
-/* 根据 source 节点类型着色连接线 */
-.baklava-connection[data-source-type="StartNode"] {
-  stroke: var(--connection-start) !important;
+.baklava-context-menu {
+  border: 1px solid var(--vn-border);
 }
 
-.baklava-connection[data-source-type="EndNode"] {
-  stroke: var(--connection-end) !important;
+/* ===== 端口类型颜色标识（取代箭头文字） ===== */
+/* 执行流端口：琥珀色圆点与标签 */
+.baklava-node-interface[data-interface-type="exec"] .__port {
+  background: var(--port-exec) !important;
+  border: 2px solid var(--port-exec-dim) !important;
+}
+.baklava-node-interface[data-interface-type="exec"] {
+  color: var(--port-exec);
+}
+.baklava-node-interface[data-interface-type="exec"] > span:not(.__port) {
+  color: var(--port-exec);
+  font-weight: 600;
 }
 
-.baklava-connection[data-source-type="EventNode"] {
-  stroke: var(--connection-event) !important;
+/* 角色控制端口：洋红色圆点 */
+.baklava-node-interface[data-interface-type="characterControl"] .__port {
+  background: var(--port-control) !important;
+  border: 2px solid var(--port-control-dim) !important;
+}
+.baklava-node-interface[data-interface-type="characterControl"] > span:not(.__port) {
+  color: var(--port-control);
+  font-weight: 600;
 }
 
-.baklava-connection[data-source-type="DialogueNode"] {
-  stroke: var(--connection-dialogue) !important;
+/* 悬停/拖拽中的端口高亮 */
+.baklava-node-interface .__port:hover,
+.baklava-node-interface .__port.--selected {
+  transform: scale(1.25);
+  filter: brightness(1.2);
 }
 
-.baklava-connection[data-source-type="BranchNode"] {
-  stroke: var(--connection-branch) !important;
+/* ===== 连线按端口类型着色（优先于节点类型回退色） ===== */
+.baklava-connection[data-link-type="exec"] {
+  stroke: var(--port-exec) !important;
+}
+.baklava-connection[data-link-type="characterControl"] {
+  stroke: var(--port-control) !important;
+}
+/* 连线端点圆点同步端口类型色 */
+.baklava-connection[data-link-type="exec"] ~ circle,
+svg circle[data-link-type="exec"] {
+  fill: var(--port-exec) !important;
+}
+.baklava-connection[data-link-type="characterControl"] ~ circle,
+svg circle[data-link-type="characterControl"] {
+  fill: var(--port-control) !important;
 }
 
-.baklava-connection[data-source-type="LogicNode"] {
-  stroke: var(--connection-logic) !important;
+/* ===== 节点外观统一：强调色标题条 + 摘要副标题 ===== */
+.baklava-node {
+  --vn-node-accent: #546E7A;
+  contain: layout style;
 }
 
-.baklava-connection[data-source-type="ResourceNode"] {
-  stroke: var(--connection-resource) !important;
+.baklava-node:not(.--palette) {
+  border-color: var(--vn-border);
+  box-shadow: 0 1px 3px var(--vn-shadow-color);
 }
 
-.baklava-connection[data-source-type="ChoiceNode"] {
-  stroke: #C2185B !important;
+.baklava-node .__title.visunovia-node-title {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 30px;
+  padding: 5px 8px 5px 11px;
+  background: color-mix(in oklab, var(--vn-node-accent) 16%, var(--baklava-node-title-color-background));
+  border-bottom: 1px solid var(--vn-divider, var(--vn-border));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
+  cursor: grab;
 }
 
-.baklava-connection[data-source-type="CharacterControlNode"] {
-  stroke: var(--connection-character-control) !important;
+.baklava-node .__title.visunovia-node-title:active {
+  cursor: grabbing;
+}
+
+.baklava-node .__title.visunovia-node-title::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--vn-node-accent);
+}
+
+.baklava-node .__title.visunovia-node-title .__title-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.baklava-node .__title.visunovia-node-title .__title-text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* 标题栏右侧的「更多」按钮在浅色主题下几乎看不见，提高一档对比度 */
+.baklava-node .__title.visunovia-node-title .--clickable {
+  opacity: 0.55;
+  transition: opacity 0.12s ease;
+}
+
+.baklava-node .__title.visunovia-node-title .--clickable:hover {
+  opacity: 1;
+}
+
+.visunovia-node-badge {
+  flex-shrink: 0;
+  padding: 0 5px;
+  background: color-mix(in oklab, var(--vn-node-accent) 20%, var(--vn-surface-sunken, var(--baklava-node-title-color-background)));
+  border: 1px solid var(--vn-border);
+  color: var(--vn-text, #e4e7ec);
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 15px;
+  max-width: 120px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visunovia-node-subtitle {
+  padding: 4px 11px 5px;
+  background: var(--vn-surface-sunken, var(--baklava-node-title-color-background));
+  border-bottom: 1px solid var(--vn-divider, var(--vn-border));
+  color: var(--vn-text-muted);
+  font-size: 11px;
+  line-height: 1.35;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: none;
+}
+
+/* ===== 节点内容区：主字段紧凑排列 + 高级设置折叠 ===== */
+.baklava-node > .__content.visunovia-node-content {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-height: 0;
+  padding: 6px 10px 6px;
+  font-size: 12px;
+}
+
+.baklava-node > .__content .visunovia-node-inputs,
+.baklava-node > .__content .visunovia-node-advanced-inputs {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0;
+  width: 100%;
+  min-width: 0;
+}
+
+/* 字段：Baklava 的 Select / TextInput / 资源选择器不显示名字，这里补一行标签 */
+.visunovia-node-field {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  min-width: 0;
+  margin: 2px 0;
+}
+
+.visunovia-node-field-label {
+  margin: 0 2px 1px;
+  overflow: hidden;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 10px;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.85;
+}
+
+.baklava-node > .__content .visunovia-node-field > .baklava-node-interface {
+  margin: 0;
+}
+
+.visunovia-node-content .baklava-input,
+.visunovia-node-content .baklava-select,
+.visunovia-node-content .baklava-textarea {
+  font-size: 12px;
+}
+
+.visunovia-node-content .__outputs,
+.visunovia-node-content .__inputs {
+  display: flex;
+  flex-direction: column;
+}
+
+.visunovia-node-content .__outputs:empty,
+.visunovia-node-content .__inputs:empty {
+  display: none;
+}
+
+.baklava-node > .__content > .__outputs > .baklava-node-interface,
+.baklava-node > .__content > .__inputs > .baklava-node-interface {
+  margin: 1px 0;
+}
+
+/* 执行流端口行只需要圆点，不用占一整行高度 */
+.visunovia-node-content .baklava-node-interface[data-interface-type="exec"][data-port-only="true"] {
+  padding: 2px 0;
+}
+
+.visunovia-node-advanced {
+  margin-top: 5px;
+  padding-top: 5px;
+  border-top: 1px solid var(--vn-border);
+}
+
+.visunovia-node-advanced-heading {
+  margin: 0 0 2px 2px;
+  color: var(--md-sys-color-on-surface-variant);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.75;
+}
+
+.baklava-node > .__content > .visunovia-node-advanced > .visunovia-node-advanced-inputs > .baklava-node-interface {
+  margin: 2px 0;
+}
+
+.visunovia-node-advanced-toggle {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  margin-top: 3px;
+  padding: 3px 5px;
+  border: 0;
+  background: transparent;
+  color: var(--md-sys-color-on-surface-variant);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.visunovia-node-advanced-toggle:hover {
+  background: color-mix(in srgb, var(--vn-node-accent, var(--vn-text-muted)) 16%, transparent);
+  color: var(--md-sys-color-on-surface, #eceff1);
+}
+
+.visunovia-node-advanced-chevron {
+  display: inline-block;
+  font-size: 9px;
+  transition: transform 0.15s ease;
+}
+
+.visunovia-node-advanced-chevron.--open {
+  transform: rotate(90deg);
+}
+
+/* 悬停：用类型强调色提示可交互，但保持克制 */
+.baklava-node:not(.--palette):hover {
+  border-color: var(--vn-border-strong);
+}
+
+.baklava-node.--selected:not(.--palette) {
+  border-color: var(--baklava-node-color-selected);
+  box-shadow: 0 0 0 1px var(--baklava-node-color-selected);
+}
+
+/* ===== 亮色模式：节点图区域适配 ===== */
+/* 将 syrup-dark 的节点图画布/节点/调色板变量映射到 Material You 亮色变量 */
+:root[data-vn-theme-mode="light"] {
+  --baklava-control-color-primary: var(--md-sys-color-primary, #005a9e);
+  --baklava-control-color-error: var(--md-sys-color-error, #c62828);
+  --baklava-control-color-background: var(--md-sys-color-surface-container-high);
+  --baklava-control-color-foreground: var(--md-sys-color-on-surface);
+  --baklava-control-color-hover: var(--md-sys-color-surface-container-highest, #eaeaea);
+  --baklava-control-color-active: var(--md-sys-color-primary-container, #cfe4f7);
+  --baklava-control-color-disabled-foreground: color-mix(in oklab, var(--md-sys-color-on-surface) 38%, transparent);
+  --baklava-sidebar-color-background: var(--md-sys-color-surface-container, #f3f3f3);
+  --baklava-sidebar-color-foreground: var(--md-sys-color-on-surface);
+  --baklava-editor-background-pattern-default: var(--md-sys-color-surface, #f8f9fa);
+  --baklava-editor-background-pattern-line: color-mix(in oklab, var(--md-sys-color-outline-variant) 45%, transparent);
+  --baklava-editor-background-pattern-black: var(--md-sys-color-surface, #f8f9fa);
+  --baklava-node-color-background: var(--md-sys-color-surface-container, #ffffff);
+  --baklava-node-color-foreground: var(--md-sys-color-on-surface);
+  --baklava-node-color-hover: var(--md-sys-color-surface-container-high);
+  --baklava-node-color-selected: var(--md-sys-color-primary, #005a9e);
+  --baklava-node-color-resize-handle: var(--md-sys-color-outline, #909090);
+  --baklava-node-title-color-background: var(--md-sys-color-surface-container-low, #f3f3f3);
+  --baklava-node-title-color-foreground: var(--md-sys-color-on-surface);
+  --baklava-node-palette-background: var(--md-sys-color-surface-container-low, #f3f3f3);
+  --baklava-node-palette-foreground: var(--md-sys-color-on-surface);
+  --baklava-node-interface-port-color: var(--md-sys-color-on-surface);
+  --baklava-node-interface-port-tooltip-color-background: var(--md-sys-color-surface-container-highest, #e0e0e0);
+  --baklava-node-interface-port-tooltip-color-foreground: var(--md-sys-color-on-surface);
+  --baklava-color-connection-default: #6d675f;
+  --baklava-selectionbox-color-background: color-mix(in oklab, var(--md-sys-color-primary, #005a9e) 12%, transparent);
+  --baklava-selectionbox-color-border: var(--md-sys-color-primary, #005a9e);
+  --baklava-context-menu-background: var(--md-sys-color-surface-container-high);
+  --baklava-context-menu-shadow: var(--md-sys-elevation-2, 0 2px 6px rgba(0, 0, 0, 0.18));
+  --baklava-toolbar-background: var(--md-sys-color-surface-container, #f3f3f3);
+  --baklava-toolbar-foreground: var(--md-sys-color-on-surface);
+}
+
+/* 亮色下连线回退色（无端口类型连线） */
+:root[data-vn-theme-mode="light"] .baklava-connection:not([data-link-type]) {
+  stroke: #6d675f !important;
+}
+
+/* ===== 画布性能：拖拽/缩放时启用 GPU 合成，减少重排 ===== */
+.baklava-graph,
+.baklava-view {
+  will-change: transform;
+  backface-visibility: hidden;
 }
 
 .vn-sprite-select {
@@ -93,7 +432,6 @@
   width: 100%;
   min-height: 26px;
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--md-sys-shape-corner-small);
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
   font-size: 12px;
@@ -112,7 +450,6 @@
   width: 100%;
   max-height: 92px;
   object-fit: contain;
-  border-radius: var(--md-sys-shape-corner-small);
   background: var(--md-sys-color-surface-container-lowest);
 }
 
@@ -126,7 +463,6 @@
 
 .vn-sprite-select-option {
   border: 1px solid transparent;
-  border-radius: var(--md-sys-shape-corner-small);
   background: var(--md-sys-color-surface-container);
   color: var(--md-sys-color-on-surface-variant);
   cursor: pointer;
@@ -144,7 +480,6 @@
   height: 72px;
   object-fit: contain;
   object-position: center center;
-  border-radius: var(--md-sys-shape-corner-small);
   background: var(--md-sys-color-surface-container-lowest);
 }
 
@@ -180,7 +515,6 @@
   width: 100%;
   min-height: 26px;
   border: 1px solid var(--md-sys-color-outline-variant);
-  border-radius: var(--md-sys-shape-corner-small);
   background: var(--md-sys-color-surface-container-high);
   color: var(--md-sys-color-on-surface);
   font-size: 12px;
@@ -195,45 +529,154 @@
   width: 100%;
   max-height: 92px;
   object-fit: contain;
-  border-radius: var(--md-sys-shape-corner-small);
   background: var(--md-sys-color-surface-container-lowest);
 }
 
 .vn-asset-select-error {
-  color: #fca5a5;
+  color: var(--md-sys-color-error, #b3261e);
   font-size: 11px;
+  line-height: 1.4;
 }
-
-/* ===== 资源类型连线颜色 (ResourceNode 动态) ===== */
-/* 注意：使用 .baklava-connection 选择器（与基础类型保持一致） */
-.baklava-connection[data-resource-type="image"] { stroke: #AD1457 !important; }
-.baklava-connection[data-resource-type="audio"] { stroke: #6A1B9A !important; }
-.baklava-connection[data-resource-type="bgm"] { stroke: #1565C0 !important; }
-.baklava-connection[data-resource-type="voice"] { stroke: #00838F !important; }
-.baklava-connection[data-resource-type="video"] { stroke: #2E7D32 !important; }
-.baklava-connection[data-resource-type="scene"] { stroke: #E65100 !important; }
-.baklava-connection[data-resource-type="font"] { stroke: #4E342E !important; }
-.baklava-connection[data-resource-type="data"] { stroke: #37474F !important; }
-
-/* 资源类型连线端点颜色（圆点） */
-.baklava-connection[data-resource-type="image"] ~ circle,
-.baklava-connection[data-resource-type="image"] + circle { fill: #AD1457 !important; }
-.baklava-connection[data-resource-type="audio"] ~ circle,
-.baklava-connection[data-resource-type="audio"] + circle { fill: #6A1B9A !important; }
-.baklava-connection[data-resource-type="bgm"] ~ circle,
-.baklava-connection[data-resource-type="bgm"] + circle { fill: #1565C0 !important; }
-.baklava-connection[data-resource-type="voice"] ~ circle,
-.baklava-connection[data-resource-type="voice"] + circle { fill: #00838F !important; }
-.baklava-connection[data-resource-type="video"] ~ circle,
-.baklava-connection[data-resource-type="video"] + circle { fill: #2E7D32 !important; }
-.baklava-connection[data-resource-type="scene"] ~ circle,
-.baklava-connection[data-resource-type="scene"] + circle { fill: #E65100 !important; }
-.baklava-connection[data-resource-type="font"] ~ circle,
-.baklava-connection[data-resource-type="font"] + circle { fill: #4E342E !important; }
-.baklava-connection[data-resource-type="data"] ~ circle,
-.baklava-connection[data-resource-type="data"] + circle { fill: #37474F !important; }
 
 /* ===== 隐藏 BaklavaJS 原生侧边栏，使用自定义 InspectorPanel 替代 ===== */
 .baklava-sidebar {
   display: none !important;
+}
+
+/* ===== 顶部快捷操作栏：BaklavaJS 的 toolbar 是绝对定位、通栏 60px =====
+   把它收成一条紧凑的条，并且让节点库从它下面开始——之前两者都从 (8,8) 起、
+   z-index 都是 3，节点库正好把撤销/重做/删除这些按钮盖住。 */
+:root {
+  --vn-quickbar-height: 34px;
+  --vn-palette-width: 204px;
+  --vn-palette-gap: 6px;
+}
+
+.baklava-toolbar {
+  height: var(--vn-quickbar-height);
+  padding: 0 8px;
+  gap: 2px;
+  background: var(--vn-panel-header);
+  border-bottom: 1px solid var(--vn-divider, var(--vn-border));
+}
+
+.baklava-toolbar .baklava-toolbar-entry {
+  margin: 0 2px;
+}
+
+.baklava-toolbar .baklava-toolbar-button {
+  padding: 3px 8px;
+  font-size: 11.5px;
+  border: 1px solid transparent;
+}
+
+.baklava-toolbar .baklava-toolbar-button:not([disabled]):hover {
+  background: var(--vn-surface-muted);
+  border-color: var(--vn-border);
+}
+
+/* ===== 节点调色板：Unity Shader Graph 风格深黑分类面板 ===== */
+.baklava-node-palette {
+  top: calc(var(--vn-quickbar-height) + var(--vn-palette-gap));
+  left: var(--vn-palette-gap);
+  width: var(--vn-palette-width);
+  height: calc(100% - var(--vn-quickbar-height) - var(--vn-palette-gap) * 2);
+  padding: 6px 6px 14px;
+  border: 1px solid var(--vn-border);
+  background: var(--baklava-node-palette-background);
+  box-shadow: var(--vn-shadow-2);
+  z-index: 3;
+}
+
+.baklava-node-palette section {
+  margin: 0 0 4px;
+}
+
+.baklava-node-palette h1 {
+  margin: 8px 4px 3px;
+  padding-bottom: 3px;
+  border-bottom: 1px solid var(--vn-divider, var(--vn-border));
+  color: var(--vn-text-muted);
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  opacity: 0.85;
+}
+
+.baklava-node-palette section:first-of-type h1 {
+  margin-top: 2px;
+}
+
+.baklava-node.--palette {
+  margin: 1px 0;
+  border: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.baklava-node.--palette .__title {
+  padding: 4px 7px;
+  border-left: 3px solid var(--vn-node-accent, #546e7a);
+  background: transparent;
+  font-size: 11.5px;
+  line-height: 1.3;
+  transition: background-color 0.1s ease, color 0.1s ease;
+}
+
+.baklava-node.--palette .__title:hover {
+  background: var(--vn-hover-strong);
+  color: var(--vn-text);
+}
+
+.baklava-node.--palette .__title-label {
+  gap: 0;
+}
+
+.baklava-node.--palette[data-node-type="StartNode"] { --vn-node-accent: #2e7d32; }
+.baklava-node.--palette[data-node-type="EndNode"] { --vn-node-accent: #c62828; }
+.baklava-node.--palette[data-node-type="LabelNode"] { --vn-node-accent: #43a047; }
+.baklava-node.--palette[data-node-type="JumpNode"] { --vn-node-accent: #00897b; }
+.baklava-node.--palette[data-node-type="InputNode"] { --vn-node-accent: #8d6e63; }
+.baklava-node.--palette[data-node-type="RandomNode"] { --vn-node-accent: #607d8b; }
+.baklava-node.--palette[data-node-type="EventNode"] { --vn-node-accent: #d97724; }
+.baklava-node.--palette[data-node-type="CustomEventNode"] { --vn-node-accent: #546e7a; }
+.baklava-node.--palette[data-node-type="DialogueNode"] { --vn-node-accent: #2b6cb0; }
+.baklava-node.--palette[data-node-type="BranchNode"] { --vn-node-accent: #c87d28; }
+.baklava-node.--palette[data-node-type="LogicNode"] { --vn-node-accent: #00838f; }
+.baklava-node.--palette[data-node-type="ResourceNode"] { --vn-node-accent: #795548; }
+.baklava-node.--palette[data-node-type="ChoiceNode"] { --vn-node-accent: #c2415c; }
+.baklava-node.--palette[data-node-type="CharacterControlNode"] { --vn-node-accent: #2d8a8a; }
+
+/* ===== 节点库开关：收起后把整个画布宽度让给节点图 ===== */
+.visunovia-palette-toggle {
+  position: absolute;
+  top: calc(var(--vn-quickbar-height) + var(--vn-palette-gap));
+  left: calc(var(--vn-palette-gap) * 2 + var(--vn-palette-width));
+  z-index: 5;
+  min-width: 26px;
+  height: 24px;
+  padding: 0 8px;
+  border: 1px solid var(--vn-border);
+  background: var(--vn-surface);
+  color: var(--vn-text-muted);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 0.12s ease, color 0.12s ease, left 0.15s ease;
+}
+
+.visunovia-palette-toggle:hover {
+  background: var(--vn-surface-muted);
+  color: var(--vn-text);
+}
+
+.baklava-editor-wrapper.--palette-collapsed .visunovia-palette-toggle {
+  left: 12px;
+}
+
+.baklava-editor-wrapper.--palette-collapsed .baklava-node-palette {
+  display: none;
 }

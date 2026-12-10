@@ -1,0 +1,224 @@
+/* Unity 2021+ / 2022 经典主题的紧凑工业排版。配色来自主题包，舞台预览使用独立样式。 */
+
+/* ------------------------------------------------------------------ 基底 */
+html[data-vn-skin="unity"] {
+  font-size: 12px;
+  letter-spacing: 0;
+}
+
+html[data-vn-skin="unity"] body {
+  font-family: var(--vn-font-ui);
+  font-size: var(--vn-font-size);
+  color: var(--vn-text);
+  background-color: var(--vn-bg);
+}
+
+html[data-vn-skin="unity"] * {
+  scrollbar-color: var(--vn-scrollbar-thumb) var(--vn-scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  html[data-vn-skin="unity"] ::-webkit-scrollbar {
+    width: 11px;
+    height: 11px;
+  }
+
+  html[data-vn-skin="unity"] ::-webkit-scrollbar-track {
+    background: var(--vn-scrollbar-track);
+  }
+
+  html[data-vn-skin="unity"] ::-webkit-scrollbar-thumb {
+    background: var(--vn-scrollbar-thumb);
+    border: 1px solid var(--vn-scrollbar-track);
+    border-radius: 0;
+  }
+
+  html[data-vn-skin="unity"] ::-webkit-scrollbar-thumb:hover {
+    background: var(--vn-border-strong);
+  }
+
+  html[data-vn-skin="unity"] ::-webkit-scrollbar-corner {
+    background: var(--vn-scrollbar-track);
+  }
+}
+
+/* Keep dense form rows without changing the size of icon buttons or authored previews. */
+html[data-vn-skin="unity"] :is(.panel-header, .panel-title, .header-bar, .section-header) {
+  font-size: var(--vn-font-size-sm);
+  min-height: 22px;
+}
+
+html[data-vn-skin="unity"] :is(
+  input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"], [type="hidden"]),
+  select,
+  textarea,
+  .native-free-select
+):where(:not([data-vn-scope="stage"], [data-vn-scope="stage"] *, .stage-canvas, .stage-canvas *)) {
+  min-height: var(--vn-control-height);
+  border-radius: var(--vn-radius-sm);
+  background-color: var(--vn-surface-sunken);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.35);
+}
+
+/* --------------------------------------------------------------- 列表 / 树 */
+html[data-vn-skin="unity"] [class*="tree-item"],
+html[data-vn-skin="unity"] [class*="list-item"],
+html[data-vn-skin="unity"] [class*="row"]:not([class*="arrow"]),
+html[data-vn-skin="unity"] [class*="layer-item"],
+html[data-vn-skin="unity"] [class*="node-item"] {
+  min-height: 20px;
+  padding-left: 6px;
+  padding-right: 6px;
+  font-size: var(--vn-font-size-sm);
+}
+
+html[data-vn-skin="unity"] [class*="tree-item"]:hover,
+html[data-vn-skin="unity"] [class*="list-item"]:hover {
+  background: var(--vn-hover) !important;
+}
+
+html[data-vn-skin="unity"] [class*="tree-item"][class*="selected"],
+html[data-vn-skin="unity"] [class*="list-item"][class*="selected"],
+html[data-vn-skin="unity"] [class*="tree-item"][class*="active"] {
+  background: var(--vn-selection) !important;
+  color: var(--vn-selection-text) !important;
+}
+
+/* --------------------------------------------------------------- 菜单 */
+html[data-vn-skin="unity"] :is(.menu-dropdown-item, .visunovia-node-context-item),
+html[data-vn-skin="unity"] [class*="menubar"] > * {
+  min-height: 20px;
+  padding: 1px 8px;
+  font-size: var(--vn-font-size-sm);
+}
+
+html[data-vn-skin="unity"] :is(.menu-dropdown-item, .visunovia-node-context-item):hover {
+  background: var(--vn-selection) !important;
+  color: var(--vn-selection-text) !important;
+}
+
+/* --------------------------------------------------------------- 分隔线 */
+html[data-vn-skin="unity"] [class*="divider"],
+html[data-vn-skin="unity"] [class*="separator"],
+html[data-vn-skin="unity"] hr {
+  background: var(--vn-divider) !important;
+  border-color: var(--vn-divider) !important;
+}
+
+/* --------------------------------------------------------------- 属性面板 */
+/* Unity Inspector 的关键特征：标签 40% + 字段 60%，行高紧凑 */
+html[data-vn-skin="unity"] [class*="inspector"] [class*="row"],
+html[data-vn-skin="unity"] [class*="property"] [class*="row"],
+html[data-vn-skin="unity"] [class*="field-row"] {
+  min-height: 20px;
+  gap: 4px;
+}
+
+html[data-vn-skin="unity"] [class*="inspector"] label,
+html[data-vn-skin="unity"] [class*="property"] label,
+html[data-vn-skin="unity"] [class*="field"] > label {
+  font-size: var(--vn-font-size-sm) !important;
+  color: var(--vn-text) !important;
+}
+
+/* --------------------------------------------------------- 停靠布局（真实类名） */
+/* AppLayout 的 .dock-* 是编辑器里面积最大的表面，Unity 观感主要靠它：
+   标签条更深、标签方角、面板之间 1px 深线而不是阴影。 */
+html[data-vn-skin="unity"] .app-header {
+  height: 24px !important;
+  background: var(--vn-toolbar) !important;
+  border-bottom: 1px solid var(--vn-border-strong) !important;
+  box-shadow: none !important;
+}
+
+html[data-vn-skin="unity"] .app-toolbar {
+  background: var(--vn-toolbar) !important;
+  border-bottom: 1px solid var(--vn-border) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05) !important;
+  gap: 4px !important;
+  padding: 2px 6px !important;
+}
+
+html[data-vn-skin="unity"] .dock-pane,
+html[data-vn-skin="unity"] .dock-bottom {
+  background: var(--vn-bg) !important;
+  border: 1px solid var(--vn-border) !important;
+  box-shadow: none !important;
+}
+
+html[data-vn-skin="unity"] .dock-tabbar,
+html[data-vn-skin="unity"] .dock-bottom-tabs,
+html[data-vn-skin="unity"] .dock-bottom-handle {
+  background: var(--vn-panel-header) !important;
+  border-bottom: 1px solid var(--vn-border) !important;
+  gap: 0 !important;
+  padding: 0 !important;
+  min-height: 22px !important;
+}
+
+html[data-vn-skin="unity"] .dock-tab {
+  border-radius: 0 !important;
+  border: 0 !important;
+  border-right: 1px solid var(--vn-border) !important;
+  background: var(--vn-surface-sunken) !important;
+  color: var(--vn-text-muted) !important;
+  font-size: var(--vn-font-size-sm) !important;
+  padding: 2px 10px !important;
+  min-height: 21px !important;
+}
+
+html[data-vn-skin="unity"] .dock-tab:hover {
+  background: var(--vn-hover) !important;
+  color: var(--vn-text) !important;
+}
+
+html[data-vn-skin="unity"] .dock-tab.active {
+  background: var(--vn-bg) !important;
+  color: var(--vn-text) !important;
+  border-bottom: 1px solid var(--vn-bg) !important;
+  box-shadow: inset 0 2px 0 var(--vn-focus-ring) !important;
+}
+
+html[data-vn-skin="unity"] .dock-body,
+html[data-vn-skin="unity"] .dock-panel-host,
+html[data-vn-skin="unity"] .dock-bottom-body,
+html[data-vn-skin="unity"] .app-editor {
+  background: var(--vn-bg) !important;
+}
+
+html[data-vn-skin="unity"] .dock-splitter {
+  flex: 0 0 3px !important;
+  background: var(--vn-border) !important;
+}
+
+html[data-vn-skin="unity"] .dock-splitter:hover {
+  background: var(--vn-focus-ring) !important;
+}
+
+/* 节点图在 Unity 皮肤下同步主题变量 */
+html[data-vn-skin="unity"] .baklava-editor-wrapper {
+  --baklava-control-color-primary: var(--vn-accent);
+  --baklava-control-color-background: var(--vn-surface-sunken);
+  --baklava-control-color-foreground: var(--vn-text);
+  --baklava-node-color-background: var(--vn-surface);
+  --baklava-node-color-foreground: var(--vn-text);
+  --baklava-node-color-selected: var(--vn-focus-ring);
+  --baklava-node-title-color-background: var(--vn-panel-header);
+  --baklava-node-title-color-foreground: var(--vn-text);
+  --baklava-editor-background-pattern-default: var(--vn-canvas-bg);
+  --baklava-editor-background-pattern-line: color-mix(in oklab, var(--vn-canvas-grid) 60%, var(--vn-canvas-bg));
+  --baklava-editor-background-pattern-black: var(--vn-canvas-grid);
+  --baklava-toolbar-background: var(--vn-toolbar);
+  --baklava-node-palette-background: var(--vn-surface-sunken);
+}
+
+/* 状态栏：Unity 底部是一条 20px 的窄条 */
+html[data-vn-skin="unity"] .status-bar,
+html[data-vn-skin="unity"] .app-statusbar,
+html[data-vn-skin="unity"] .app-footer {
+  height: 20px !important;
+  min-height: 20px !important;
+  font-size: var(--vn-font-size-sm) !important;
+  background: var(--vn-toolbar) !important;
+  border-top: 1px solid var(--vn-border-strong) !important;
+}

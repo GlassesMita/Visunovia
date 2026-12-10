@@ -5,6 +5,9 @@
   "main": "apps/editor-desktop/main.cjs",
   "scripts": {
     "dev": "concurrently -k -n editor,electron -c cyan,green \"npm run editor:dev\" \"npm run desktop:dev\"",
+    "start": "npm run dev",
+    "build": "npm run client:build && npm run player:client:build",
+    "typecheck": "npm --prefix Visunovia.Editor run typecheck && npm --prefix Visunovia.Player run typecheck",
     "editor:dev": "npm --prefix Visunovia.Editor run dev",
     "client:dev": "npm --prefix Visunovia.Editor run dev",
     "client:build": "npm --prefix Visunovia.Editor run build",
@@ -13,11 +16,25 @@
     "player:client:build": "npm --prefix Visunovia.Player run build",
     "desktop:dev": "electron apps/editor-desktop/main.cjs --dev",
     "desktop:start": "electron apps/editor-desktop/main.cjs",
-    "desktop:pack": "npm run client:build && electron-builder --dir",
-    "desktop:pack:local": "npm run client:build && electron-builder --dir --config.electronDist=node_modules/electron/dist",
+    "desktop:pack": "npm run electron:install && npm run client:build && electron-builder --dir",
+    "desktop:pack:local": "npm run electron:install && npm run client:build && electron-builder --dir --config.electronDist=node_modules/electron/dist",
     "player:desktop:dev": "electron apps/player-desktop/main.cjs --dev",
     "player:desktop:start": "electron apps/player-desktop/main.cjs",
-    "player:desktop:pack:local": "npm run player:client:build && electron-builder --dir --projectDir apps/player-desktop --config electron-builder.json"
+    "player:desktop:pack:local": "npm run electron:install && npm run player:client:build && electron-builder --dir --projectDir apps/player-desktop --config electron-builder.json",
+    "player:desktop:dist": "npm run electron:install && npm run player:client:build && electron-builder --projectDir apps/player-desktop --config electron-builder.json",
+    "player:desktop:dist:local": "npm run electron:install && npm run player:client:build && electron-builder --projectDir apps/player-desktop --config electron-builder.json --config.electronDist=node_modules/electron/dist",
+    "player:make-sample": "node scripts/make-sample-project.cjs build/sample-project",
+    "player:pack:project": "node scripts/pack-project.cjs",
+    "player:export": "node scripts/export-game.cjs",
+    "player:export:mobile": "node scripts/export-mobile.cjs",
+    "player:export:web": "node scripts/export-web.cjs",
+    "player:build:script-host": "node scripts/publish-script-host.cjs player",
+    "desktop:build:script-host": "node scripts/publish-script-host.cjs editor",
+    "core:check": "node --check Visunovia.Core/src/index.mjs",
+    "core:test": "node --test tests/core-structure.test.cjs",
+    "player:test": "node --test tests/core-structure.test.cjs tests/player-package.test.cjs tests/player-engine.test.cjs tests/player-expressions.test.cjs tests/player-richtext.test.cjs tests/player-save-version.test.cjs tests/player-persistent.test.cjs tests/player-rollback.test.cjs tests/player-structure.test.cjs tests/player-release.test.cjs",
+    "player:verify:packed": "node scripts/verify-packed-player.cjs",
+    "electron:install": "install-electron"
   },
   "build": {
     "appId": "com.visunovia.editor",
@@ -29,16 +46,25 @@
     "files": [
       "apps/editor-desktop/**/*",
       "apps/player-desktop/**/*",
+      "Visunovia.Editor/src/graph/*.mjs",
+      "Visunovia.Editor/src/script/*.mjs",
+      "Visunovia.Core/**/*",
       "Localizations/**/*",
       "www_build/**/*",
       "package.json"
     ],
     "asar": true,
     "win": {
+      "extraResources": [
+        { "from": "build/vnscript-compiler/win-${arch}", "to": "vnscript-compiler" },
+        { "from": "node_modules/electron-winstaller/vendor/rcedit.exe", "to": "release-tools/rcedit.exe" }
+      ],
       "target": [
         "dir"
       ]
-    }
+    },
+    "mac": { "extraResources": [{ "from": "build/vnscript-compiler/osx-${arch}", "to": "vnscript-compiler" }] },
+    "linux": { "extraResources": [{ "from": "build/vnscript-compiler/linux-${arch}", "to": "vnscript-compiler" }] }
   },
   "repository": {
     "type": "git",
@@ -56,7 +82,19 @@
     "@playwright/test": "^1.60.0",
     "@types/node": "^25.9.1",
     "concurrently": "^9.2.1",
-    "electron": "^43.1.0",
-    "electron-builder": "^26.15.3"
+    "electron": "45.6.1",
+    "electron-builder": "^26.18.0",
+    "electron-reloader": "^1.2.3"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
+  },
+  "overrides": {
+    "shell-quote": "^1.12.0",
+    "tar": "^8.1.5"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }

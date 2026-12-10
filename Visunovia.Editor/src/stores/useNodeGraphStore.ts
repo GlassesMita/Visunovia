@@ -1,157 +1,19 @@
 import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
-import { Editor } from '@baklavajs/core'
+import type { Editor } from '@baklavajs/core'
 import { sceneGraphApi } from '@/api'
 import { useUndoRedoStore } from './useUndoRedoStore'
 import { normalizeAssetProperties } from '@/utils/assetPaths'
-
-function findInterfaceKey(interfaces: Record<string, any> | undefined, iface: any, fallback: string): string {
-  if (!interfaces || !iface) return fallback
-
-  const entry = Object.entries(interfaces).find(([, candidate]) => candidate === iface)
-  return entry?.[0] || normalizePortName(fallback, interfaces)
-}
-
-function normalizePortName(portName: string | undefined, interfaces?: Record<string, any>): string {
-  const name = String(portName || '').trim()
-  if (!name) return ''
-  if (interfaces?.[name]) return name
-  if (name === '→') {
-    if (interfaces?.execOut) return 'execOut'
-    if (interfaces?.execIn) return 'execIn'
-    if (interfaces?.controlOut) return 'controlOut'
-  }
-  if (name === 'exec_out') return interfaces?.execOut ? 'execOut' : 'execOut'
-  if (name === 'exec_in') return interfaces?.execIn ? 'execIn' : 'execIn'
-  if (name === 'controlOut') return interfaces?.execOut ? 'execOut' : 'controlOut'
-
-  const characterControlMatch = name.match(/(?:◆|characterControl)\s*(\d+)/i)
-  if (characterControlMatch) {
-    const key = `characterControl${characterControlMatch[1]}`
-    if (!interfaces || interfaces[key]) return key
-  }
-
-  return name
-}
-
-function resolveConnectionEndpoint(editorInstance: Editor, endpoint: any, direction: 'input' | 'output') {
-  const collectionKey = direction === 'input' ? 'inputs' : 'outputs'
-  const nodeByEndpointId = editorInstance.graph.nodes.find((node) => node.id === endpoint?.nodeId) as any
-  if (nodeByEndpointId) {
-    const portKey = findInterfaceKey(nodeByEndpointId[collectionKey], endpoint, endpoint?.name || endpoint?.port)
-    return { nodeId: nodeByEndpointId.id, portKey }
-  }
-
-  for (const node of editorInstance.graph.nodes as any[]) {
-    const interfaces = node?.[collectionKey]
-    const match = Object.entries(interfaces || {}).find(([, candidate]) => candidate === endpoint)
-    if (match) {
-      return { nodeId: node.id, portKey: match[0] }
-    }
-  }
-
-  return {
-    nodeId: String(endpoint?.nodeId || ''),
-    portKey: normalizePortName(endpoint?.name || endpoint?.port),
-  }
-}
-
-function extractNodeType(node: any): string {
-  return node.type || 'UnknownNode'
-}
-
-function normalizeNodeType(nodeType: string | undefined): string {
-  const type = nodeType || 'UnknownNode'
-  const aliases: Record<string, string> = {
-    Start: 'StartNode',
-    End: 'EndNode',
-    Event: 'EventNode',
-    Dialogue: 'DialogueNode',
-    Branch: 'BranchNode',
-    Logic: 'LogicNode',
-    Resource: 'ResourceNode',
-    Choice: 'ChoiceNode',
-    CharacterControl: 'CharacterControlNode',
-  }
-
-  return aliases[type] || type
-}
-
-function getInterfaceValue(node: any, key: string): any {
-  return node?.inputs?.[key]?.value
-}
-
-function parseCharacterControls(value: any): any[] {
-  if (Array.isArray(value)) return value
-  const raw = String(value || '').trim()
-  if (!raw) return []
-  try {
-    const parsed = JSON.parse(raw)
-    return Array.isArray(parsed) ? parsed : []
-  } catch {
-    return []
-  }
-}
-
-function normalizeCharacterControl(control: any, fallbackSlot = '1') {
-  const slot = String(control?.slot || fallbackSlot || '1')
-  const action = String(control?.action || control?.mode || 'none').trim() || 'none'
-  return {
-    slot,
-    mode: action,
-    action,
-    character: slot === '6'
-      ? String(control?.unmanagedCharacter || control?.character || '').trim()
-      : String(control?.character || '').trim(),
-    unmanagedCharacter: String(control?.unmanagedCharacter || '').trim(),
-    sprite: slot === '6' ? '' : String(normalizeAssetProperties({ sprite: control?.sprite }).sprite ?? '').trim(),
-    sfx: String(normalizeAssetProperties({ sfx: control?.sfx }).sfx ?? '').trim(),
-    expression: String(control?.expression ?? 'default').trim() || 'default',
-    fromPosition: String(control?.fromPosition ?? '').trim(),
-    toPosition: String(control?.toPosition ?? 'none').trim() || 'none',
-    position: String(control?.position ?? 'center').trim() || 'center',
-    animation: String(control?.animation ?? 'fade').trim() || 'fade',
-    easing: String(control?.easing ?? 'easeOutCubic').trim() || 'easeOutCubic',
-    duration: Number(control?.duration ?? 0.3),
-    expressionBalloon: String(control?.expressionBalloon ?? '').trim(),
-    expressionIcon: String(control?.expressionIcon ?? '').trim(),
-    expressionPreset: String(control?.expressionPreset ?? '').trim(),
-    expressionCorner: String(control?.expressionCorner ?? 'top-right').trim() || 'top-right',
-    expressionDuration: Number(control?.expressionDuration ?? 2),
-    expressionScale: Number(control?.expressionScale ?? 1) || 1,
-  }
-}
-
-function getCharacterControlsFromNode(node: any, fallbackSlot = '1') {
-  const rawControls = parseCharacterControls(getInterfaceValue(node, 'characterControlsJson') ?? node?.data?.characterControlsJson ?? node?.data?.characterControls)
-  if (rawControls.length > 0) {
-    return rawControls
-      .map((control, index) => normalizeCharacterControl(control, String(index + 1)))
-      .filter(control => control.action !== 'none')
-  }
-
-  const selectedSlot = String(getInterfaceValue(node, 'slot') ?? fallbackSlot).trim() || fallbackSlot
-  const legacyAction = String(getInterfaceValue(node, 'action') ?? '').trim()
-  const legacyCharacter = getInterfaceValue(node, 'character')
-  const legacySprite = getInterfaceValue(node, 'sprite')
-  if (!legacyAction && !legacyCharacter && !legacySprite) return []
-
-  return [normalizeCharacterControl({
-    slot: selectedSlot,
-    character: legacyCharacter,
-    unmanagedCharacter: getInterfaceValue(node, 'unmanagedCharacter'),
-    action: legacyAction || 'show',
-    sprite: legacySprite,
-    sfx: getInterfaceValue(node, 'sfx'),
-    expression: getInterfaceValue(node, 'expression'),
-    fromPosition: getInterfaceValue(node, 'fromPosition'),
-    toPosition: getInterfaceValue(node, 'toPosition'),
-    position: getInterfaceValue(node, 'position'),
-    animation: getInterfaceValue(node, 'animation'),
-    easing: getInterfaceValue(node, 'easing'),
-    duration: getInterfaceValue(node, 'duration'),
-  }, selectedSlot)]
-}
+import {
+  extractNodeType,
+  normalizeNodeType,
+  getInterfaceValue,
+  getCharacterControlsFromNode,
+  buildCharacterControlsForDialogue,
+  normalizePortName,
+  findInterfaceKey,
+  resolveConnectionEndpoint,
+} from '@/utils/nodeTypeUtils'
 
 export interface GraphNode {
   id: string
@@ -172,11 +34,40 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
   const connections = ref<GraphConnection[]>([])
   const currentSceneId = ref<string | null>(null)
   const isDirty = ref(false)
+  // 场景加载/导入进行中：自动保存必须让位，否则会把空图或半加载图写回磁盘
+  const isLoadingScene = ref(false)
+  const sceneDocumentWriteId = ref<string | null>(null)
+  const isWritingActiveSceneDocument = computed(() =>
+    sceneDocumentWriteId.value !== null && sceneDocumentWriteId.value === currentSceneId.value
+  )
+  // 当前会话内是否见过非空场景：用于识别"空图写盘"事故
+  const hasSeenNonEmptyScene = ref(false)
 
   const autoSaveEnabled = ref(true)
   const autoSaveInterval = ref(30000)
+  const isRestoring = ref(false)
+  /** 自动保存请求计数器：Toolbar/菜单只发请求，由 BaklavaEditor 结合真实 DOM 尺寸执行 */
+  const autoLayoutRequest = ref(0)
+  /** 图内容代数：每次用户编辑 +1，用于判断保存期间是否又发生了编辑 */
+  const graphRevision = ref(0)
+  /** 最近一次成功落盘的代数 */
+  const savedRevision = ref(0)
+  /** 保存互斥：手动保存与自动保存共用 */
+  const saveInFlight = ref(false)
+  /** 最近一次保存失败/冲突原因（UI 可显示） */
+  const saveError = ref('')
+  /** 场景冲突：暂停自动保存，直到重新加载场景 */
+  const saveConflict = ref(false)
+  /** 后端返回的场景版本；PUT 时回传，冲突则拒绝覆盖 */
+  const sceneRevision = ref<string | null>(null)
+  /** 场景级配置（背景/BGM/蓝图原点等），保存时原样带回 */
+  const sceneConfig = ref<Record<string, any>>({})
+  /** 蓝图坐标原点：首次加载/保存时确定，之后不再随窗口高度变化 */
+  const blueprintOriginY = ref<number | null>(null)
+  /** 加载时跳过了未知节点/端口：禁止保存，避免用残缺图覆盖磁盘 */
+  const loadIncomplete = ref(false)
+  const incompleteReason = ref('')
   let autoSaveTimer: ReturnType<typeof setInterval> | null = null
-  let pendingSave = false
 
   const nodeCount = computed(() => nodes.value.length)
   const connectionCount = computed(() => connections.value.length)
@@ -185,29 +76,33 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     editor.value = editorInstance
 
     editorInstance.graph.events.addNode.subscribe(editorInstance, () => {
+      if (isRestoring.value) return
       syncNodes()
-      isDirty.value = true
+      markDirty()
       captureUndoState('Add Node')
       scheduleAutoSave()
     })
 
     editorInstance.graph.events.removeNode.subscribe(editorInstance, () => {
+      if (isRestoring.value) return
       syncNodes()
-      isDirty.value = true
+      markDirty()
       captureUndoState('Remove Node')
       scheduleAutoSave()
     })
 
     editorInstance.graph.events.addConnection.subscribe(editorInstance, () => {
+      if (isRestoring.value) return
       syncConnections()
-      isDirty.value = true
+      markDirty()
       captureUndoState('Add Connection')
       scheduleAutoSave()
     })
 
     editorInstance.graph.events.removeConnection.subscribe(editorInstance, () => {
+      if (isRestoring.value) return
       syncConnections()
-      isDirty.value = true
+      markDirty()
       captureUndoState('Remove Connection')
       scheduleAutoSave()
     })
@@ -223,11 +118,49 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     }
   }
 
+  // 属性编辑/拖动是高频连续事件：不能在每次 input 都压历史，否则 50 条上限
+  // 会被一次输入吞掉。这里在事件停止 700ms 后压入「变更后的当前状态」，
+  // 配合 undo 的「弹出当前状态并回到上一状态」语义，撤销/重做都正确。
+  let undoCommitTimer: ReturnType<typeof setTimeout> | null = null
+
+  function pushUndoSnapshotIfChanged(description: string) {
+    const undoRedoStore = useUndoRedoStore()
+    const serialized = serializeGraph()
+    if (!serialized) return
+    const last = undoRedoStore.undoStack[undoRedoStore.undoStack.length - 1]
+    if (last && JSON.stringify(last.nodes) === JSON.stringify(serialized.nodes)
+      && JSON.stringify(last.connections) === JSON.stringify(serialized.connections)) return
+    undoRedoStore.pushState(serialized, description)
+  }
+
+  function scheduleUndoCommit(description = 'Update Property', delayMs = 700) {
+    if (isRestoring.value) return
+    if (undoCommitTimer !== null) clearTimeout(undoCommitTimer)
+    undoCommitTimer = setTimeout(() => {
+      undoCommitTimer = null
+      pushUndoSnapshotIfChanged(description)
+    }, delayMs)
+  }
+
+  function commitPendingUndo() {
+    if (undoCommitTimer === null) return
+    clearTimeout(undoCommitTimer)
+    undoCommitTimer = null
+    pushUndoSnapshotIfChanged('Update Property')
+  }
+
+  function cancelPendingUndo() {
+    if (undoCommitTimer === null) return
+    clearTimeout(undoCommitTimer)
+    undoCommitTimer = null
+  }
+
   function startAutoSaveTimer() {
     if (autoSaveTimer !== null) return
 
     autoSaveTimer = setInterval(() => {
-      if (autoSaveEnabled.value && isDirty.value && currentSceneId.value && !pendingSave) {
+      if (autoSaveEnabled.value && isDirty.value && currentSceneId.value
+        && !saveInFlight.value && !isRestoring.value && !isLoadingScene.value && !loadIncomplete.value) {
         performAutoSave()
       }
     }, autoSaveInterval.value)
@@ -246,48 +179,77 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     if (autoSaveTimer === null) {
       startAutoSaveTimer()
     }
-
-    pendingSave = false
   }
 
   async function performAutoSave() {
-    if (!currentSceneId.value || !editor.value || pendingSave) return
+    const sceneId = currentSceneId.value
+    if (!sceneId || !editor.value || saveInFlight.value || isWritingActiveSceneDocument.value) return
+    // 双重检查：定时器触发瞬间可能正处于场景切换/加载中途
+    if (isRestoring.value || isLoadingScene.value) return
+    // P0-4：加载时跳过了未知节点/端口，内存图是残缺的，绝不能用它覆盖磁盘。
+    if (loadIncomplete.value) {
+      console.warn('[NodeGraphStore] Auto-save skipped: scene loaded incompletely —', incompleteReason.value)
+      return
+    }
+    // 冲突未解决前继续自动保存只会不断 409，暂停到用户重新加载场景。
+    if (saveConflict.value) return
 
-    pendingSave = true
+    const revisionAtStart = graphRevision.value
+    saveInFlight.value = true
+    saveError.value = ''
 
     try {
-      const graphData = serializeGraph()
+      // BUG-AUTOSAVE-2：自动保存曾经自己拼 payload：
+      //   - 写的是编辑器坐标，而手动保存/加载用的是蓝图坐标（y 减去半个画布高度）；
+      //   - 丢掉了 nextNodeUuids，流程连线在自动保存后消失。
+      // 两条写路径不一致的后果是「自动保存一次、重开场景整张图下移一次」，
+      // 而且每会话累计漂移。这里改为直接复用与手动保存完全相同的序列化。
+      const { serializeSceneForSave } = await import('../composables/useNodeOperations')
+      const graphData = editor.value ? serializeSceneForSave(editor.value as any, sceneId) : null
       if (!graphData) return
+      // 序列化后场景已经切换（恢复了其他场景）时放弃本次保存，避免用旧场景内容覆盖新场景
+      if (sceneId !== currentSceneId.value || isRestoring.value || isLoadingScene.value || isWritingActiveSceneDocument.value) return
+      // 空图守卫：编辑器图为空但当前会话曾见过非空场景（典型为加载失败后的半状态），
+      // 自动保存拒绝写入，防止空图覆盖磁盘上的完整场景（手动保存不受限，由用户确认）
+      if (graphData.nodes.length === 0 && hasSeenNonEmptyScene.value) {
+        console.warn('[NodeGraphStore] Auto-save skipped: empty graph while scene previously had nodes')
+        return
+      }
 
-      await sceneGraphApi.put(currentSceneId.value, {
-        id: currentSceneId.value,
-        nodes: graphData.nodes.map(node => ({
-          uuid: node.id,
-          id: node.id,
-          nodeType: node.type,
-          subType: extractSubTypeFromNode(editor.value as Editor, node.id),
-          position: node.position,
-                properties: normalizeAssetProperties(extractPropertiesFromNode(editor.value as Editor, node.id))
-        })),
-        connections: graphData.connections.map(connection => ({
-          uuid: connection.id,
-          id: connection.id,
-          sourceNodeUuid: connection.from.nodeId,
-          source: connection.from.nodeId,
-          sourcePort: connection.from.port,
-          targetNodeUuid: connection.to.nodeId,
-          target: connection.to.nodeId,
-          targetPort: connection.to.port,
-        }))
+      const response = await sceneGraphApi.put(sceneId, {
+        ...graphData,
+        id: sceneId,
+        revision: sceneRevision.value,
+        sceneConfig: {
+          ...sceneConfig.value,
+          ...(graphData.sceneConfig || {}),
+        },
       })
+      const saved = (response as any)?.data?.data ?? (response as any)?.data
+      if (saved && typeof saved === 'object' && typeof saved.revision === 'string') {
+        sceneRevision.value = saved.revision
+      }
 
-      isDirty.value = false
-      console.log('[NodeGraphStore] Auto-save completed:', currentSceneId.value)
-    } catch (error) {
+      // BUG-AUTOSAVE-3：只有「序列化之后没有再编辑」才能清脏。
+      // 旧实现在 PUT 返回后无条件 isDirty=false，保存期间输入的台词会被
+      // 当作已保存，关窗口即丢。
+      if (currentSceneId.value === sceneId && graphRevision.value === revisionAtStart) {
+        isDirty.value = false
+        savedRevision.value = revisionAtStart
+      }
+      window.dispatchEvent(new CustomEvent('visunovia:scene-saved', { detail: { sceneId } }))
+      console.log('[NodeGraphStore] Auto-save completed:', sceneId)
+    } catch (error: any) {
       // 异常可能来源：网络请求失败、后端服务不可用、自动保存期间数据被修改
+      saveError.value = String(error?.message || error)
       console.warn('[NodeGraphStore] Auto-save failed, will retry on next interval:', error)
+      if (error?.status === 409 || error?.code === 'SCENE_CONFLICT') {
+        saveConflict.value = true
+        saveError.value = '场景已在其他窗口被修改，自动保存已暂停，请重新加载后再编辑。'
+        window.dispatchEvent(new CustomEvent('visunovia:scene-conflict', { detail: { sceneId, error } }))
+      }
     } finally {
-      pendingSave = false
+      saveInFlight.value = false
     }
   }
 
@@ -330,33 +292,6 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     return properties
   }
 
-  function buildCharacterControlsForDialogue(editorInstance: Editor, dialogueNode: any) {
-    return editorInstance.graph.connections
-      .map((connection) => {
-        if (connection.to.nodeId !== dialogueNode.id) return null
-
-        const controlNode = editorInstance.graph.nodes.find((node) => node.id === connection.from.nodeId) as any
-        if (!controlNode || normalizeNodeType(extractNodeType(controlNode)) !== 'CharacterControlNode') return null
-
-        const sourcePort = normalizePortName(String(connection.from?.name || connection.from?.port || ''))
-        const targetPort = findInterfaceKey(dialogueNode.inputs, connection.to, connection.to.name)
-        const isLegacyControlPort = targetPort.startsWith('characterControl')
-        const isExecutionControlLink = (sourcePort === 'execOut' || sourcePort === 'controlOut') && targetPort === 'execIn'
-        if (!isLegacyControlPort && !isExecutionControlLink) return null
-
-        return { controlNode, targetPort }
-      })
-      .filter(Boolean)
-      .flatMap((item) => {
-        const connectedSlot = item!.targetPort.startsWith('characterControl')
-          ? item!.targetPort.replace('characterControl', '')
-          : '1'
-        return getCharacterControlsFromNode(item!.controlNode, connectedSlot || '1')
-      })
-      .filter(Boolean)
-      .sort((a: any, b: any) => Number(a.slot) - Number(b.slot))
-  }
-
   function syncNodes() {
     if (!editor.value) return
 
@@ -370,6 +305,7 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
         subType: extractSubTypeFromNode(editor.value as Editor, node.id),
       }
     } as any))
+    if (nodes.value.length > 0) hasSeenNonEmptyScene.value = true
   }
 
   function syncConnections() {
@@ -393,15 +329,57 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     })
   }
 
+  /**
+   * 为新节点找一个不重叠的落点。
+   * 调用方未指定坐标时（快捷键、菜单、脚本），旧实现固定放在 (0,0) 与起始节点重叠；
+   * 这里优先放到当前选中节点右侧，否则按网格扫描空位。
+   */
+  function findFreeNodePosition(): { x: number; y: number } {
+    const graph = editor.value?.graph as any
+    const defaultWidth = 236
+    const defaultHeight = 150
+    const gapX = 72
+    const gapY = 48
+    const originX = 260
+    const originY = 80
+
+    const selected = graph?.selectedNodes?.[0]
+    if (selected?.position) {
+      return { x: Number(selected.position.x || 0) + defaultWidth + gapX, y: Number(selected.position.y || 0) }
+    }
+
+    const occupied = (graph?.nodes || []).map((node: any) => ({
+      x: Number(node?.position?.x || 0),
+      y: Number(node?.position?.y || 0),
+      width: Number(node?.width || defaultWidth),
+      height: defaultHeight,
+    }))
+
+    const overlaps = (x: number, y: number) => occupied.some((item: any) => (
+      x < item.x + item.width + gapX &&
+      x + defaultWidth + gapX > item.x &&
+      y < item.y + item.height + gapY &&
+      y + defaultHeight + gapY > item.y
+    ))
+
+    for (let row = 0; row < 30; row += 1) {
+      for (let column = 0; column < 30; column += 1) {
+        const x = originX + column * (defaultWidth + gapX)
+        const y = originY + row * (defaultHeight + gapY)
+        if (!overlaps(x, y)) return { x, y }
+      }
+    }
+
+    return { x: originX, y: originY + (graph?.nodes?.length || 0) * 24 }
+  }
+
   function addNode(type: string, position?: { x: number; y: number }) {
     if (!editor.value) return null
 
     const nodeTypeInfo = editor.value.nodeTypes.get(type)
     if (nodeTypeInfo) {
       const node = new nodeTypeInfo.type()
-      if (position) {
-        node.position = position
-      }
+      node.position = position || findFreeNodePosition()
       editor.value.graph.addNode(node)
       return node
     }
@@ -424,7 +402,9 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
   }
 
   function markDirty() {
+    if (isRestoring.value) return
     isDirty.value = true
+    graphRevision.value += 1
     scheduleAutoSave()
   }
 
@@ -448,8 +428,6 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
 
     if (movedNodes.length === 0) return 0
 
-    captureUndoState(movedNodes.length > 1 ? 'Align Nodes to Grid' : 'Align Node to Grid')
-
     movedNodes.forEach((node: any) => {
       node.position = {
         x: Math.round(Number(node.position.x || 0) / normalizedGridSize) * normalizedGridSize,
@@ -458,9 +436,43 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     })
 
     syncNodes()
-    isDirty.value = true
-    scheduleAutoSave()
+    markDirty()
+    // 撤销栈语义是「栈顶 = 当前状态」：变更后压入，undo 弹出它并回到上一状态。
+    captureUndoState(movedNodes.length > 1 ? 'Align Nodes to Grid' : 'Align Node to Grid')
     return movedNodes.length
+  }
+
+  /** 请求一次自动布局（由画布组件执行，以便测量真实节点尺寸） */
+  function requestAutoLayout() {
+    autoLayoutRequest.value += 1
+  }
+
+  /**
+   * 应用一批节点坐标（自动布局/对齐等批处理共用）。
+   * 只在确有变化时记录撤销点，避免「点一下按钮就多一步撤销」。
+   */
+  function applyNodeLayout(
+    positions: Record<string, { x: number; y: number }>,
+    description = 'Auto Layout'
+  ): number {
+    if (!editor.value) return 0
+
+    const graph = editor.value.graph as any
+    const targets = (graph.nodes || []).filter((node: any) => node?.position && positions[node.id])
+    const moved = targets.filter((node: any) => {
+      const target = positions[node.id]
+      return Math.round(node.position.x) !== Math.round(target.x) || Math.round(node.position.y) !== Math.round(target.y)
+    })
+    if (moved.length === 0) return 0
+
+    moved.forEach((node: any) => {
+      const target = positions[node.id]
+      node.position = { x: target.x, y: target.y }
+    })
+    syncNodes()
+    markDirty()
+    captureUndoState(description)
+    return moved.length
   }
 
   function serializeGraph() {
@@ -475,10 +487,23 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     }
   }
 
-  function deserializeGraph(data: { nodes: GraphNode[]; connections: GraphConnection[] }) {
+  /**
+   * 用一整套节点/连线数据重建编辑器图。
+   *
+   * DATA-1：`markSaved` 决定这次重建是否代表「已保存状态」。
+   * 只有「加载场景 / 新建空场景」才应标记为干净；撤销/重做是把图恢复到历史状态，
+   * 其结果与磁盘内容不再一致，必须保持 dirty，否则自动保存会跳过、
+   * `[*]` 未保存标记消失，关闭窗口即丢失撤销结果。
+   */
+  function deserializeGraph(
+    data: { nodes: GraphNode[]; connections: GraphConnection[] },
+    { markSaved = true }: { markSaved?: boolean } = {}
+  ) {
     if (!editor.value) return
 
     const undoRedoStore = useUndoRedoStore()
+    const wasRestoring = isRestoring.value
+    isRestoring.value = true
     undoRedoStore.setRecording(false)
 
     try {
@@ -492,9 +517,13 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
           const node = new nodeTypeInfo.type()
           node.id = nodeData.id
           node.position = nodeData.position
+          // 同步接口 nodeId，避免构造期随机 UUID 残留（见 useNodeOperations.deserializeToEditor）
+          for (const iface of Object.values((node as any).inputs || {})) (iface as any).nodeId = node.id
+          for (const iface of Object.values((node as any).outputs || {})) (iface as any).nodeId = node.id
           editor.value!.graph.addNode(node as any)
 
-          Object.entries(nodeData.data || {}).forEach(([key, value]) => {
+          // 先恢复子类型，让动态节点创建该类型的字段，再写入各字段的值。
+          Object.entries({ subType: nodeData.data?.subType, ...nodeData.data }).forEach(([key, value]) => {
             const iface = (node.inputs as any)?.[key]
             if (!iface || value === undefined) return
 
@@ -531,26 +560,84 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
 
       syncNodes()
       syncConnections()
-      isDirty.value = false
+      isDirty.value = !markSaved
+      if (markSaved) {
+        graphRevision.value = 0
+        savedRevision.value = 0
+        loadIncomplete.value = false
+        incompleteReason.value = ''
+        saveConflict.value = false
+        saveError.value = ''
+      } else {
+        graphRevision.value += 1
+      }
     } catch (error) {
       // 异常可能来源：反序列化过程中节点创建失败、图结构损坏
       console.error('[NodeGraphStore] Failed to deserialize graph:', error)
     } finally {
       undoRedoStore.setRecording(true)
+      isRestoring.value = wasRestoring
+    }
+  }
+
+  async function restoreScene<T>(sceneId: string, restore: () => Promise<T>): Promise<T> {
+    const previousSceneId = currentSceneId.value
+    const wasRestoring = isRestoring.value
+    isRestoring.value = true
+    isDirty.value = false
+
+    try {
+      const result = await restore()
+      currentSceneId.value = sceneId
+      isDirty.value = false
+      graphRevision.value = 0
+      savedRevision.value = 0
+      loadIncomplete.value = false
+      incompleteReason.value = ''
+      saveConflict.value = false
+      saveError.value = ''
+      // 场景切换后重置空图基线（新场景可能确实为空）
+      hasSeenNonEmptyScene.value = (editor.value?.graph.nodes.length ?? 0) > 0
+      // DATA-3 / DATA-4：切换场景必须重置撤销栈，并以「刚加载的状态」为基线。
+      //  - 不复位 → 在场景 B 按 Ctrl+Z 会恢复场景 A 的节点，随后被自动保存写进
+      //    sceneB.lor（跨场景静默数据污染）。
+      //  - 不压基线 → canUndo 需要 length > 1，导致每个场景的第一次编辑无法撤销。
+      syncNodes()
+      syncConnections()
+      useUndoRedoStore().initializeWithState({ nodes: nodes.value, connections: connections.value })
+      return result
+    } catch (error) {
+      currentSceneId.value = previousSceneId
+      throw error
+    } finally {
+      isRestoring.value = wasRestoring
     }
   }
 
   function markClean() {
     isDirty.value = false
+    savedRevision.value = graphRevision.value
+  }
+
+  /** 只有图内容代数未变时才清脏（保存期间的新编辑必须继续保持 dirty） */
+  function markCleanIfUnchanged(revisionAtStart: number): boolean {
+    if (graphRevision.value !== revisionAtStart) return false
+    isDirty.value = false
+    savedRevision.value = revisionAtStart
+    return true
   }
 
   function setAutoSave(enabled: boolean, intervalMs?: number) {
+    const intervalChanged = intervalMs !== undefined && intervalMs !== autoSaveInterval.value
     autoSaveEnabled.value = enabled
     if (intervalMs !== undefined) {
       autoSaveInterval.value = intervalMs
     }
 
     if (enabled) {
+      // 改间隔必须重建定时器：旧实现 startAutoSaveTimer() 在 timer 已存在时
+      // 直接 return，设置页改完要重启编辑器才生效。
+      if (intervalChanged) stopAutoSaveTimer()
       startAutoSaveTimer()
     } else {
       stopAutoSaveTimer()
@@ -559,6 +646,42 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
 
   function cleanup() {
     stopAutoSaveTimer()
+    cancelPendingUndo()
+  }
+
+  /**
+   * 立即把待保存内容落盘（不等 30 s 定时器）。
+   * 返回 promise 便于调用方 await；内部复用 performAutoSave 的全套守卫。
+   */
+  async function flushAutoSave() {
+    if (!isDirty.value || !currentSceneId.value) return
+    await performAutoSave()
+  }
+
+  let unloadGuardInstalled = false
+
+  /**
+   * DATA-2：自动保存是 30 s 间隔的，关窗口时最多会丢 30 s 编辑且没有任何提示。
+   * 这里在「页面隐藏」和「即将卸载」两个时机强制冲刷：
+   *  - 隐藏：切标签/最小化时先存，缩小丢失窗口；
+   *  - 卸载：尽力同步发起保存，并阻止卸载以弹出确认（主进程侧
+   *    will-prevent-unload 给出原生对话框）。
+   */
+  function installUnloadGuard() {
+    if (unloadGuardInstalled || typeof window === 'undefined') return
+    unloadGuardInstalled = true
+
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') void flushAutoSave()
+    })
+
+    window.addEventListener('beforeunload', (event) => {
+      if (!isDirty.value) return
+      void flushAutoSave()
+      event.preventDefault()
+      // 兼容旧版 Chromium：返回值非空才会真正阻止卸载
+      event.returnValue = ''
+    })
   }
 
   return {
@@ -567,8 +690,23 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     connections,
     currentSceneId,
     isDirty,
+    isLoadingScene,
+    sceneDocumentWriteId,
+    isWritingActiveSceneDocument,
     autoSaveEnabled,
     autoSaveInterval,
+    isRestoring,
+    autoLayoutRequest,
+    graphRevision,
+    savedRevision,
+    saveInFlight,
+    saveError,
+    saveConflict,
+    sceneRevision,
+    sceneConfig,
+    blueprintOriginY,
+    loadIncomplete,
+    incompleteReason,
 
     nodeCount,
     connectionCount,
@@ -581,10 +719,19 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     updateNodeProperty,
     markDirty,
     alignNodesToGrid,
+    requestAutoLayout,
+    applyNodeLayout,
     serializeGraph,
     deserializeGraph,
+    restoreScene,
     markClean,
+    markCleanIfUnchanged,
+    scheduleUndoCommit,
+    commitPendingUndo,
+    cancelPendingUndo,
     setAutoSave,
+    flushAutoSave,
+    installUnloadGuard,
     cleanup
   }
 })

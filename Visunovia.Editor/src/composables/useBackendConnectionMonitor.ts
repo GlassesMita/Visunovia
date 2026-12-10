@@ -1,141 +1,106 @@
-import { computed, onUnmounted, ref } from 'vue'
-import axios from 'axios'
-import { apiClient, isDesktopBackend } from '@/api'
-import { resolveBackendUrl } from '@/utils/backendUrl'
+import { ref } from 'vue'
 
 const CHECK_INTERVAL_MS = 30_000
-const ERROR_MODAL_INTERVAL_MS = 10_000
-const HEALTH_URL = '/api/system/health'
+const RETRY_DELAY_MS = 2_000
+const REQUIRED_FAILURES = 2
 
-type BackendConnectionState = 'online' | 'offline'
+type HealthProbe = () => Promise<{ status: number; data: unknown }>
 
-const state = ref<BackendConnectionState>('online')
+interface Monitor {
+  probe: HealthProbe
+  interval?: number
+  retry?: number
+  request?: Promise<void>
+  activity: number
+}
+
 const visible = ref(false)
 const lastError = ref('')
-const lastStatus = ref<number | null>(null)
-const failedAt = ref<Date | null>(null)
 const lastCheckedAt = ref<Date | null>(null)
 const retryCount = ref(0)
 
-let healthTimer: ReturnType<typeof window.setInterval> | null = null
-let modalTimer: ReturnType<typeof window.setInterval> | null = null
-let checkInFlight = false
+let monitor: Monitor | undefined
+let dismissed = false
 
-function formatError(error: unknown) {
-  if (axios.isAxiosError(error)) {
-    const status = error.response?.status
-    const statusText = error.response?.statusText
-    if (status) return `${status}${statusText ? ` ${statusText}` : ''}`
-    return error.message || '无法连接到后端服务'
-  }
-
-  return error instanceof Error ? error.message : '无法连接到后端服务'
+function clearRetry(active: Monitor) {
+  window.clearTimeout(active.retry)
+  active.retry = undefined
 }
 
-function stopModalTimer() {
-  if (modalTimer !== null) {
-    window.clearInterval(modalTimer)
-    modalTimer = null
-  }
-}
-
-function startModalTimer() {
-  if (modalTimer !== null) return
-  modalTimer = window.setInterval(() => {
-    if (state.value === 'offline') {
-      visible.value = true
-    }
-  }, ERROR_MODAL_INTERVAL_MS)
-}
-
-function markOnline() {
-  state.value = 'online'
+function markOnline(active: Monitor) {
+  clearRetry(active)
   visible.value = false
   lastError.value = ''
-  lastStatus.value = null
-  failedAt.value = null
   retryCount.value = 0
-  stopModalTimer()
+  dismissed = false
 }
 
-function markOffline(error: unknown) {
-  const status = axios.isAxiosError(error) ? error.response?.status ?? null : null
-  state.value = 'offline'
-  visible.value = true
-  lastError.value = formatError(error)
-  lastStatus.value = status
-  failedAt.value ||= new Date()
-  retryCount.value += 1
-  startModalTimer()
+function checkBackendHealth(): Promise<void> | undefined {
+  const active = monitor
+  if (!active || active.request) return active?.request
+
+  clearRetry(active)
+  const activity = active.activity
+  active.request = Promise.resolve()
+    .then(() => active.probe())
+    .then(({ status, data }) => {
+      const health = data as { success?: boolean; status?: string } | null
+      if (status !== 200) throw new Error(`HTTP ${status}`)
+      if (health?.success !== true || health.status !== 'ok') throw new Error('后端返回的健康状态无效')
+      if (monitor === active) markOnline(active)
+    })
+    .catch((error: unknown) => {
+      // 健康检查等待期间已有新请求收到响应，当前通道仍能通信。
+      if (monitor !== active || active.activity !== activity) return
+      retryCount.value++
+      lastError.value = error instanceof Error ? error.message : '无法连接到编辑器后端'
+      if (retryCount.value >= REQUIRED_FAILURES) {
+        visible.value = !dismissed
+      } else {
+        active.retry = window.setTimeout(checkBackendHealth, RETRY_DELAY_MS)
+      }
+    })
+    .finally(() => {
+      active.request = undefined
+      if (monitor === active) lastCheckedAt.value = new Date()
+    })
+  return active.request
 }
 
-async function checkBackendHealth() {
-  if (checkInFlight) return
-  checkInFlight = true
-
-  try {
-    const response = isDesktopBackend()
-      ? await apiClient.get<{ success: boolean; status: string }>('/system/health')
-      : await axios.get(resolveBackendUrl(HEALTH_URL), {
-        timeout: 5_000,
-        headers: { 'Cache-Control': 'no-store' },
-        validateStatus: () => true,
-      })
-    lastCheckedAt.value = new Date()
-
-    if (response.status >= 200 && response.status < 300) {
-      markOnline()
-    } else {
-      markOffline({ response, message: `${response.status} ${response.statusText}` })
-    }
-  } catch (error) {
-    lastCheckedAt.value = new Date()
-    markOffline(error)
-  } finally {
-    checkInFlight = false
-  }
-}
-
-function startBackendHealthMonitor() {
-  if (healthTimer !== null) return
-  healthTimer = window.setInterval(checkBackendHealth, CHECK_INTERVAL_MS)
+function startBackendHealthMonitor(probe: HealthProbe) {
+  if (monitor) return
+  monitor = { probe, activity: 0 }
+  markOnline(monitor)
+  monitor.interval = window.setInterval(checkBackendHealth, CHECK_INTERVAL_MS)
+  void checkBackendHealth()
 }
 
 function stopBackendHealthMonitor() {
-  if (healthTimer !== null) {
-    window.clearInterval(healthTimer)
-    healthTimer = null
-  }
-  stopModalTimer()
+  if (!monitor) return
+  window.clearInterval(monitor.interval)
+  clearRetry(monitor)
+  monitor = undefined
 }
 
 function dismissBackendConnectionModal() {
+  dismissed = true
   visible.value = false
 }
 
-function reportBackendRequestFailure(error: unknown) {
-  markOffline(error)
+export function reportBackendRequestFailure() {
+  if (monitor && monitor.retry === undefined) void checkBackendHealth()
 }
 
-function reportBackendRequestSuccess(status?: number) {
-  if (status === undefined || (status >= 200 && status < 300)) {
-    markOnline()
-  }
+export function reportBackendRequestSuccess() {
+  if (!monitor) return
+  monitor.activity++
+  markOnline(monitor)
 }
 
 export function useBackendConnectionMonitor() {
-  onUnmounted(() => {
-    // 仅在调用方组件卸载时停止由该组件启动的定时器；App 是单例根组件。
-    stopBackendHealthMonitor()
-  })
-
   return {
-    state,
     visible,
-    isOffline: computed(() => state.value === 'offline'),
     lastError,
-    lastStatus,
-    failedAt,
     lastCheckedAt,
     retryCount,
     startBackendHealthMonitor,
@@ -143,9 +108,4 @@ export function useBackendConnectionMonitor() {
     checkBackendHealth,
     dismissBackendConnectionModal,
   }
-}
-
-export {
-  reportBackendRequestFailure,
-  reportBackendRequestSuccess,
 }

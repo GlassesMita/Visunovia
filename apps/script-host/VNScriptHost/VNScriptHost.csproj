@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>VNScriptHost</AssemblyName>
+    <!--
+      VNScriptPlayer=true 时裁掉 Roslyn（编辑器约 41 MB，播放器约 36 MB）。
+      播放器只需要 load/schema/setValues/invoke，不需要编译。
+    -->
+    <VNScriptPlayer Condition="'$(VNScriptPlayer)' == ''">false</VNScriptPlayer>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Visunovia.Scripting\Visunovia.Scripting.csproj" />
+  </ItemGroup>
+
+  <ItemGroup Condition="'$(VNScriptPlayer)' != 'true'">
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="5.0.0" />
+  </ItemGroup>
+
+  <PropertyGroup Condition="'$(VNScriptPlayer)' != 'true'">
+    <DefineConstants>$(DefineConstants);VNSCRIPT_COMPILER</DefineConstants>
+  </PropertyGroup>
+</Project>

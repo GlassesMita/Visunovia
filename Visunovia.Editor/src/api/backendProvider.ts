@@ -1,4 +1,4 @@
-import axios, { AxiosError, type AxiosInstance, type AxiosRequestConfig, type AxiosResponse } from 'axios'
+import axios, { type AxiosInstance, type AxiosResponse } from 'axios'
 import { reportBackendRequestFailure, reportBackendRequestSuccess } from '@/composables/useBackendConnectionMonitor'
 
 export interface BackendRequest {
@@ -7,6 +7,8 @@ export interface BackendRequest {
   data?: unknown
   params?: unknown
   headers?: Record<string, string>
+  /** 超时毫秒数；Electron IPC 请求默认 30s，防止后端无响应时永久挂起 */
+  timeout?: number
 }
 
 export interface BackendResponse<T = unknown> {
@@ -14,9 +16,15 @@ export interface BackendResponse<T = unknown> {
   data: T
 }
 
+type MultipartEntry = [name: string, value: string | { filename: string; contentType: string; bytes: ArrayBuffer }]
+type ElectronRequest = BackendRequest & { multipart?: MultipartEntry[] }
+
 export interface BackendProvider {
   request<T = unknown>(request: BackendRequest): Promise<BackendResponse<T>>
+  checkHealth(): Promise<BackendResponse>
 }
+
+const HEALTH_REQUEST = { method: 'GET', url: '/system/health', timeout: 5_000 }
 
 export class HttpBackendProvider implements BackendProvider {
   private readonly client: AxiosInstance
@@ -29,54 +37,82 @@ export class HttpBackendProvider implements BackendProvider {
         'Content-Type': 'application/json',
       },
     })
-
-    this.client.interceptors.response.use(
-      (response) => {
-        reportBackendRequestSuccess(response.status)
-        return response
-      },
-      (error: AxiosError) => {
-        const message = (error.response?.data as { message?: string })?.message || error.message
-        console.error('API Error:', message)
-        const status = error.response?.status
-        if (!status || status >= 500) {
-          reportBackendRequestFailure(error)
-        } else {
-          reportBackendRequestSuccess(status)
-        }
-        return Promise.reject(error)
-      }
-    )
   }
 
   async request<T = unknown>(request: BackendRequest): Promise<BackendResponse<T>> {
-    const config: AxiosRequestConfig = {
-      method: request.method,
-      url: request.url,
-      data: request.data,
-      params: request.params,
-      headers: request.headers,
+    try {
+      const response = await this.client.request<T>(request)
+      reportBackendRequestSuccess()
+      return response
+    } catch (error) {
+      if (axios.isAxiosError(error) && error.response) {
+        reportBackendRequestSuccess()
+      } else if (axios.isAxiosError(error) && error.request && !axios.isCancel(error)) {
+        reportBackendRequestFailure()
+      }
+      throw error
     }
-    const response = await this.client.request<T>(config)
-    return response
+  }
+
+  checkHealth(): Promise<BackendResponse> {
+    return this.client.request({ ...HEALTH_REQUEST, validateStatus: () => true })
   }
 }
 
 export class ElectronBackendProvider implements BackendProvider {
+  private static readonly DEFAULT_TIMEOUT_MS = 30_000
+
   constructor(private readonly bridge: DesktopBridge) {}
 
   async request<T = unknown>(request: BackendRequest): Promise<BackendResponse<T>> {
-    const response = await this.bridge.request<T>(toCloneableValue(request) as BackendRequest)
-    if (response.status >= 400) {
-      const message = String((response.data as { error?: string })?.error || `Backend request failed (${response.status})`)
-      const error = new Error(message)
-      reportBackendRequestFailure(error)
+    const payload = await toElectronRequest(request)
+    let response: BackendResponse<T>
+    try {
+      response = await this.invoke<T>(payload)
+    } catch (error) {
+      reportBackendRequestFailure()
       throw error
-    } else {
-      reportBackendRequestSuccess(response.status)
+    }
+    reportBackendRequestSuccess()
+
+    if (response.status >= 400) {
+      const data = (response.data || {}) as { error?: string; code?: string }
+      const message = String(data.error || `Backend request failed (${response.status})`)
+      // 调用方需要区分工程状态和接口错误。
+      throw Object.assign(new Error(message), { status: response.status, code: data.code })
     }
     return response
   }
+
+  checkHealth(): Promise<BackendResponse> {
+    return this.invoke(HEALTH_REQUEST)
+  }
+
+  private async invoke<T>(request: ElectronRequest): Promise<BackendResponse<T>> {
+    const timeoutMs = request.timeout ?? ElectronBackendProvider.DEFAULT_TIMEOUT_MS
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined
+    return Promise.race([
+      this.bridge.request<T>(request),
+      new Promise<never>((_resolve, reject) => {
+        timeoutHandle = setTimeout(() => reject(new Error(`Backend request timed out after ${timeoutMs}ms: ${request.method} ${request.url}`)), timeoutMs)
+      }),
+    ]).finally(() => clearTimeout(timeoutHandle))
+  }
+}
+
+async function toElectronRequest(request: BackendRequest): Promise<ElectronRequest> {
+  const { data, ...options } = request
+  if (!(data instanceof FormData)) return toCloneableValue(request) as BackendRequest
+
+  const multipart = await Promise.all(Array.from(data.entries(), async ([name, value]): Promise<MultipartEntry> => {
+    if (typeof value === 'string') return [name, value]
+    return [name, {
+      filename: value.name,
+      contentType: value.type || 'application/octet-stream',
+      bytes: await value.arrayBuffer(),
+    }]
+  }))
+  return { ...toCloneableValue(options) as BackendRequest, multipart }
 }
 
 function toCloneableValue(value: unknown): unknown {
@@ -97,19 +133,17 @@ function toCloneableValue(value: unknown): unknown {
   return serialized === undefined ? null : JSON.parse(serialized)
 }
 
-interface DesktopBridge {
-  platform: 'electron'
-  request<T = unknown>(request: BackendRequest): Promise<BackendResponse<T>>
-  getBackendBaseUrl(): Promise<string>
-  openDialog(options: NativeDialogOptions): Promise<string | null>
-  openExternal(url: string): Promise<void>
-  setWindowTitle(title: string): Promise<void>
-  notifyReady(): void
-  appendConsoleEntry(entry: EditorConsoleEntry): void
-  getConsoleEntries(): Promise<EditorConsoleEntry[]>
-  clearConsoleEntries(): Promise<void>
-  onConsoleEntry(listener: (entry: EditorConsoleEntry) => void): () => void
-  onConsoleCleared(listener: () => void): () => void
+type DesktopBridge = NonNullable<Window['visunoviaDesktop']>
+
+export interface StageWindowCommand {
+  type: 'createWindow' | 'closeWindow' | 'showWindow' | 'hideWindow' | 'moveWindow' | 'resizeWindow' | 'setWindowAlwaysOnTop'
+  targetWindow: number
+  x?: number
+  y?: number
+  width?: number
+  height?: number
+  duration?: number
+  alwaysOnTop?: boolean
 }
 
 export interface NativeDialogOptions {
@@ -126,12 +160,6 @@ export interface EditorConsoleEntry {
   level: 'debug' | 'info' | 'success' | 'warning' | 'error'
   source: string
   message: string
-}
-
-declare global {
-  interface Window {
-    visunoviaDesktop?: DesktopBridge
-  }
 }
 
 export function createBackendProvider(): BackendProvider {

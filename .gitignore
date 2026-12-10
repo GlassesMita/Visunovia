@@ -11,6 +11,12 @@ dist-player-desktop/
 release/
 out/
 artifacts/
+# 本地导出的游戏包/测试产物
+dist-games/
+
+# .NET build output
+**/bin/
+**/obj/
 
 # Test output
 test-results/
@@ -40,3 +46,6 @@ temp/
 .DS_Store
 Thumbs.db
 Desktop.ini
+
+# Generated test artifacts
+build/

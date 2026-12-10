@@ -23,9 +23,9 @@ export function toAssetPath(path: string) {
   const normalized = normalizePathSeparators(path).trim()
   if (!normalized) return ''
 
+  if (normalized.toLowerCase().startsWith('assets/')) return normalized
   const assetsIndex = normalized.toLowerCase().lastIndexOf('/assets/')
   if (assetsIndex >= 0) return normalized.slice(assetsIndex + 1)
-  if (normalized.toLowerCase().startsWith('assets/')) return normalized
 
   return normalized
 }
@@ -43,6 +43,12 @@ export function toFolderRelativeAssetPath(path: string, folder: AssetFolder) {
   }
 
   return parts.join('/')
+}
+
+export function toStoredAssetPath(path: string, folder: AssetFolder) {
+  const assetPath = toAssetPath(path)
+  if (/^assets\//i.test(assetPath) && !assetPath.startsWith(`Assets/${folder}/`)) return assetPath
+  return toFolderRelativeAssetPath(assetPath, folder)
 }
 
 export function resolveAssetUrl(path: string, folder: AssetFolder) {
@@ -66,10 +72,10 @@ export function resolveAssetUrl(path: string, folder: AssetFolder) {
 export function normalizeKnownAssetProperty(key: string, value: unknown, parentKey = '') {
   if (typeof value !== 'string') return value
 
-  if (/^sprite\d*$/i.test(key)) return toFolderRelativeAssetPath(value, 'Characters')
-  if (/^voice\d*$/i.test(key)) return toFolderRelativeAssetPath(value, 'Voices')
-  if (key === 'path' && parentKey === 'sprites') return toFolderRelativeAssetPath(value, 'Characters')
-  if (key === 'path' && parentKey === 'voices') return toFolderRelativeAssetPath(value, 'Voices')
+  if (/^sprite\d*$/i.test(key)) return toStoredAssetPath(value, 'Characters')
+  if (/^voice\d*$/i.test(key)) return toStoredAssetPath(value, 'Voices')
+  if (key === 'path' && parentKey === 'sprites') return toStoredAssetPath(value, 'Characters')
+  if (key === 'path' && parentKey === 'voices') return toStoredAssetPath(value, 'Voices')
 
   const assetFolderByKey: Record<string, AssetFolder> = {
     imagePath: 'Backgrounds',
@@ -86,7 +92,7 @@ export function normalizeKnownAssetProperty(key: string, value: unknown, parentK
   }
 
   const folder = assetFolderByKey[key]
-  return folder ? toFolderRelativeAssetPath(value, folder) : value
+  return folder ? toStoredAssetPath(value, folder) : value
 }
 
 export function normalizeAssetProperties<T extends Record<string, any>>(properties: T, parentKey = ''): T {

@@ -1,9 +1,8 @@
 import { defineNode } from '@baklavajs/core'
-import { NodeInterface } from '@baklavajs/core'
 import { TextInputInterface } from '@baklavajs/renderer-vue'
 import { tSync } from '@/services/translationService'
 import {
-  ARROW_SYMBOL,
+  createExecBranchPort,
   createExecInPort,
   setNodeI18nTitle,
 } from './BaseNode'
@@ -14,13 +13,13 @@ export default defineNode({
   type: 'BranchNode',
   title: 'Branch',
   inputs: {
-    execIn: createExecInPort(ARROW_SYMBOL),
+    execIn: createExecInPort(),
     condition: () => new TextInputInterface(tSync('props.condition', 'Condition'), '')
   },
 
   outputs: {
-    execTrue: () => new NodeInterface('✓', undefined).setPort(true),
-    execFalse: () => new NodeInterface('✗', undefined).setPort(true)
+    execTrue: createExecBranchPort('✓'),
+    execFalse: createExecBranchPort('✗')
   },
 
   onCreate() {

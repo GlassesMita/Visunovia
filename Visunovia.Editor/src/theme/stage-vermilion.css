@@ -1,0 +1,60 @@
+.player-stage,
+.vn-stage,
+.vn-background,
+.vn-title-background {
+  background-image:
+    radial-gradient(ellipse at 32% 5%, var(--vn-stage-backdrop), transparent 70%),
+    repeating-linear-gradient(8deg, transparent 0 6px, rgb(97 57 44 / 5%) 6px 7px);
+}
+
+.vn-dialogue,
+.vn-dialogue-window {
+  --vermilion-ink: var(--vn-dialogue-accent, var(--vn-stage-dialogue-accent));
+  border-block-start: 3px double var(--vermilion-ink);
+  box-shadow: inset 0 -2px color-mix(in srgb, var(--vermilion-ink) 26%, transparent), var(--vn-stage-shadow);
+}
+
+.vn-dialogue::after,
+.vn-dialogue-window::after {
+  --stamp-ink: color-mix(in srgb, var(--vermilion-ink) 67%, transparent);
+  content: '';
+  position: absolute;
+  inset-block-start: 0.55em;
+  inset-inline-end: 0.8em;
+  inline-size: 1em;
+  block-size: 1em;
+  border: 1px solid var(--stamp-ink);
+  border-radius: 2px;
+  background-image:
+    linear-gradient(90deg, transparent 40%, var(--stamp-ink) 40% 60%, transparent 60%),
+    linear-gradient(transparent 30%, var(--stamp-ink) 30% 43%, transparent 43% 57%, var(--stamp-ink) 57% 70%, transparent 70%);
+  background-size: 68% 68%;
+  background-position: center;
+  background-repeat: no-repeat;
+  transform: rotate(7deg);
+  pointer-events: none;
+}
+
+.vn-dialogue .speaker,
+.vn-namebox,
+.vn-menu-button {
+  font-family: 'Visunovia Vermilion Display', var(--vn-stage-font);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.vn-dialogue .speaker,
+.vn-namebox {
+  border-inline-end: 3px solid color-mix(in srgb, var(--vn-stage-name-text) 45%, transparent);
+  border-end-end-radius: 2px;
+}
+
+.vn-choice {
+  border-inline-start: 3px solid var(--vn-dialogue-accent, var(--vn-stage-dialogue-accent));
+  background-image: linear-gradient(95deg, color-mix(in srgb, var(--vn-stage-name) 13%, transparent), transparent 36%);
+}
+
+.vn-quick-menu {
+  border-block-start: 1px solid color-mix(in srgb, var(--vn-stage-choice-border) 45%, transparent);
+  padding-inline: 0.3em;
+}

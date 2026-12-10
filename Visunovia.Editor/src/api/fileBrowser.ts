@@ -1,4 +1,5 @@
 import { apiClient } from './index'
+import { joinProjectPath } from '@/utils/paths'
 
 /** 驱动器信息 */
 export interface DriveInfo {
@@ -62,7 +63,8 @@ export async function getEntries(path: string): Promise<DirContent> {
     parentPath: data?.parentPath ?? '',
     entries: (data?.entries ?? []).map(e => ({
       ...e,
-      path: e.path ?? (currentPath ? `${currentPath}\\${e.name}` : e.name)
+      // 后端返回的绝对路径原样保留；只有缺路径时才用 `/` 拼接（Windows 后端同样接受）。
+      path: e.path ?? (currentPath ? joinProjectPath(currentPath, e.name) : e.name)
     })),
   }
 }
@@ -74,6 +76,17 @@ export async function createFolder(
   const response = await apiClient.post<{ success: boolean; data: { path: string } }>(
     '/FileBrowser/create-folder',
     { parentPath, folderName }
+  )
+  return response.data?.data ?? { path: '' }
+}
+
+export async function createTextFile(
+  parentPath: string,
+  fileName: string
+): Promise<{ path: string }> {
+  const response = await apiClient.post<{ success: boolean; data: { path: string } }>(
+    '/FileBrowser/create-text-file',
+    { parentPath, fileName }
   )
   return response.data?.data ?? { path: '' }
 }

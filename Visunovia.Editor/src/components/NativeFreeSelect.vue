@@ -12,7 +12,7 @@
   >
     <div class="native-free-select__value">
       <span>{{ selectedLabel }}</span>
-      <span class="native-free-select__arrow">▾</span>
+      <ChevronDown class="native-free-select__arrow" :size="12" aria-hidden="true" />
     </div>
     <div v-if="isOpen" class="native-free-select__dropdown">
       <div
@@ -31,6 +31,7 @@
 </template>
 
 <script setup lang="ts">
+import { ChevronDown } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
 
 export interface NativeFreeSelectOption {
@@ -145,22 +146,29 @@ onBeforeUnmount(removeOutsideListener)
   display: block;
   width: 100%;
   min-width: 0;
-  background: #1f1f2b;
-  border: 1px solid #3f3f46;
-  border-radius: 4px;
-  color: #e5e7eb;
+  background: var(--vn-control-bg);
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
+  color: var(--vn-text);
   cursor: pointer;
   user-select: none;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.38);
+  transition: border-color 0.1s ease, background-color 0.1s ease;
+}
+
+.native-free-select:hover:not(.disabled) {
+  border-color: var(--vn-border-strong);
 }
 
 .native-free-select.disabled {
   cursor: not-allowed;
-  opacity: 0.5;
+  opacity: 0.45;
 }
 
-.native-free-select:focus {
+.native-free-select:focus,
+.native-free-select.open {
   outline: none;
-  border-color: #3b82f6;
+  border-color: var(--vn-focus-ring, var(--vn-accent));
 }
 
 .native-free-select__value {
@@ -168,9 +176,10 @@ onBeforeUnmount(removeOutsideListener)
   align-items: center;
   justify-content: space-between;
   width: 100%;
-  min-height: 24px;
-  padding: 3px 6px;
+  min-height: 22px;
+  padding: 2px 7px;
   gap: 8px;
+  font-size: 12px;
 }
 
 .native-free-select__value span:first-child {
@@ -181,43 +190,48 @@ onBeforeUnmount(removeOutsideListener)
 
 .native-free-select__arrow {
   flex: 0 0 auto;
-  color: #a1a1aa;
-  font-size: 10px;
-  line-height: 1;
+  color: var(--vn-text-muted);
 }
 
 .native-free-select__dropdown {
   position: absolute;
   z-index: 10020;
-  top: calc(100% + 2px);
-  left: 0;
-  right: 0;
+  top: calc(100% + 1px);
+  left: -1px;
+  right: -1px;
   max-height: 220px;
   overflow-y: auto;
-  background: #111827;
-  border: 1px solid #334155;
-  border-radius: 4px;
-  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45);
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-border-strong);
+  border-radius: 0;
+  box-shadow: var(--vn-shadow-2);
+  padding: 2px 0;
 }
 
 .native-free-select__option {
-  padding: 5px 8px;
-  color: #e5e7eb;
-  background: #111827;
+  padding: 4px 8px;
+  color: var(--vn-text);
+  background: transparent;
   cursor: pointer;
+  font-size: 12px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.native-free-select__option:hover,
+.native-free-select__option:hover {
+  background: var(--vn-hover-strong);
+  color: var(--vn-text);
+}
+
 .native-free-select__option.selected {
-  background: #1f2937;
-  color: #ffffff;
+  background: var(--vn-selection);
+  color: var(--vn-selection-text, var(--vn-text));
+  box-shadow: inset 2px 0 0 var(--vn-focus-ring, var(--vn-accent));
 }
 
 .native-free-select__option.disabled {
-  opacity: 0.55;
+  opacity: 0.45;
   cursor: not-allowed;
 }
 </style>

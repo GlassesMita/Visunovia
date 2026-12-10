@@ -1,5 +1,5 @@
-import { onMounted, onUnmounted, nextTick } from 'vue'
-import type { Editor, IConnection, Graph } from '@baklavajs/core'
+import { nextTick } from 'vue'
+import type { Editor, Graph } from '@baklavajs/core'
 
 /**
  * 为 BaklavaJS 编辑器的连接线添加基于源节点类型的颜色标识
@@ -33,10 +33,12 @@ import type { Editor, IConnection, Graph } from '@baklavajs/core'
 export function useConnectionColors(editor: Editor | null) {
   let mutationObserver: MutationObserver | null = null
   let updateTimer: ReturnType<typeof setTimeout> | null = null
+  let observerAttachTimer: ReturnType<typeof setTimeout> | null = null
+  let destroyed = false
 
   const eventToken = {}
 
-  // 闭包中保存 graph 引用，便于 onUnmounted 时访问
+  // 闭包中保存 graph 引用，便于 destroy 时访问
   let graphInstance: Graph | null = null
 
   /**
@@ -67,7 +69,9 @@ export function useConnectionColors(editor: Editor | null) {
     const connections = Array.from(graph.connections.values())
 
     connections.forEach((conn, index) => {
-      // 获取源节点的 ID 和类型
+      // 连线主色：按端口类型（exec=琥珀 / characterControl=洋红）——高对比度类型标识
+      const linkType = (conn.from as any)?.type as string | undefined
+      // 获取源节点的 ID 和类型（作为无类型连线的回退着色依据）
       const sourceNodeId = conn.from?.nodeId
 
       if (sourceNodeId) {
@@ -79,7 +83,16 @@ export function useConnectionColors(editor: Editor | null) {
           const el = findConnectionElement(index)
 
           if (el) {
-            // 始终设置 data-source-type 属性（基础类型标识）
+            // 端口类型连线色（exec/control），CSS 规则：.baklava-connection[data-link-type="xxx"]
+            if (linkType) {
+              if (el.getAttribute('data-link-type') !== linkType) {
+                el.setAttribute('data-link-type', linkType)
+              }
+            } else if (el.hasAttribute('data-link-type')) {
+              el.removeAttribute('data-link-type')
+            }
+
+            // 始终设置 data-source-type 属性（无端口类型连线的回退着色依据）
             // 用于 CSS 规则：.baklava-connection[data-source-type="xxx"]
             if (el.getAttribute('data-source-type') !== nodeType) {
               el.setAttribute('data-source-type', nodeType)
@@ -160,91 +173,75 @@ export function useConnectionColors(editor: Editor | null) {
     })
   }
 
-  onMounted(() => {
-    if (!editor) return
+  /**
+   * 初始化：直接执行（本组合式函数在宿主组件的 onMounted 内被调用，
+   * 此时再注册 onMounted 钩子会被 Vue 忽略——这是此前连线着色从未生效的根因）。
+   * .baklava-editor DOM 可能稍后才渲染，observer 采用重试挂载。
+   */
+  function init() {
+    if (!editor || destroyed) return
 
     const graph = editor.graph
-    graphInstance = graph // 保存 graph 引用供 onUnmounted 使用
+    graphInstance = graph
 
     // 初始延迟更新：等待编辑器完全渲染后再设置颜色
-    // 300ms 确保 BaklavaJS 完成首次 DOM 渲染
     setTimeout(() => {
-      updateConnectionColors()
+      if (!destroyed) updateConnectionColors()
     }, 300)
 
-    // ===== 事件订阅（连接线变化） =====
-    // 使用防抖机制，避免频繁触发
-    graph.events.addConnection.subscribe(
-      eventToken,
-      (_connection: IConnection) => {
-        debouncedUpdate()
-      }
-    )
+    // ===== 事件订阅（连接线/节点变化） =====
+    graph.events.addConnection.subscribe(eventToken, () => debouncedUpdate())
+    graph.events.removeConnection.subscribe(eventToken, () => debouncedUpdate())
+    graph.events.addNode.subscribe(eventToken, () => forceUpdate())
+    graph.events.removeNode.subscribe(eventToken, () => forceUpdate())
 
-    graph.events.removeConnection.subscribe(
-      eventToken,
-      (_connection: IConnection) => {
-        debouncedUpdate()
-      }
-    )
+    // ===== MutationObserver：捕获新连接线 DOM（含场景加载批量渲染） =====
+    const attachObserver = () => {
+      if (destroyed || mutationObserver) return
+      const editorContainer = document.querySelector('.baklava-editor')
+      if (editorContainer) {
+        mutationObserver = new MutationObserver((mutations) => {
+          const shouldUpdate = mutations.some((mutation) => {
+            return Array.from(mutation.addedNodes).some((node) => {
+              if (node instanceof Element) {
+                const hasConnection =
+                  node.classList?.contains('baklava-connection') ||
+                  node.classList?.contains('connection-wrapper') ||
+                  !!node.querySelector?.('.baklava-connection')
+                return hasConnection
+              }
+              return false
+            })
+          })
 
-    // ===== 事件订阅（节点变化） =====
-    // 使用强制更新机制，确保节点添加/删除后连接线立即着色
-    graph.events.addNode.subscribe(eventToken, () => {
-      forceUpdate()
-    })
-
-    graph.events.removeNode.subscribe(eventToken, () => {
-      forceUpdate()
-    })
-
-    // 事件订阅使用 token 机制，无需手动管理取消订阅列表
-    // 所有取消订阅在 onUnmounted 中通过 unsubscribe(eventToken) 统一处理
-
-    // ===== MutationObserver 配置 =====
-    // 监听 BaklavaJS 编辑器容器的 DOM 变化
-    // 主要用途：检测 ResourceNode 的 resourceType 属性变更（通过 UI 交互）
-    //
-    // 触发条件：
-    // - 新增包含 .baklava-connection 类的元素（新连接线）
-    // - 新增包含 .connection-wrapper 类的元素（连接线包装器）
-    // - 子树中新增了连接线元素（DOM 结构变化）
-    mutationObserver = new MutationObserver((mutations) => {
-      const shouldUpdate = mutations.some((mutation) => {
-        return Array.from(mutation.addedNodes).some((node) => {
-          if (node instanceof Element) {
-            const hasConnection =
-              node.classList?.contains('baklava-connection') ||
-              node.classList?.contains('connection-wrapper') ||
-              !!node.querySelector?.('.baklava-connection')
-
-            return hasConnection
+          if (shouldUpdate) {
+            debouncedUpdate()
           }
-          return false
         })
-      })
 
-      if (shouldUpdate) {
-        debouncedUpdate()
+        mutationObserver.observe(editorContainer, {
+          childList: true,
+          subtree: true,
+        })
+      } else {
+        observerAttachTimer = setTimeout(attachObserver, 500)
       }
-    })
-
-    // 观察编辑器容器（需要确保容器已渲染）
-    const editorContainer = document.querySelector('.baklava-editor')
-    if (editorContainer) {
-      mutationObserver.observe(editorContainer, {
-        childList: true,
-        subtree: true,
-      })
     }
-  })
+    attachObserver()
+  }
 
   /**
    * 组件卸载时的清理工作
-   * 确保所有事件订阅、观察器和定时器都被正确释放，防止内存泄漏
+   * 释放所有事件订阅、观察器和定时器，防止内存泄漏
    */
-  onUnmounted(() => {
-    // 取消所有事件订阅（BaklavaJS v2 使用 token 机制）
+  function destroy() {
+    destroyed = true
+
+    if (observerAttachTimer !== null) {
+      clearTimeout(observerAttachTimer)
+      observerAttachTimer = null
+    }
+
     if (graphInstance) {
       try {
         graphInstance.events.addConnection.unsubscribe(eventToken)
@@ -256,21 +253,22 @@ export function useConnectionColors(editor: Editor | null) {
       }
     }
 
-    // 断开 MutationObserver 连接
     if (mutationObserver) {
       mutationObserver.disconnect()
       mutationObserver = null
     }
 
-    // 清除待执行的防抖定时器
     if (updateTimer) {
       clearTimeout(updateTimer)
       updateTimer = null
     }
-  })
+  }
+
+  init()
 
   return {
     updateConnectionColors,
     forceUpdate,
+    destroy,
   }
 }

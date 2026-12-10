@@ -425,7 +425,7 @@ msgstr "本项目本身采用 GPL-3.0 许可证。版权所有 (c) 2026 Visunovi
 
 # About Page - Footer
 msgid "About.Footer.BuiltWith"
-msgstr "由 Visunovia 团队用 ❤️ 构建"
+msgstr "由 Visunovia 团队开发"
 
 msgid "About.Footer.BuildDate"
 msgstr "构建日期：{0}"
@@ -463,6 +463,12 @@ msgstr "撤销"
 
 msgid "menu.redo"
 msgstr "重做"
+
+msgid "menu.selectAllText"
+msgstr "全选文本"
+
+msgid "menu.formatDocument"
+msgstr "格式化文档"
 
 msgid "menu.cut"
 msgstr "剪切"
@@ -897,6 +903,21 @@ msgstr "请求超时"
 
 msgid "settings.language.desc"
 msgstr "界面显示语言"
+
+msgid "settings.uiThemePack"
+msgstr "编辑器主题包"
+
+msgid "settings.uiThemePack.desc"
+msgstr "舞台预览的游戏外观可在舞台编辑器中设置。"
+
+msgid "settings.importThemePack"
+msgstr "导入主题包…"
+
+msgid "settings.exportThemePack"
+msgstr "导出当前主题包"
+
+msgid "settings.deleteThemePack"
+msgstr "删除主题包"
 
 msgid "settings.theme.desc"
 msgstr "编辑器配色方案"
@@ -1417,6 +1438,11 @@ msgstr "播放音效"
 msgid "eventTypes.playVoice"
 msgstr "播放语音"
 
+msgid "eventTypes.playMovie"
+msgstr "播放视频"
+
+msgid "eventTypes.stopMovie"
+msgstr "停止视频"
 msgid "eventTypes.changeBackground"
 msgstr "切换背景"
 
@@ -1518,10 +1544,303 @@ msgstr "淡入"
 msgid "eventOptions.out"
 msgstr "淡出"
 
+# Choice Node (N-3)
+msgid "choice.hideUnavailable"
+msgstr "隐藏不可选项"
+
+msgid "choice.timeout"
+msgstr "限时(秒，0=不限)"
+
+msgid "choice.defaultOption"
+msgstr "超时默认项"
+
+msgid "choice.condition"
+msgstr "可选项条件"
+# Project Check (A-2/A-3)
+msgid "projectCheck.menu"
+msgstr "项目检查"
+
+msgid "projectCheck.title"
+msgstr "项目检查"
+
+msgid "projectCheck.description"
+msgstr "静态检查所有场景的连线结构与变量使用，不改动任何文件。"
+
+msgid "projectCheck.close"
+msgstr "关闭"
+
+msgid "projectCheck.run"
+msgstr "重新检查"
+
+msgid "projectCheck.running"
+msgstr "检查中…"
+
+msgid "projectCheck.tabIssues"
+msgstr "问题"
+
+msgid "projectCheck.tabVariables"
+msgstr "变量"
+
+msgid "projectCheck.noIssues"
+msgstr "没有发现结构问题。"
+
+msgid "projectCheck.noVariables"
+msgstr "项目里还没有用到变量。"
+
+msgid "projectCheck.variableName"
+msgstr "变量"
+
+msgid "projectCheck.variableWrites"
+msgstr "写入"
+
+msgid "projectCheck.variableReads"
+msgstr "读取"
+
+msgid "projectCheck.variablePersistent"
+msgstr "持久"
+
+msgid "projectCheck.persistentYes"
+msgstr "跨周目"
+
+msgid "projectCheck.persistentNo"
+msgstr "本周目"
+
+msgid "script.importFromScene"
+msgstr "从场景导入"
+
+msgid "script.importEmpty"
+msgstr "当前场景是空的，没有可导入的内容"
+
+msgid "script.importFailed"
+msgstr "无法从当前场景生成脚本"
+
+msgid "script.importedWithWarnings"
+msgstr "已导入为 {name}，有 {n} 处结构无法完整还原，见脚本内注释"
+
+msgid "script.imported"
+msgstr "已从场景 {id} 导入为 {name}"
+
+msgid "script.confirm"
+msgstr "确认"
+
+msgid "script.cancel"
+msgstr "取消"
+
+msgid "script.confirmDelete"
+msgstr "确认删除这个脚本"
+
+msgid "localization.menu"
+msgstr "剧本本地化"
+
+msgid "localization.title"
+msgstr "剧本本地化"
+
+msgid "localization.hint"
+msgstr "把每个场景的台词和选项抽成工作表，译文写进 Locales/<语言>.po，播放器切换语言后生效。"
+
+msgid "localization.language"
+msgstr "目标语言"
+
+msgid "localization.scan"
+msgstr "扫描剧本"
+
+msgid "localization.generateKeys"
+msgstr "生成文本键"
+
+msgid "localization.export"
+msgstr "导出工作表"
+
+msgid "localization.import"
+msgstr "导入工作表"
+
+msgid "localization.summary"
+msgstr "共 {total} 条 · 缺文本键 {missing} · 已翻译 {translated}"
+
+msgid "localization.columnScene"
+msgstr "场景"
+
+msgid "localization.columnNode"
+msgstr "节点"
+
+msgid "localization.columnKind"
+msgstr "类型"
+
+msgid "localization.columnSource"
+msgstr "原文"
+
+msgid "localization.columnKey"
+msgstr "文本键"
+
+msgid "localization.columnTranslated"
+msgstr "译文"
+
+msgid "localization.kindChoice"
+msgstr "选项 {n}"
+
+msgid "localization.kindDialogue"
+msgstr "台词"
+
+msgid "localization.noKey"
+msgstr "未设置"
+
+msgid "localization.empty"
+msgstr "还没有扫描到可翻译的文案。点「扫描剧本」开始。"
+
+msgid "localization.footer"
+msgstr "导入的译文合并进 Locales/<语言>.po（已存在的条目会被更新，其它条目保留）。"
+
+msgid "localization.scanned"
+msgstr "已扫描 {n} 个场景"
+
+msgid "localization.noMissingKeys"
+msgstr "所有文案都已经有文本键了。"
+
+msgid "localization.keysGenerated"
+msgstr "已补上 {n} 个文本键（{s} 个场景已保存）"
+
+msgid "localization.exported"
+msgstr "工作表已导出，可用 Excel 或文本编辑器填写译文。"
+
+msgid "localization.importEmpty"
+msgstr "工作表里没有可用的译文（需要同时有文本键和译文）。"
+
+msgid "localization.imported"
+msgstr "已写入 {n} 条译文到 Locales/{lang}.po"
+
+msgid "localization.importSkipped"
+msgstr "（{n} 条因缺少文本键或译文被跳过）"
+
+msgid "localization.importFormatIssues"
+msgstr "（{n} 行格式不正确）"
+
+# Script Editor (VNS)
+msgid "panels.script"
+msgstr "剧本"
+
+msgid "script.new"
+msgstr "新建剧本"
+
+msgid "script.refresh"
+msgstr "刷新列表"
+
+msgid "script.delete"
+msgstr "删除"
+
+msgid "script.emptyList"
+msgstr "还没有场景，点 ＋ 新建一个 .lor"
+
+msgid "script.attachLegacy"
+msgstr "复制到 LOR 场景"
+
+msgid "script.refreshFromBlueprint"
+msgstr "从蓝图更新剧本"
+
+msgid "script.lorConflict"
+msgstr "场景已有更新，草稿已保留。可从蓝图更新剧本。"
+
+msgid "script.lorSourceStale"
+msgstr "蓝图内容已更新，请先从蓝图更新剧本。"
+
+msgid "script.lorProjection"
+msgstr "此蓝图含有无法用 VNS 表达的节点，剧本为只读预览。"
+
+msgid "script.lorSaveBlueprint"
+msgstr "请先保存蓝图或等场景载入完成。"
+
+msgid "script.lorOpenFailed"
+msgstr "无法打开关联的蓝图场景。"
+
+msgid "script.lorFixBeforeSave"
+msgstr "请先修复剧本错误，再保存场景。"
+
+msgid "script.lorRefreshUnsupported"
+msgstr "当前蓝图无法完整转换为 VNS，已保留剧本文本。"
+
+msgid "script.lorRefreshDraft"
+msgstr "已根据蓝图更新剧本草稿。"
+
+msgid "script.lorCopied"
+msgstr "已复制到场景 {id}"
+
+msgid "script.lorLayoutOnly"
+msgstr "已整理蓝图布局，保存后应用。"
+
+msgid "script.lorFormatted"
+msgstr "已整理剧本与蓝图布局，保存后应用。"
+
+
+msgid "script.none"
+msgstr "未打开脚本"
+
+msgid "script.dirty"
+msgstr "未保存"
+
+msgid "script.save"
+msgstr "保存"
+
+msgid "script.saving"
+msgstr "保存中…"
+
+msgid "script.run"
+msgstr "试跑"
+
+msgid "script.export"
+msgstr "导出为场景"
+
+msgid "script.exportIdPlaceholder"
+msgstr "新场景 ID"
+
+msgid "script.exportHint"
+msgstr "导出会新建一个场景；不会修改任何已有的蓝图"
+
+msgid "script.issueSummary"
+msgstr "错误 {e} · 警告 {w}"
+
+msgid "script.sceneWriteBusy"
+msgstr "正在加载或保存场景，请稍后再试。"
+
+msgid "script.sceneGraphDirty"
+msgstr "蓝图有未保存的改动。请先保存蓝图，再编辑同一场景的剧本。"
+
+msgid "script.sceneRefreshFailed"
+msgstr "剧本已保存。请重新打开场景以刷新蓝图。"
+
+msgid "script.sceneWriting"
+msgstr "正在保存场景…"
+
+msgid "script.languageMode"
+msgstr "切换剧本语言模式"
+
+msgid "script.transcript"
+msgstr "试跑结果（自动选第一个可用项）"
+
+msgid "script.stats"
+msgstr "节点 {n} · 台词 {d} · 选择 {c} · 标记 {l}"
+
+msgid "script.created"
+msgstr "已新建脚本"
+
+msgid "script.saved"
+msgstr "已保存"
+
+msgid "script.discardHint"
+msgstr "当前改动尚未保存，已直接切换（改动仍留在编辑器里）"
+
+msgid "script.runBlocked"
+msgstr "脚本有错误，先修掉再试跑"
+
+msgid "script.exportNeedId"
+msgstr "先填一个新场景 ID"
+
+msgid "script.exported"
+msgstr "已导出为场景 {id}（原有蓝图未改动）"
+
 # Logic Types
 msgid "logicTypes.setVariable"
 msgstr "设置变量"
 
+msgid "logicTypes.setPersistent"
+msgstr "持久化变量"
 msgid "logicTypes.conditional"
 msgstr "条件判断"
 
@@ -1790,6 +2109,33 @@ msgstr "产品名称（占位符）"
 msgid "settings.placeholderProduct.desc"
 msgstr "新建项目时默认的产品名称"
 
+msgid "characterManager.expressions"
+msgstr "表情差分"
+
+msgid "characterManager.addExpression"
+msgstr "+ 添加表情"
+
+msgid "characterManager.autoFillExpressions"
+msgstr "按文件名补全"
+
+msgid "characterManager.autoFillHint"
+msgstr "文件名本身就是表情名时，可直接按文件名补全"
+
+msgid "characterManager.noExpressions"
+msgstr "还没有配置表情。台词写成「角色(微笑): …」时，会优先用这里配置的立绘；文件名等于表情名时可以不配置。"
+
+msgid "characterManager.expressionName"
+msgstr "表情名"
+
+msgid "characterManager.expressionSpritePlaceholder"
+msgstr "（未指定，按文件名匹配）"
+
+msgid "characterManager.removeExpression"
+msgstr "删除表情"
+
+msgid "dialogue.speakerEmotion"
+msgstr "表情（差分）"
+
 # Character Manager
 msgid "common.refresh"
 msgstr "刷新"
@@ -1983,3 +2329,369 @@ msgstr "新表情"
 
 msgid "expressionManager.customBezier"
 msgstr "自定义贝塞尔"
+msgid "nodes.label"
+msgstr "标签"
+
+msgid "nodes.jump"
+msgstr "跳转"
+
+msgid "nodes.input"
+msgstr "等待输入"
+
+msgid "nodes.random"
+msgstr "随机分支"
+
+msgid "props.labelName"
+msgstr "标签名称"
+
+msgid "props.targetLabel"
+msgstr "目标标签"
+
+msgid "props.prompt"
+msgstr "提示文本"
+
+msgid "props.waitMode"
+msgstr "等待方式"
+
+msgid "props.timeoutSeconds"
+msgstr "超时（秒，0=不限）"
+
+msgid "props.branchCount"
+msgstr "分支数量"
+
+msgid "props.weight"
+msgstr "权重"
+
+msgid "inputWait.click"
+msgstr "点击"
+
+msgid "inputWait.key"
+msgstr "任意按键"
+
+msgid "inputWait.any"
+msgstr "点击 / 按键"
+
+#. 插件系统（Plugin Manager / Plugin Registry）
+
+msgid "plugins.menu"
+msgstr "插件管理器"
+
+msgid "plugins.title"
+msgstr "插件管理器"
+
+msgid "plugins.subtitle"
+msgstr "加载外部代码（JS / WASM / IL）。所有程序集在安装与启用前都会经过静态安全扫描，混淆或危险 API 的程序集将被拒绝。"
+
+msgid "plugins.pathPlaceholder"
+msgstr "插件目录路径（含 plugin.json）"
+
+msgid "plugins.scan"
+msgstr "扫描"
+
+msgid "plugins.install"
+msgstr "安装"
+
+msgid "plugins.errorPathRequired"
+msgstr "请填写插件源目录路径"
+
+msgid "plugins.installedNotice"
+msgstr "已安装 {id}（默认停用，请手动启用）"
+
+msgid "plugins.verdictUnknown"
+msgstr "未扫描"
+
+msgid "plugins.verdictAllow"
+msgstr "扫描通过"
+
+msgid "plugins.verdictReject"
+msgstr "扫描拒绝"
+
+msgid "plugins.loading"
+msgstr "正在加载..."
+
+msgid "plugins.empty"
+msgstr "尚未安装任何插件"
+
+msgid "plugins.enable"
+msgstr "启用"
+
+msgid "plugins.disable"
+msgstr "停用"
+
+msgid "plugins.uninstall"
+msgstr "卸载"
+
+msgid "plugins.confirmUninstall"
+msgstr "确定卸载插件 {id}？磁盘文件将一并删除。"
+
+msgid "plugins.showReport"
+msgstr "扫描报告"
+
+msgid "plugins.hideReport"
+msgstr "收起报告"
+
+msgid "plugins.noPermissions"
+msgstr "无权限"
+
+msgid "plugins.capabilities"
+msgstr "检测到能力诉求"
+
+msgid "plugins.noFindings"
+msgstr "未发现风险项"
+
+msgid "plugins.commandPlaceholder"
+msgstr "选择命令"
+
+msgid "plugins.argsPlaceholder"
+msgstr "JSON 参数，如 [1, 2]"
+
+msgid "plugins.run"
+msgstr "运行"
+
+msgid "plugins.auditLog"
+msgstr "审计日志"
+
+msgid "plugins.errorArgsArray"
+msgstr "参数必须是 JSON 数组"
+
+# Inspector / dialogue properties
+msgid "dialogue.speakerSlot"
+msgstr "说话人槽位"
+
+msgid "dialogue.speakerSlot.none"
+msgstr "无说话人"
+
+msgid "dialogue.speakerSlot.all"
+msgstr "全部角色"
+
+msgid "dialogue.voiceCount"
+msgstr "语音数量"
+
+msgid "nodeUI.advanced"
+msgstr "高级设置"
+
+msgid "nodeUI.collapseAdvanced"
+msgstr "收起高级设置"
+
+msgid "nodeUI.duplicateNode"
+msgstr "复制节点"
+
+msgid "nodeUI.openInspector"
+msgstr "在属性面板中打开"
+
+msgid "nodeUI.deleteNode"
+msgstr "删除节点"
+
+msgid "nodeUI.nodeInfo"
+msgstr "节点信息"
+
+msgid "nodeUI.openInspectorHint"
+msgstr "选中节点后，可在右侧属性面板编辑完整参数"
+
+msgid "nodeUI.noNodes"
+msgstr "画布还是空的"
+
+msgid "nodeUI.autoLayoutDone"
+msgstr "已重新排布节点"
+
+msgid "nodeUI.branchTrue"
+msgstr "条件成立"
+
+msgid "nodeUI.branchFalse"
+msgstr "条件不成立"
+
+msgid "nodeUI.execInput"
+msgstr "执行流输入"
+
+msgid "nodeUI.execOutput"
+msgstr "执行流输出"
+
+msgid "nodeUI.characterControlPort"
+msgstr "角色控制连线"
+
+msgid "nodeUI.untypedPort"
+msgstr "未标注类型"
+
+msgid "nodeUI.incompatiblePorts"
+msgstr "端口类型不匹配：%s 不能连接到 %s"
+
+msgid "nodeUI.changedSlots"
+msgstr "修改 Slot"
+
+msgid "nodeUI.characters"
+msgstr "角色"
+
+msgid "nodeUI.unspecified"
+msgstr "未指定"
+
+msgid "nodeUI.status"
+msgstr "状态"
+
+msgid "nodeUI.noCharacterChange"
+msgstr "全部角色无修改"
+
+msgid "nodeUI.speakerSlot"
+msgstr "说话 Slot"
+
+msgid "nodeUI.voiceCount"
+msgstr "语音数量"
+
+msgid "nodeUI.none"
+msgstr "无"
+
+msgid "nodeUI.empty"
+msgstr "（空）"
+
+msgid "nodeUI.nodeType"
+msgstr "节点类型"
+
+msgid "nodeUI.inputCount"
+msgstr "输入字段"
+
+msgid "nodeUI.outputCount"
+msgstr "输出端口"
+
+msgid "nodeUI.autoLayout"
+msgstr "自动整理布局"
+
+msgid "nodeUI.nodeLibrary"
+msgstr "节点库"
+
+msgid "nodeUI.showNodeLibrary"
+msgstr "展开节点库"
+
+msgid "nodeUI.hideNodeLibrary"
+msgstr "收起节点库"
+
+msgid "nodeCategories.flow"
+msgstr "流程控制"
+
+msgid "nodeCategories.event"
+msgstr "事件与演出"
+
+msgid "nodeCategories.dialogue"
+msgstr "对话与分支"
+
+msgid "nodeCategories.logic"
+msgstr "逻辑与变量"
+
+msgid "nodeCategories.resources"
+msgstr "资源"
+
+msgid "nodes.customEvent"
+msgstr "自定义事件"
+
+msgid "props.branch"
+msgstr "分支"
+
+msgid "assetSelect.folderMissing"
+msgstr "未找到资源目录 Assets/%s，请先在项目面板导入资源"
+
+msgid "assetSelect.loadFailed"
+msgstr "读取资产列表失败"
+
+msgid "assetSelect.spriteFolderMissing"
+msgstr "立绘目录不存在，请先在角色管理器中设置立绘文件夹"
+
+msgid "assetSelect.spriteLoadFailed"
+msgstr "读取立绘失败"
+
+msgid "nodeUI.paletteHint"
+msgstr "点击添加到画布，或拖拽到目标位置"
+
+
+msgid "menu.view.detachSuffix"
+msgstr "（独立窗口）"
+
+msgid "menu.view.dockAll"
+msgstr "全部并回主窗口"
+
+msgid "Player 界面编辑器"
+msgstr "Player 界面编辑器"
+
+msgid "panels.followingHint"
+msgstr "已跟随主窗口的场景与选择"
+
+msgid "panels.waitingHint"
+msgstr "正在等待主窗口…"
+
+msgid "panels.pin"
+msgstr "置顶窗口"
+
+msgid "panels.unpin"
+msgstr "取消置顶"
+
+msgid "panels.dockBack"
+msgstr "并入主窗口"
+
+msgid "panels.dockBackShort"
+msgstr "并入"
+
+msgid "panels.missing"
+msgstr "未找到面板"
+
+msgid "nodeUI.addedNode"
+msgstr "已添加节点"
+
+msgid "workspace.views"
+msgstr "编辑工作区"
+
+msgid "workspace.preview"
+msgstr "预览项目"
+
+msgid "workspace.files"
+msgstr "项目文件"
+
+msgid "workspace.focus"
+msgstr "专注工作区"
+
+msgid "workspace.restore"
+msgstr "恢复停靠栏"
+
+msgid "menu.exportGame"
+msgstr "导出桌面游戏…"
+
+msgid "menu.previewPlayer"
+msgstr "用正式播放器预览"
+
+msgid "menu.exportWeb"
+msgstr "导出网页游戏…"
+
+msgid "menu.exportMobile"
+msgstr "导出 Android/iOS 项目…"
+
+msgid "menu.exportRequiresSave"
+msgstr "请先保存当前场景，再导出游戏。"
+
+msgid "menu.exportFinished"
+msgstr "已导出游戏"
+
+msgid "menu.sceneManager"
+msgstr "场景管理"
+
+msgid "menu.blueprint"
+msgstr "蓝图"
+
+msgid "menu.resourceBrowser"
+msgstr "资源浏览器"
+
+msgid "menu.autoLayout"
+msgstr "自动整理布局"
+
+msgid "menu.stageThemeEditor"
+msgstr "舞台主题编辑器"
+
+msgid "menu.playerInterface"
+msgstr "Player 界面编辑器"
+
+msgid "menu.fullscreen"
+msgstr "全屏"
+
+msgid "menu.extensions"
+msgstr "扩展"
+
+msgid "menu.extensionManager"
+msgstr "扩展管理器（Editor/）"
+
+msgid "shortcuts.newProjectConfirm"
+msgstr "创建新项目？未保存的更改将丢失。"

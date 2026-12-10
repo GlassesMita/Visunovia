@@ -1,0 +1,92 @@
+#!/usr/bin/env node
+// 对「构建后的 Player」做端到端验证（不依赖 GUI 自动化）：
+//   1. 用样例项目生成加密包
+//   2. VisunoviaPlayer.exe --selftest <pkg>      容器/场景静态校验
+//   3. VisunoviaPlayer.exe --headless-run <pkg>  解释器完整过图
+// 退出码非 0 即失败。GUI 全流程由 tests/player-electron.spec.ts 覆盖。
+'use strict'
+
+const { spawnSync } = require('node:child_process')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const { exportGame, resolvePlayerTemplate } = require('../apps/player-desktop/lib/exportGame.cjs')
+
+const repoRoot = path.resolve(__dirname, '..')
+
+function runPlayer(executable, args) {
+  const env = { ...process.env }
+  delete env.ELECTRON_RUN_AS_NODE
+  const result = spawnSync(executable, args, { encoding: 'utf8', timeout: 120000, windowsHide: true, env })
+  let report = null
+  try {
+    report = JSON.parse(result.stdout || '{}')
+  } catch {
+    report = null
+  }
+  return { status: result.status, report, stderr: result.stderr }
+}
+
+async function main() {
+  const explicitExecutable = process.env.VISUNOVIA_PACKED_PLAYER
+  const template = explicitExecutable ? null : resolvePlayerTemplate()
+  const executable = explicitExecutable || template.executable
+  console.log(`[Verify] Player: ${executable}`)
+
+  const workRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'visunovia-verify-'))
+  const projectDir = path.join(workRoot, 'sample-project')
+  const packagePath = path.join(workRoot, 'sample.vnpkg')
+  const routesPath = path.join(workRoot, 'routes.json')
+  let failures = 0
+
+  try {
+    for (const [label, script, args] of [
+      ['样例项目', 'make-sample-project.cjs', [projectDir]],
+      ['加密打包', 'pack-project.cjs', [projectDir, '-o', packagePath]],
+    ]) {
+      const step = spawnSync(process.execPath, [path.join(repoRoot, 'scripts', script), ...args], { cwd: repoRoot, encoding: 'utf8' })
+      if (step.status !== 0) {
+        console.error(`[Verify] ${label}失败: ${step.stderr}`)
+        process.exit(1)
+      }
+      console.log(`[Verify] ${label}完成`)
+    }
+
+    fs.writeFileSync(routesPath, JSON.stringify({ routes: [
+      { id: 'library', choices: [1], expect: { scenes: ['start', 'second'], terminal: 'endGame', visited: ['start:d_lib'], variables: { trust: 1 } } },
+      { id: 'store', choices: [2], expect: { scenes: ['start', 'second'], terminal: 'endGame', visited: ['start:d_food'], variables: { trust: 1 } } },
+    ] }))
+
+    const checks = [
+      { name: 'selftest', exe: executable, args: ['--selftest', packagePath] },
+      { name: 'headless-run', exe: executable, args: ['--headless-run', packagePath, '--routes', routesPath] },
+    ]
+    if (template) {
+      const standalone = await exportGame({ projectDir, outputDir: path.join(workRoot, 'standalone'), playerTemplateDir: template.directory })
+      checks.push({ name: 'embedded-selftest', exe: standalone.executablePath, args: ['--selftest'] })
+    }
+
+    for (const { name, exe, args } of checks) {
+      const { status, report, stderr } = runPlayer(exe, args)
+      const ok = status === 0 && report?.ok === true
+      console.log(`[Verify] ${name}: ${ok ? '通过' : '失败'} (exit=${status})${stderr ? `\n  stderr: ${stderr.slice(0, 400)}` : ''}`)
+      if (!ok) {
+        failures += 1
+        console.log(JSON.stringify(report ?? { stdout: '(no json)' }, null, 2).slice(0, 2000))
+      }
+    }
+  } finally {
+    fs.rmSync(workRoot, { recursive: true, force: true })
+  }
+
+  if (failures > 0) {
+    console.error(`[Verify] ${failures} 项验证失败`)
+    process.exit(1)
+  }
+  console.log('[Verify] 构建后的 Player 全部验证通过')
+}
+
+main().catch((error) => {
+  console.error(`[Verify] ${error.message}`)
+  process.exitCode = 1
+})

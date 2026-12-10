@@ -1,0 +1,20 @@
+{
+  "name": "@visunovia/core",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Visunovia shared runtime core: scene graph schema, expression evaluator, interpreter. Used by both the editor and the player.",
+  "main": "./src/index.mjs",
+  "types": "./src/index.d.mts",
+  "exports": {
+    ".": {
+      "types": "./src/index.d.mts",
+      "import": "./src/index.mjs"
+    }
+  },
+  "sideEffects": false,
+  "scripts": {
+    "check": "node --check src/index.mjs"
+  },
+  "license": "GPL-3.0-only OR BSD-3-Clause"
+}

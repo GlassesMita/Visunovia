@@ -4,6 +4,7 @@ import { type ResourceType, RESOURCE_TYPE_COLORS } from '@/stores/useResourceReg
 import { tSync } from '@/services/translationService'
 import {
   ARROW_SYMBOL,
+  createExecInPort,
   createExecOutPort,
   setNodeI18nTitle,
 } from './BaseNode'
@@ -14,6 +15,7 @@ export default defineNode({
   type: 'ResourceNode',
   title: 'Resources',
   inputs: {
+    execIn: createExecInPort(ARROW_SYMBOL),
     resourceType: () => new SelectInterface(
       tSync('resource.type', 'Type'),
       'image',
@@ -31,7 +33,7 @@ export default defineNode({
     resourcePath: () => new TextInputInterface(tSync('properties.resourcePath', 'Path'), ''),
   },
   outputs: {
-    resourceOut: createExecOutPort(ARROW_SYMBOL),
+    execOut: createExecOutPort(ARROW_SYMBOL),
   },
   onCreate() {
     setNodeI18nTitle(this, 'nodes.resources', 'Resources')

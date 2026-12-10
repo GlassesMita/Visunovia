@@ -1,0 +1,1007 @@
+/* Limbus Company · StoryScene 1:1 舞台主题
+ *
+ * 几何与配色全部提取自 Limbus Company 1.121.0 实时 StoryScene（CanvasScaler:
+ * ScaleWithScreenSize, referenceResolution = 3000 × 1350, matchWidthOrHeight = 0）：
+ *   --lc-u = min(100cqw / 3000, 100cqh / 1350)  （16:9 下 100% 等价于 Unity scaleFactor）
+ *
+ * 关键组件实测坐标（3000 单位参考坐标系）：
+ *   [Script]Space / Standings   2400 × 1350 居中（外圈 #000000 遮幅）
+ *   img_CGVignette              2420 × 1370 居中，BattleUIStoryUI_vignette（9-slice 136.5）
+ *   非发言立绘                  #555555（brightness 0.35）压暗
+ *   [Image]Background           2500 × 397 贴底居中 x+37.23，StoryUI_Frame_1_21
+ *   [Text]Serif                 宽 1825 高 149，距底 115，字号 45 / 字距 -3 / 行距 +10 / #EBCAA2
+ *   [Image]EndDialogIcon        38 × 64 紧随正文末尾，StoryUI_Frame_1_18
+ *   [Rect]CharInfoBackground    (-50, 448) 600 × 220，整体逆时针旋转 7°（CSS -7deg）
+ *     - [Image]NameTag          370 × 125，(160, bottom 231)，name_tag × 角色色 + alpha mask
+ *     - [Text]Name              字号 50 / 字距 -2 / #FDDCB4 / 阴影 #040001
+ *     - [Image]Name/Deco        230 × 125，左扩 -210，place_leg_deco（水平翻转）
+ *     - [Image]AttributeTag     330 × 82，相对 NameTag (-36, -78)，in_tag_bg
+ *     - [Text]NickName          字号 35 / 字距 -2 / #A16A3B / 阴影 #040001
+ *     - [Image]Attribute/Deco   90 × 130，相对 NameTag (-96, -77)，name_tag_leg_deco（水平翻转）
+ *   Prefab_StoryMapInfoField    左上 (0, 0) 608 × 218，逆时针旋转 5°（CSS -5deg）
+ *     - [Image]Background       608 × 176，top 32，location_bg
+ *     - [Text]MapName           字号 50 / 字距 -2 / #FBDAB3 / 阴影 #040001
+ *     - [Image]Deco             248 × 150，top -82，旋转 -90°，place_leg_deco
+ *   Prefab_StoryRightTopUI      右上 (right 141, top 54.5)，128 × 128 七边形徽章 + 红条 + 黄铜挂件
+ *   LogPopup / Choices / UI     背景 #040001C8，MainUI_common_Popup_01_11/23/21 + 七宗罪车头水印
+ */
+
+@keyframes lc-end-icon-bob {
+  0%, 100% {
+    transform: translateY(0);
+    opacity: 0.92;
+  }
+  50% {
+    transform: translateY(calc(-6 * var(--lc-u)));
+    opacity: 1;
+  }
+}
+
+.vn-stage,
+.player-stage {
+  container-type: size;
+  --lc-u: min(calc(100cqw / 3000), calc(100cqh / 1350));
+  overflow: hidden;
+  background-color: #000000;
+  color: var(--vn-stage-text);
+  font-family: var(--vn-stage-font);
+}
+
+/* ---- 2400 × 1350 剧场画幅：背景与立绘共同居中并受黑框遮幅 ---- */
+.vn-background {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  width: calc(2400 * var(--lc-u));
+  height: calc(1350 * var(--lc-u));
+  transform: translate(-50%, -50%);
+  background-color: #050403;
+  background-size: cover;
+  background-position: center;
+  z-index: 0;
+}
+
+.vn-character-layer {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  right: auto;
+  bottom: auto;
+  width: calc(2400 * var(--lc-u));
+  height: calc(1350 * var(--lc-u));
+  transform: translate(-50%, -50%);
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 原版 img_CGVignette（2420 × 1370，BattleUIStoryUI_vignette 9-slice 压在背景与立绘之上） */
+.vn-character-layer::after {
+  content: '';
+  position: absolute;
+  inset: calc(-10 * var(--lc-u));
+  z-index: 3;
+  pointer-events: none;
+  box-sizing: border-box;
+  border-style: solid;
+  border-width: calc(137 * var(--lc-u));
+  border-color: transparent;
+  border-image-source: var(--vn-stage-skin-vignette);
+  border-image-slice: 68 fill;
+  border-image-repeat: stretch;
+}
+
+/* 立绘：发言角色高亮，非发言角色按原版 #555555 压暗 */
+.vn-character {
+  z-index: 1;
+  height: 92%;
+  filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.55));
+  transition:
+    filter 0.22s ease,
+    opacity var(--vn-char-duration, 300ms) ease,
+    left var(--vn-char-duration, 300ms) ease,
+    right var(--vn-char-duration, 300ms) ease,
+    transform var(--vn-char-duration, 300ms) ease;
+}
+
+.vn-character[data-speaking="dimmed"] {
+  filter: brightness(0.35) drop-shadow(0 4px 18px rgba(0, 0, 0, 0.55));
+}
+
+.vn-character[data-speaking="active"] {
+  z-index: 2;
+  filter: brightness(1) drop-shadow(0 4px 18px rgba(0, 0, 0, 0.55));
+}
+
+/* ---- 对话层：整屏透明容器，承接底部横幅、双层铭牌、正文与右上角菜单 ---- */
+.vn-dialogue,
+.vn-dialogue-window {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  transform: none;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  pointer-events: none;
+}
+
+/* 原版 [Image]Background：2500 × 397 贴底居中 +37.23u，StoryUI_Frame_1_21 */
+.vn-dialogue::before,
+.vn-dialogue-window::before {
+  content: '';
+  position: absolute;
+  left: calc(50% + 37.23 * var(--lc-u));
+  bottom: 0;
+  z-index: 0;
+  width: calc(2500 * var(--lc-u));
+  height: calc(397 * var(--lc-u));
+  transform: translateX(-50%);
+  background-image: var(--vn-stage-skin-dialogue);
+  background-repeat: no-repeat;
+  background-position: center bottom;
+  background-size: 100% 100%;
+  pointer-events: none;
+}
+
+/* ---- 正文：[Text]Serif 宽 1825 高 149，距底 115，字号 45 / #EBCAA2 ---- */
+.vn-dialogue-text {
+  position: absolute;
+  left: 50%;
+  bottom: calc(115 * var(--lc-u));
+  z-index: 2;
+  width: calc(1825 * var(--lc-u));
+  min-height: calc(149 * var(--lc-u));
+  margin: 0;
+  padding: 0;
+  transform: translateX(-50%);
+  color: var(--vn-dialogue-text, var(--vn-stage-text));
+  font-family: var(--vn-stage-font);
+  font-size: calc(45 * var(--lc-u));
+  font-weight: 400;
+  line-height: 1.42;
+  letter-spacing: -0.04em;
+  text-align: left;
+  text-shadow: 0 calc(2 * var(--lc-u)) calc(4 * var(--lc-u)) rgba(4, 0, 1, 0.85);
+  pointer-events: auto;
+}
+
+/* 原版 [Image]EndDialogIcon：对白打字结束后紧跟正文末尾的梅菲斯托费勒斯车头推进图标 */
+.vn-dialogue-text:not([data-typing="true"]):not(:empty)::after {
+  content: '';
+  display: inline-block;
+  width: calc(36 * var(--lc-u));
+  height: calc(64 * var(--lc-u));
+  margin-left: calc(14 * var(--lc-u));
+  vertical-align: calc(-14 * var(--lc-u));
+  background-image: var(--vn-stage-skin-end-icon);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  animation: lc-end-icon-bob 1.5s ease-in-out infinite;
+  pointer-events: none;
+}
+
+/* ---- 双层倾斜铭牌：[Rect]CharInfoBackground，370 × 125，精确旋转 -7deg ---- */
+.vn-dialogue .speaker,
+.vn-namebox {
+  position: absolute;
+  left: calc(160 * var(--lc-u));
+  bottom: calc(231 * var(--lc-u));
+  top: auto;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: calc(370 * var(--lc-u));
+  height: calc(125 * var(--lc-u));
+  margin: 0;
+  padding: 0 calc(28 * var(--lc-u));
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--vn-stage-name-text);
+  font-family: var(--vn-stage-font);
+  font-size: calc(50 * var(--lc-u));
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  transform: rotate(-7deg);
+  transform-origin: calc(90 * var(--lc-u)) calc(18 * var(--lc-u));
+  text-shadow: calc(2.4 * var(--lc-u)) calc(2.1 * var(--lc-u)) 0 #040001;
+  pointer-events: none;
+}
+
+/* 原版 NameTag：角色色 × name_tag 纹理 + 精确 Alpha 羽化遮罩（等价于 Unity Image.color * sprite.rgba） */
+.vn-namebox-bg {
+  display: block;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-color: var(--vn-stage-name);
+  background-image: var(--vn-stage-skin-name-tag);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  background-blend-mode: multiply;
+  -webkit-mask-image: var(--vn-stage-skin-name-tag);
+  -webkit-mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  -webkit-mask-size: 100% 100%;
+  mask-image: var(--vn-stage-skin-name-tag);
+  mask-repeat: no-repeat;
+  mask-position: center;
+  mask-size: 100% 100%;
+}
+
+/* 兼容未含 .vn-namebox-bg 的旧版自定义标记 */
+.vn-dialogue .speaker:not(:has(.vn-namebox-bg)),
+.vn-namebox:not(:has(.vn-namebox-bg)) {
+  background-color: color-mix(in srgb, var(--vn-stage-name) 68%, transparent);
+  background-image: var(--vn-stage-skin-name-tag);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  background-blend-mode: multiply;
+}
+
+.vn-namebox-label {
+  position: relative;
+  z-index: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* 上层职务/所属铭牌：[Image]AttributeTag 330 × 82，in_tag_bg（原版无额外着色） + #A16A3B */
+.vn-dialogue .speaker[data-role]::before,
+.vn-namebox[data-role]::before {
+  content: attr(data-role);
+  position: absolute;
+  left: calc(-36 * var(--lc-u));
+  top: calc(-78 * var(--lc-u));
+  z-index: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: calc(330 * var(--lc-u));
+  height: calc(82 * var(--lc-u));
+  padding: 0 calc(28 * var(--lc-u));
+  background-color: transparent;
+  background-image: var(--vn-stage-skin-attribute-tag);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  color: #a16a3b;
+  font-family: var(--vn-stage-font);
+  font-size: calc(35 * var(--lc-u));
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: calc(1.8 * var(--lc-u)) calc(1.6 * var(--lc-u)) 0 #040001;
+  pointer-events: none;
+}
+
+/* 左侧黄铜机械挂件（仅主名牌时：水平翻转 place_leg_deco 230 × 125） */
+.vn-dialogue .speaker::after,
+.vn-namebox::after {
+  content: '';
+  position: absolute;
+  left: calc(-210 * var(--lc-u));
+  top: 0;
+  z-index: 2;
+  width: calc(230 * var(--lc-u));
+  height: calc(125 * var(--lc-u));
+  background-image: var(--vn-stage-skin-deco-left);
+  background-repeat: no-repeat;
+  background-position: 0 0;
+  background-size: calc(230 * var(--lc-u)) calc(125 * var(--lc-u));
+  pointer-events: none;
+}
+
+/* 有职务铭牌时叠加双挂件：主名牌水平夹臂（上层）+ 职务条 90° 弯臂 name_tag_leg_deco（下层） */
+.vn-dialogue .speaker[data-role]::after,
+.vn-namebox[data-role]::after {
+  top: calc(-77 * var(--lc-u));
+  height: calc(202 * var(--lc-u));
+  background-image:
+    var(--vn-stage-skin-deco-left),
+    var(--vn-stage-skin-attr-deco-left);
+  background-position:
+    0 calc(77 * var(--lc-u)),
+    calc(114 * var(--lc-u)) 0;
+  background-size:
+    calc(230 * var(--lc-u)) calc(125 * var(--lc-u)),
+    calc(90 * var(--lc-u)) calc(130 * var(--lc-u));
+}
+
+/* ---- 左上角地点牌：Prefab_StoryMapInfoField，608 × 176，旋转 -5deg + 顶部垂直挂件 ---- */
+.vn-location,
+.vn-scene-title {
+  position: absolute;
+  top: calc(32 * var(--lc-u));
+  left: 0;
+  z-index: 5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: calc(608 * var(--lc-u));
+  height: calc(176 * var(--lc-u));
+  padding: calc(4 * var(--lc-u)) calc(34 * var(--lc-u)) 0;
+  background-color: transparent;
+  background-image: var(--vn-stage-skin-location);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  color: #fbdab3;
+  font-family: var(--vn-stage-font);
+  font-size: calc(50 * var(--lc-u));
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  line-height: 1;
+  white-space: nowrap;
+  transform: rotate(-5deg);
+  transform-origin: calc(304 * var(--lc-u)) calc(77 * var(--lc-u));
+  text-shadow: calc(2.4 * var(--lc-u)) calc(2.1 * var(--lc-u)) 0 #040001;
+  pointer-events: none;
+}
+
+/* 顶部垂直黄铜挂件：place_leg_deco 248 × 150，旋转 -90deg 夹在地点牌上沿 */
+.vn-location::before,
+.vn-scene-title::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: calc(-82 * var(--lc-u));
+  width: calc(248 * var(--lc-u));
+  height: calc(150 * var(--lc-u));
+  transform: translate(-50%, -50%) rotate(-90deg);
+  background-image: var(--vn-stage-skin-deco);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  pointer-events: none;
+}
+
+/* ---- 右上角控制栏：Prefab_StoryRightTopUIController ---- */
+.vn-quick-menu {
+  position: absolute;
+  top: calc(54.5 * var(--lc-u));
+  right: calc(141 * var(--lc-u));
+  bottom: auto;
+  z-index: 6;
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0;
+  height: calc(128 * var(--lc-u));
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+  pointer-events: auto;
+}
+
+/* 暗红横条：[Image]RedDeco (fixed_btn_top, 高 70u，连接按钮组与右边缘挂件) */
+.vn-quick-menu::before {
+  content: '';
+  position: absolute;
+  left: calc(44 * var(--lc-u));
+  right: calc(-78 * var(--lc-u));
+  top: 50%;
+  z-index: 0;
+  height: calc(70 * var(--lc-u));
+  transform: translateY(-50%);
+  border-style: solid;
+  border-width: 0 calc(15 * var(--lc-u));
+  border-color: transparent;
+  border-image-source: var(--vn-stage-skin-menu-bar);
+  border-image-slice: 0 15 0 15 fill;
+  border-image-repeat: stretch;
+  pointer-events: none;
+}
+
+/* 右边缘黄铜夹具：[Image]Deco (right_menu_leg_deco, 233.1 × 124.3) */
+.vn-quick-menu::after {
+  content: '';
+  position: absolute;
+  right: calc(-311 * var(--lc-u));
+  top: 50%;
+  z-index: 1;
+  width: calc(233.1 * var(--lc-u));
+  height: calc(124.3 * var(--lc-u));
+  transform: translateY(-54%);
+  background-image: var(--vn-stage-skin-menu-deco);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: 100% 100%;
+  pointer-events: none;
+}
+
+/* 基础七边形徽章按钮（128 × 128） */
+.vn-quick-button {
+  position: relative;
+  z-index: 2;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: calc(128 * var(--lc-u));
+  height: calc(128 * var(--lc-u));
+  margin: 0;
+  padding: 0 calc(8 * var(--lc-u));
+  border: 0;
+  border-radius: 0;
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  color: #d4a162;
+  font-family: var(--vn-stage-font);
+  font-size: calc(24 * var(--lc-u));
+  font-weight: 700;
+  letter-spacing: 0;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    width 0.3s cubic-bezier(0.45, 0, 0.55, 1),
+    margin 0.3s cubic-bezier(0.45, 0, 0.55, 1),
+    opacity 0.25s cubic-bezier(0.45, 0, 0.55, 1),
+    filter 0.16s ease,
+    transform 0.16s ease;
+}
+
+/* 舞台编辑器预览或 Visunovia 扩展按钮（回退/存档/读档）：深铜八角徽章底 */
+.vn-quick-button:not(
+  [data-vn-element="quick-skip"],
+  [data-vn-element="quick-auto"],
+  [data-vn-element="quick-history"],
+  [data-vn-element="quick-hide"],
+  [data-vn-element="quick-settings"],
+  [data-vn-element="quick-game-menu"]
+) {
+  background-color: #19130f;
+  clip-path: polygon(28% 2%, 72% 2%, 98% 34%, 89% 80%, 50% 98%, 11% 80%, 2% 34%);
+  box-shadow: inset 0 0 0 calc(6 * var(--lc-u)) #5c3f21;
+  text-shadow: 0 1px 2px #040001;
+}
+
+.vn-quick-button:not(
+  [data-vn-element="quick-skip"],
+  [data-vn-element="quick-auto"],
+  [data-vn-element="quick-history"],
+  [data-vn-element="quick-hide"],
+  [data-vn-element="quick-settings"],
+  [data-vn-element="quick-game-menu"]
+):hover:not(:disabled) {
+  background-color: #2c1e12;
+  color: #fddcb4;
+  box-shadow: inset 0 0 0 calc(6 * var(--lc-u)) #d9a441;
+}
+
+/* 原版 6 枚图标按钮排序与贴图（左→右：Skip / Auto / Log / UIOFF / Setting / Menu） */
+.vn-quick-button[data-vn-element="quick-rollback"] { order: 1; }
+.vn-quick-button[data-vn-element="quick-save"] { order: 2; }
+.vn-quick-button[data-vn-element="quick-load"] { order: 3; }
+
+.vn-quick-button[data-vn-element="quick-skip"],
+.vn-quick-button[data-vn-element="quick-auto"],
+.vn-quick-button[data-vn-element="quick-history"],
+.vn-quick-button[data-vn-element="quick-hide"],
+.vn-quick-button[data-vn-element="quick-settings"],
+.vn-quick-button[data-vn-element="quick-game-menu"] {
+  font-size: 0;
+  color: transparent;
+  overflow: hidden;
+}
+
+.vn-quick-button[data-vn-element="quick-skip"] {
+  order: 4;
+  background-image: var(--vn-stage-skin-btn-skip);
+}
+.vn-quick-button[data-vn-element="quick-skip"]:is(:hover, :focus-visible, .active) {
+  background-image: var(--vn-stage-skin-btn-skip-on);
+}
+
+.vn-quick-button[data-vn-element="quick-auto"] {
+  order: 5;
+  background-image: var(--vn-stage-skin-btn-auto);
+}
+.vn-quick-button[data-vn-element="quick-auto"]:is(:hover, :focus-visible, .active) {
+  background-image: var(--vn-stage-skin-btn-auto-on);
+}
+
+.vn-quick-button[data-vn-element="quick-history"] {
+  order: 6;
+  background-image: var(--vn-stage-skin-btn-log);
+}
+.vn-quick-button[data-vn-element="quick-history"]:is(:hover, :focus-visible, .active) {
+  background-image: var(--vn-stage-skin-btn-log-on);
+}
+
+.vn-quick-button[data-vn-element="quick-hide"] {
+  order: 7;
+  background-image: var(--vn-stage-skin-btn-hide);
+}
+.vn-quick-button[data-vn-element="quick-hide"]:is(:hover, :focus-visible) {
+  filter: brightness(1.32) drop-shadow(0 0 calc(8 * var(--lc-u)) rgba(248, 194, 0, 0.7));
+}
+
+.vn-quick-button[data-vn-element="quick-settings"] {
+  order: 8;
+  background-image: var(--vn-stage-skin-btn-settings);
+}
+.vn-quick-button[data-vn-element="quick-settings"]:is(:hover, :focus-visible, .active) {
+  background-image: var(--vn-stage-skin-btn-settings-on);
+}
+
+.vn-quick-button[data-vn-element="quick-game-menu"] {
+  order: 9;
+  background-image: var(--vn-stage-skin-btn-menu);
+}
+.vn-quick-button[data-vn-element="quick-game-menu"]:is(:hover, :focus-visible, .active) {
+  background-image: var(--vn-stage-skin-btn-menu-on);
+}
+
+.vn-quick-button:hover:not(:disabled),
+.vn-quick-button:focus-visible:not(:disabled),
+.vn-quick-button.active {
+  background-color: transparent;
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  border-color: transparent;
+  filter: drop-shadow(0 0 calc(10 * var(--lc-u)) rgba(248, 194, 0, 0.55));
+}
+
+/* 原版默认折叠态：静息时仅露最右侧 Menu 徽章 + 红条 + 黄铜挂件；悬停/聚焦/Auto/Skip 激活时 0.3s 展开（间距 20u） */
+.vn-quick-menu:has([data-vn-element="quick-game-menu"]) .vn-quick-button:not([data-vn-element="quick-game-menu"]) {
+  width: 0;
+  padding: 0;
+  margin-right: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.vn-quick-menu:has([data-vn-element="quick-game-menu"]):is(:hover, :focus-within, :has(.vn-quick-button.active)) .vn-quick-button:not([data-vn-element="quick-game-menu"]) {
+  width: calc(128 * var(--lc-u));
+  margin-right: calc(20 * var(--lc-u));
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 编辑器预览栏（无 quick-game-menu）保持水平间距 20u */
+.vn-quick-menu:not(:has([data-vn-element="quick-game-menu"])) {
+  gap: calc(20 * var(--lc-u));
+}
+
+/* ---- 选项层：原版 MainUI_common_Popup_01_23 切角金角卡框 ---- */
+.vn-choices {
+  z-index: 5;
+  gap: calc(24 * var(--lc-u));
+  background: rgba(4, 0, 1, 0.56);
+}
+
+.vn-choice {
+  min-width: calc(920 * var(--lc-u));
+  max-width: calc(1560 * var(--lc-u));
+  padding: calc(26 * var(--lc-u)) calc(64 * var(--lc-u));
+  border-style: solid;
+  border-width: calc(22 * var(--lc-u));
+  border-color: transparent;
+  border-radius: 0;
+  border-image-source: var(--vn-stage-skin-popup-btn);
+  border-image-slice: 34 fill;
+  border-image-repeat: stretch;
+  background-color: transparent;
+  color: var(--vn-stage-choice-text);
+  font-family: var(--vn-stage-font);
+  font-size: calc(40 * var(--lc-u));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  text-shadow: 0 2px 4px #040001;
+  transition: filter 0.14s ease, transform 0.14s ease, color 0.14s ease;
+}
+
+.vn-choice:hover:not(:disabled),
+.vn-choice:focus-visible:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: #fddcb4;
+  filter: drop-shadow(0 0 calc(14 * var(--lc-u)) rgba(248, 176, 48, 0.65)) brightness(1.16);
+  transform: scale(1.015);
+}
+
+.vn-choice-timer {
+  color: #f8c200;
+  font-size: calc(34 * var(--lc-u));
+  font-weight: 700;
+  text-shadow: 0 2px 6px #040001;
+}
+
+/* ---- 通用弹窗 / 历史记录 / 菜单 / 设置：原版 LogPopup 视觉（#040001C8 + Popup_01_11 + 车头水印） ---- */
+.vn-screen {
+  background-color: rgba(4, 0, 1, 0.84);
+  color: #ebcaa2;
+  font-family: var(--vn-stage-font);
+}
+
+.vn-screen::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: var(--vn-stage-skin-logo);
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: min(44vh, 380px) auto;
+  opacity: 0.14;
+  pointer-events: none;
+}
+
+.vn-screen > * {
+  position: relative;
+  z-index: 1;
+}
+
+.vn-screen h1,
+.vn-screen h2 {
+  color: #ebcaa2;
+  letter-spacing: 0.16em;
+  text-shadow: 0 2px 6px #040001;
+}
+
+.vn-history-list {
+  padding: 20px 24px;
+  border-style: solid;
+  border-width: 20px;
+  border-color: transparent;
+  border-image-source: var(--vn-stage-skin-popup-panel);
+  border-image-slice: 36 fill;
+  border-image-repeat: stretch;
+  background: transparent;
+}
+
+.vn-history-entry {
+  border-radius: 0;
+  background: rgba(16, 12, 10, 0.55);
+  border: 0;
+  border-bottom: 1px solid rgba(161, 106, 59, 0.35);
+  border-left: 3px solid #a16a3b;
+  color: #ebcaa2;
+  padding: 14px 18px;
+}
+
+.vn-history-speaker {
+  color: #fddcb4;
+  font-weight: 700;
+}
+
+/* ---- 历史记录弹窗：1:1 还原原版 LogPopup（三吊链 + 标题铭牌 + 暗红网点外框 + 米褐横纹纸面 + 七边形头像 + 米色确认键） ---- */
+.vn-history-screen {
+  background-color: rgba(4, 0, 1, 0.78);
+  padding: 0;
+  gap: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* 顶部三条垂吊黄铜锁链（左 / 中 / 右） */
+.vn-history-screen::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(82vw, 1140px);
+  height: 30vh;
+  transform: translateX(-50%);
+  opacity: 1;
+  background-image:
+    var(--vn-stage-skin-log-chain),
+    var(--vn-stage-skin-log-chain),
+    var(--vn-stage-skin-log-chain);
+  background-repeat: repeat-y;
+  background-position:
+    calc(50% - min(18vw, 250px)) top,
+    50% top,
+    calc(50% + min(18vw, 250px)) top;
+  background-size: 24px auto;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* 外框底座：暗红网点切角铁框（popup_bg_large，位于标题铭牌下方） */
+.vn-history-screen::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 55%;
+  width: min(76vw, 1180px);
+  height: min(64vh, 630px);
+  transform: translate(-50%, -50%);
+  border-style: solid;
+  border-width: 24px;
+  border-color: transparent;
+  border-image-source: var(--vn-stage-skin-log-frame);
+  border-image-slice: 20 fill;
+  border-image-repeat: stretch;
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.85);
+  pointer-events: none;
+  z-index: 1;
+}
+
+/* 顶部「历史记录」铜框铭牌（悬于外框上方，由中链吊挂） */
+.vn-history-screen h2 {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: min(26vw, 340px);
+  height: 54px;
+  margin: -14px 0 38px;
+  padding: 0 42px;
+  background: var(--vn-stage-skin-log-title) center / 100% 100% no-repeat;
+  color: #ebcaa2;
+  font-size: clamp(20px, 1.8vw, 28px);
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-shadow: 0 2px 4px #040001;
+}
+
+/* 内框滚动纸面：米褐横纹（popup_inner_panel_light）+ 居中七宗罪车头水印 */
+.vn-history-screen .vn-history-list {
+  position: relative;
+  z-index: 3;
+  box-sizing: border-box;
+  width: min(71vw, 1100px);
+  height: min(46vh, 440px);
+  max-height: min(46vh, 440px);
+  margin: 0;
+  padding: 18px 28px 18px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  border: 3px solid #16110c;
+  border-image: none;
+  box-shadow:
+    inset 0 0 28px rgba(24, 15, 8, 0.45),
+    0 0 0 2px rgba(124, 94, 53, 0.65);
+  background-color: #bfa990;
+  background-image:
+    linear-gradient(rgba(191, 169, 144, 0.72), rgba(191, 169, 144, 0.72)),
+    var(--vn-stage-skin-logo),
+    var(--vn-stage-skin-log-paper);
+  background-repeat: no-repeat, no-repeat, no-repeat;
+  background-position: center center, center center, center center;
+  background-size: 100% 100%, min(34vh, 280px) auto, 100% 100%;
+  background-attachment: scroll, scroll, scroll;
+  background-blend-mode: lighten, multiply, normal;
+}
+
+.vn-history-screen .vn-history-empty {
+  margin: auto;
+  color: #3d2c1e;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+.vn-history-screen .vn-history-entry {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  min-height: 92px;
+  padding: 14px 16px;
+  background: transparent;
+  border: 0;
+  border-bottom: 1.5px solid rgba(20, 12, 6, 0.48);
+  color: #16100a;
+  font-size: clamp(16px, 1.35vw, 22px);
+  line-height: 1.55;
+}
+
+.vn-history-screen .vn-history-entry:last-child {
+  border-bottom: 0;
+}
+
+.vn-history-screen .vn-history-entry.vn-history-narration {
+  padding-left: 128px;
+}
+
+.vn-history-screen .vn-history-actor {
+  flex: 0 0 96px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+}
+
+/* 七边形角色头像框（log_popup_portrait） */
+.vn-history-screen .vn-history-avatar {
+  position: relative;
+  display: block;
+  width: 72px;
+  height: 70px;
+  background-color: var(--vn-history-actor-color, #3c3c3c);
+  clip-path: polygon(28% 3%, 72% 3%, 97% 35%, 88% 80%, 50% 97%, 12% 80%, 3% 35%);
+  overflow: hidden;
+}
+
+.vn-history-screen .vn-history-avatar img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center top;
+}
+
+.vn-history-screen .vn-history-avatar::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--vn-stage-skin-log-portrait) center / 100% 100% no-repeat;
+  pointer-events: none;
+}
+
+.vn-history-screen .vn-history-speaker {
+  margin: 0;
+  color: #16100a;
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.vn-history-screen .vn-history-text {
+  flex: 1 1 auto;
+  color: #16100a;
+  font-weight: 600;
+}
+
+.vn-history-screen .vn-history-voice {
+  flex: 0 0 auto;
+  border-width: 10px;
+  border-image-source: var(--vn-stage-skin-log-btn);
+  border-image-slice: 30 fill;
+  color: #040001;
+  text-shadow: none;
+  padding: 2px 10px;
+  font-size: 13px;
+}
+
+/* 底部米色「确认 / 返回」按钮（popup_button） */
+.vn-history-screen .vn-close {
+  position: relative;
+  z-index: 3;
+  margin-top: 14px;
+  min-width: 240px;
+  padding: 6px 32px;
+  border-style: solid;
+  border-width: 10px;
+  border-color: transparent;
+  border-image-source: var(--vn-stage-skin-log-btn);
+  border-image-slice: 30 fill;
+  border-image-repeat: stretch;
+  background: transparent;
+  color: #040001;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-shadow: none;
+}
+
+.vn-history-screen .vn-close:hover:not(:disabled),
+.vn-history-screen .vn-close:focus-visible:not(:disabled) {
+  color: #040001;
+  filter: drop-shadow(0 0 10px rgba(248, 176, 48, 0.7)) brightness(1.08);
+}
+
+.vn-history-screen .vn-history-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.vn-history-screen .vn-history-list::-webkit-scrollbar-track {
+  background: rgba(90, 61, 36, 0.65);
+}
+
+.vn-history-screen .vn-history-list::-webkit-scrollbar-thumb {
+  background: #ebcaa2;
+  border: 1px solid #4a331d;
+}
+
+.vn-slot {
+  border-radius: 0;
+  border: 1px solid #7c5e35;
+  background: rgba(18, 14, 11, 0.88);
+  color: #ebcaa2;
+}
+
+.vn-button,
+.vn-menu-button {
+  border-style: solid;
+  border-width: 14px;
+  border-color: transparent;
+  border-radius: 0;
+  border-image-source: var(--vn-stage-skin-popup-btn);
+  border-image-slice: 34 fill;
+  border-image-repeat: stretch;
+  background-color: transparent;
+  color: #ebcaa2;
+  font-weight: 700;
+  padding: 4px 20px;
+  text-shadow: 0 1px 3px #040001;
+}
+
+.vn-button:hover:not(:disabled),
+.vn-menu-button:hover:not(:disabled),
+.vn-button:focus-visible:not(:disabled),
+.vn-menu-button:focus-visible:not(:disabled) {
+  background: transparent;
+  border-color: transparent;
+  color: #fddcb4;
+  filter: drop-shadow(0 0 10px rgba(248, 176, 48, 0.55)) brightness(1.15);
+}
+
+.vn-input-prompt {
+  z-index: 6;
+  background: rgba(20, 16, 13, 0.94);
+  border: 1px solid #7c5e35;
+  border-radius: 0;
+  color: #ebcaa2;
+}
+
+/* ---- 标题画面：深黑工业档案风 ---- */
+.vn-title-background {
+  background-color: #040001;
+  background-image:
+    radial-gradient(ellipse 68% 60% at 50% 50%, rgba(124, 94, 53, 0.14) 0%, rgba(4, 0, 1, 0.92) 85%),
+    var(--vn-scene-background, none);
+}
+
+.vn-title-name {
+  color: #fddcb4;
+  letter-spacing: 0.04em;
+  text-shadow: 0 3px 14px #040001;
+}
+
+.vn-title-meta {
+  color: #a88459;
+}
+
+/* 原版 LogPopup 滚动条：底轨 #A16A3B + 滑块 #EBCAA2 */
+::-webkit-scrollbar {
+  width: 8px;
+}
+
+::-webkit-scrollbar-track {
+  background: rgba(161, 106, 59, 0.28);
+}
+
+::-webkit-scrollbar-thumb {
+  background: #ebcaa2;
+  border-radius: 0;
+}

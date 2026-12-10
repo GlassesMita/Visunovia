@@ -1,6 +1,13 @@
 import MarkdownIt from 'markdown-it'
 
 const markdownRenderer = new MarkdownIt({
+  breaks: false,
+  html: false,
+  linkify: true,
+  typographer: true,
+})
+
+const blockMarkdownRenderer = new MarkdownIt({
   breaks: true,
   html: true,
   linkify: true,
@@ -8,6 +15,7 @@ const markdownRenderer = new MarkdownIt({
 })
 
 markdownRenderer.enable(['table', 'strikethrough'])
+blockMarkdownRenderer.enable(['table', 'strikethrough'])
 markdownRenderer.inline.ruler.before('link', 'visunovia_ruby_annotation', createRubyAnnotationRule())
 markdownRenderer.inline.ruler.before('link', 'visunovia_inside_annotation', createInsideAnnotationRule())
 markdownRenderer.inline.ruler.before('emphasis', 'visunovia_mark', createSimpleInlineRule('==', 'mark'))
@@ -15,10 +23,13 @@ markdownRenderer.inline.ruler.before('emphasis', 'visunovia_underline', createSi
 
 export function renderDialogueMarkdown(value: string, visibleLimit = Number.POSITIVE_INFINITY) {
   const rendered = renderDialogueInlineMarkup(normalizeDialogueEscapes(value), visibleLimit)
-  return markdownRenderer
+  return blockMarkdownRenderer
     .render(rendered.html)
     .replace(/<br\s*\/?>\s*\n/gi, '<br />')
 }
+
+/** 换行占位符：内联渲染（html:false 会转义 <br>）期间用它占位，渲染完成后替换回 <br /> */
+const LINE_BREAK_PLACEHOLDER = '\uE000'
 
 export function renderDialogueInlineMarkup(value: string, visibleLimit = Number.POSITIVE_INFINITY) {
   const initialRemaining = Number.isFinite(visibleLimit) ? visibleLimit : Number.MAX_SAFE_INTEGER
@@ -29,9 +40,9 @@ export function renderDialogueInlineMarkup(value: string, visibleLimit = Number.
 export function normalizeDialogueEscapes(value: string) {
   return value.replace(/\\([nrt\\])/g, (_, escaped: string) => {
     const replacements: Record<string, string> = {
-      n: '<br />',
+      n: LINE_BREAK_PLACEHOLDER,
       r: '',
-      t: '&emsp;',
+      t: '\u2003',
       '\\': '\\',
     }
     return replacements[escaped] ?? escaped
@@ -150,7 +161,7 @@ function renderInlineSegment(value: string, state: { remaining: number }) {
 
   const flushPlain = () => {
     if (!plain) return
-    output += markdownRenderer.renderInline(plain)
+    output += markdownRenderer.renderInline(plain).replace(new RegExp(LINE_BREAK_PLACEHOLDER, 'g'), '<br />')
     plain = ''
   }
 
@@ -182,11 +193,18 @@ function renderInlineSegment(value: string, state: { remaining: number }) {
 }
 
 function parseSimpleMarkup(value: string, start: number, state: { remaining: number }) {
-  const config = value.startsWith('==', start)
-    ? { marker: '==', tag: 'mark' }
-    : value.startsWith('++', start)
-      ? { marker: '++', tag: 'u' }
-      : null
+  // 匹配顺序重要：双字符标记必须在单字符之前（** 先于 *）
+  const config = value.startsWith('**', start)
+    ? { marker: '**', tag: 'strong' }
+    : value.startsWith('==', start)
+      ? { marker: '==', tag: 'mark' }
+      : value.startsWith('++', start)
+        ? { marker: '++', tag: 'u' }
+        : value.startsWith('~~', start)
+          ? { marker: '~~', tag: 'del' }
+          : value.startsWith('*', start)
+            ? { marker: '*', tag: 'em' }
+            : null
   if (!config) return null
 
   const contentStart = start + config.marker.length

@@ -2,16 +2,16 @@
   <div class="inspector-panel">
     <!-- 无选中节点时的空状态 -->
     <div v-if="!selectedNode" class="empty-state">
-      <div class="empty-icon">📋</div>
+      <ClipboardList class="empty-icon" :size="30" aria-hidden="true" />
       <p>{{ t('common.noSelection') || 'No Selection' }}</p>
       <span class="empty-hint">{{ t('inspector.hint') || 'Select a node to view properties' }}</span>
     </div>
 
     <!-- 选中节点时显示属性检查器 -->
-    <div v-else class="node-inspector" @keydown.tab.prevent="handleInspectorTab">
+    <div v-else class="node-inspector">
       <!-- 节点标题栏 -->
       <div class="node-header">
-        <span class="node-type-icon">{{ getNodeIcon(selectedNode.type) }}</span>
+        <component :is="getNodeIcon(selectedNode.type)" class="node-type-icon" :size="16" aria-hidden="true" />
         <h3>{{ getNodeTitle(selectedNode.type) }}</h3>
         <span class="node-id">{{ selectedNode.id.slice(0, 8) }}...</span>
       </div>
@@ -19,7 +19,7 @@
       <!-- EventNode 子类型选择器（9种事件类型） -->
       <div v-if="selectedNode.type === 'EventNode'" class="property-group subtype-selector">
         <label>
-          <span class="label-icon">⚡</span>
+          <Zap class="label-icon" :size="13" aria-hidden="true" />
           {{ t('props.subType') || 'Event Type' }}
         </label>
         <select 
@@ -40,7 +40,7 @@
       <!-- LogicNode 子类型选择器（3种逻辑类型） -->
       <div v-if="selectedNode.type === 'LogicNode'" class="property-group subtype-selector">
         <label>
-          <span class="label-icon">🔧</span>
+          <Wrench class="label-icon" :size="13" aria-hidden="true" />
           {{ t('props.subType') || 'Logic Type' }}
         </label>
         <select 
@@ -68,7 +68,9 @@
               <strong>{{ t('characterControl.preview') || 'Stage Preview' }}</strong>
               <span>{{ modifiedCharacterControls.length }} {{ t('characterControl.modifiedSlots') || 'modified slots' }}</span>
             </div>
-            <button type="button" class="character-manager-btn" title="打开角色管理器" @click="uiStore.openCharacterManager()">👥</button>
+            <button type="button" class="character-manager-btn" :title="characterManagerLabel" :aria-label="characterManagerLabel" @click="uiStore.openCharacterManager()">
+              <Users :size="15" aria-hidden="true" />
+            </button>
           </div>
 
           <div class="character-stage-preview" aria-label="角色控制预览">
@@ -153,15 +155,19 @@
                       {{ character.name }} ({{ character.displayId || character.id }})
                     </option>
                   </select>
-                  <button class="character-manager-btn" type="button" title="打开角色管理器" @click="uiStore.openCharacterManager()">👥</button>
+                  <button class="character-manager-btn" type="button" :title="characterManagerLabel" :aria-label="characterManagerLabel" @click="uiStore.openCharacterManager()">
+                    <Users :size="15" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
 
               <div v-if="activeCharacterSlot !== '6' && shouldShowSpritePicker(activeCharacterControl.mode)" class="property-group">
                 <label>{{ t('characterControl.sprite') || 'Sprite' }}</label>
-                <div class="resource-input-wrapper">
+                <div class="resource-input-wrapper" v-bind="characterAssetDropTarget('sprite')">
                   <input class="prop-input prop-resource prop-readonly" type="text" readonly :value="activeCharacterControl.sprite" @click="handleCharacterControlResourceBrowse('sprite')" />
-                  <button class="browse-btn" type="button" @click="handleCharacterControlResourceBrowse('sprite')">📂</button>
+                  <button class="browse-btn" type="button" :title="browseLabel" :aria-label="browseLabel" @click="handleCharacterControlResourceBrowse('sprite')">
+                    <FolderOpen :size="15" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
 
@@ -205,7 +211,9 @@
                         {{ expression.name || expression.id }}
                       </option>
                     </select>
-                    <button class="character-manager-btn" type="button" title="打开表情管理器" @click="uiStore.openExpressionManager()">✨</button>
+                    <button class="character-manager-btn" type="button" :title="expressionManagerLabel" :aria-label="expressionManagerLabel" @click="uiStore.openExpressionManager()">
+                      <Smile :size="15" aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
                 <div class="character-control-grid">
@@ -227,16 +235,20 @@
                 </div>
                 <div class="property-group">
                   <label>Balloon 基底图像</label>
-                  <div class="resource-input-wrapper">
+                  <div class="resource-input-wrapper" v-bind="characterAssetDropTarget('expressionBalloon')">
                     <input class="prop-input prop-resource prop-readonly" type="text" readonly :value="activeCharacterControl.expressionBalloon" @click="handleCharacterControlResourceBrowse('expressionBalloon')" />
-                    <button class="browse-btn" type="button" @click="handleCharacterControlResourceBrowse('expressionBalloon')">📂</button>
+                    <button class="browse-btn" type="button" :title="browseLabel" :aria-label="browseLabel" @click="handleCharacterControlResourceBrowse('expressionBalloon')">
+                      <FolderOpen :size="15" aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
                 <div class="property-group">
                   <label>内部情绪图像</label>
-                  <div class="resource-input-wrapper">
+                  <div class="resource-input-wrapper" v-bind="characterAssetDropTarget('expressionIcon')">
                     <input class="prop-input prop-resource prop-readonly" type="text" readonly :value="activeCharacterControl.expressionIcon" @click="handleCharacterControlResourceBrowse('expressionIcon')" />
-                    <button class="browse-btn" type="button" @click="handleCharacterControlResourceBrowse('expressionIcon')">📂</button>
+                    <button class="browse-btn" type="button" :title="browseLabel" :aria-label="browseLabel" @click="handleCharacterControlResourceBrowse('expressionIcon')">
+                      <FolderOpen :size="15" aria-hidden="true" />
+                    </button>
                   </div>
                 </div>
               </div>
@@ -260,9 +272,11 @@
 
               <div class="property-group">
                 <label>{{ t('characterControl.sfx') || 'Sound Effect' }}</label>
-                <div class="resource-input-wrapper">
+                <div class="resource-input-wrapper" v-bind="characterAssetDropTarget('sfx')">
                   <input class="prop-input prop-resource prop-readonly" type="text" readonly :value="activeCharacterControl.sfx" @click="handleCharacterControlResourceBrowse('sfx')" />
-                  <button class="browse-btn" type="button" @click="handleCharacterControlResourceBrowse('sfx')">📂</button>
+                  <button class="browse-btn" type="button" :title="browseLabel" :aria-label="browseLabel" @click="handleCharacterControlResourceBrowse('sfx')">
+                    <FolderOpen :size="15" aria-hidden="true" />
+                  </button>
                 </div>
               </div>
             </template>
@@ -271,9 +285,10 @@
 
         <div v-else-if="selectedNode.type === 'DialogueNode'" class="dialogue-preview-toolbar">
           <div class="dialogue-preview-title">文本预览</div>
-          <div class="dialogue-preview-box">
+          <div class="dialogue-preview-box" :class="{ '--empty': !getPropertyValue('text') }">
             <span v-if="dialoguePreviewSpeaker" class="dialogue-preview-speaker">{{ dialoguePreviewSpeaker }}</span>
-            <span class="dialogue-preview-text markdown-body" v-html="renderSafeMarkdown(getPropertyValue('text') || '')"></span>
+            <div v-if="getPropertyValue('text')" class="dialogue-preview-text markdown-rendered" v-html="renderSafeMarkdown(getPropertyValue('text') || '')"></div>
+            <div v-else class="dialogue-preview-placeholder">{{ t('dialogue.previewEmpty', '填写对话文本后在此预览') }}</div>
           </div>
         </div>
         
@@ -281,6 +296,7 @@
           v-for="prop in dynamicProperties" 
           :key="prop.name"
           class="property-group"
+          :class="{ 'property-group-inline': prop.type !== 'string' }"
           v-show="selectedNode.type !== 'CharacterControlNode' && shouldShowProperty(prop.name)"
         >
           <label :title="getPropertyDescription(prop.name)">
@@ -293,6 +309,16 @@
             :model-value="getPropertyValue(prop.name) || ''"
             @update:model-value="updateProperty(prop.name, $event)"
           />
+          <div
+            v-if="prop.type === 'string' && selectedNode.type === 'CustomEventNode' && prop.name === 'code'"
+            class="script-syntax-hint"
+          >
+            <div>每行一条调用，以分号结尾。示例：</div>
+            <div class="script-syntax-example">System.Toast("章节完成", "第一幕到此结束");</div>
+            <div class="script-syntax-example">System.PowerShell("Get-Date");</div>
+            <div class="script-syntax-example">Event.PlayBgm("Assets/Musics/theme.mp3", 0.8, true);</div>
+            <div>System.* 仅在 Electron 桌面端预览时执行。</div>
+          </div>
           <input 
             v-else-if="prop.type === 'string'"
             type="text"
@@ -303,7 +329,7 @@
           />
           <div
             v-if="prop.type === 'string' && selectedNode.type !== 'CustomEventNode' && getPropertyValue(prop.name)"
-            class="markdown-preview"
+            class="markdown-preview markdown-rendered"
             v-html="renderSafeMarkdown(getPropertyValue(prop.name))"
           />
           
@@ -344,7 +370,7 @@
               :key="opt.value"
               :value="opt.value"
             >
-              {{ opt.label }}
+              {{ getOptionLabel(prop.name, opt) }}
             </option>
           </select>
 
@@ -364,11 +390,13 @@
                 {{ character.name }} ({{ character.displayId || character.id }})
               </option>
             </select>
-            <button class="character-manager-btn" type="button" title="打开角色管理器" @click="uiStore.openCharacterManager()">👥</button>
+            <button class="character-manager-btn" type="button" :title="characterManagerLabel" :aria-label="characterManagerLabel" @click="uiStore.openCharacterManager()">
+              <Users :size="15" aria-hidden="true" />
+            </button>
           </div>
           
           <!-- Resource 类型 → Unity ObjectField 风格只读输入框 + 浏览按钮 -->
-          <div v-else-if="prop.type === 'resource'" class="resource-input-wrapper">
+          <div v-else-if="prop.type === 'resource'" class="resource-input-wrapper" v-bind="assetDropTarget(prop.name)">
             <input 
               type="text"
               readonly
@@ -379,10 +407,12 @@
             />
             <button 
               class="browse-btn"
-              :title="t('common.browse') || 'Browse'"
+              type="button"
+              :title="browseLabel"
+              :aria-label="browseLabel"
               @click="handleResourceBrowse(prop.name)"
             >
-              📂
+              <FolderOpen :size="15" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -419,8 +449,10 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ClipboardList, FolderOpen, Smile, Users, Wrench, Zap } from 'lucide-vue-next'
 import DOMPurify from 'dompurify'
+import { getNodeIcon } from '@/baklava/nodeIcons'
 import { useLocalization } from '@/composables/useLocalization'
 import { useEditorStore } from '@/stores/useEditorStore'
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
@@ -440,11 +472,14 @@ import ResourcePickerModal from '@/components/modals/ResourcePickerModal.vue'
 import CSharpScriptEditor from '@/components/CSharpScriptEditor.vue'
 import { RESOURCE_TYPE_EXTENSIONS, type ResourceType } from '@/stores/useResourceRegistry'
 import { getEntries, type DirEntry } from '@/api/fileBrowser'
-import { getCurrentProject } from '@/api/projectApi'
+import { getCurrentProject, getProjectScenes, type SceneListItem } from '@/api/projectApi'
 import { renderDialogueMarkdown } from '@/utils/dialogueMarkdown'
 import { resolveAssetUrl } from '@/utils/assetPaths'
+import { joinProjectPath } from '@/utils/paths'
+import { isProjectAssetDrag, readProjectAssetDrag, type ProjectAssetKind } from '@/utils/projectAssetDrag'
 
 type CharacterControlMode = 'none' | 'show' | 'hide' | 'update' | 'move' | 'rotate180' | 'moveReturn' | 'exitLeft' | 'exitRight' | 'shakeFallExit' | 'expression'
+type CharacterAssetField = 'sprite' | 'sfx' | 'expressionBalloon' | 'expressionIcon'
 
 type CharacterControlEntry = {
   slot: string
@@ -470,6 +505,9 @@ type CharacterControlEntry = {
 }
 
 const { t } = useLocalization()
+const browseLabel = computed(() => t('common.browse', '浏览'))
+const characterManagerLabel = computed(() => t('characterManager.title', '角色管理器'))
+const expressionManagerLabel = computed(() => t('expressionManager.title', '表情管理器'))
 const editorStore = useEditorStore()
 const nodeGraphStore = useNodeGraphStore()
 const characterStore = useCharacterStore()
@@ -481,13 +519,61 @@ const currentResourcePropName = ref('')
 const currentResourceType = ref<ResourceType>('image')
 const currentResourceFiles = ref<Array<{ name: string; path?: string }>>([])
 const currentCharacterControlResourceSlot = ref('')
+const activeAssetDropField = ref('')
 
-const selectedNode = computed(() => editorStore.selectedNode)
+const AUDIO_ASSET_KINDS: readonly ProjectAssetKind[] = ['audio']
+const RESOURCE_FIELD_ASSET_KINDS: Partial<Record<string, readonly ProjectAssetKind[]>> = {
+  imagePath: ['image', 'video'],
+  moviePath: ['video'],
+  bgmPath: AUDIO_ASSET_KINDS,
+  modPath: AUDIO_ASSET_KINDS,
+  sfxPath: AUDIO_ASSET_KINDS,
+  voicePath: AUDIO_ASSET_KINDS,
+  sprite: ['image'],
+  sfx: AUDIO_ASSET_KINDS,
+  expressionBalloon: ['image'],
+  expressionIcon: ['image'],
+}
+
+const selectedNode = computed(() => {
+  const selectedNodeId = editorStore.selectedNodeId
+  if (!selectedNodeId) return null
+
+  const graphNode = nodeGraphStore.editor?.graph.nodes.find(node => node.id === selectedNodeId) as any
+  if (graphNode) {
+    return {
+      id: graphNode.id,
+      type: graphNode.type,
+      position: graphNode.position,
+      subType: graphNode.inputs?.subType?.value,
+      data: Object.fromEntries(
+        Object.entries(graphNode.inputs || {})
+          .filter(([, input]: any) => input?.value !== undefined)
+          .map(([name, input]: [string, any]) => [name, input.value])
+      ),
+    }
+  }
+
+  return editorStore.selectedNode
+})
 
 const eventSubType = ref<EventType>(EventType.PlayBGM)
 const logicSubType = ref<LogicType>(LogicType.SetVariable)
 const activeCharacterSlot = ref('1')
 const characterControlSlots = ['1', '2', '3', '4', '5', '6']
+const projectScenes = ref<SceneListItem[]>([])
+
+async function loadProjectScenes() {
+  try {
+    const currentProject = await getCurrentProject()
+    projectScenes.value = currentProject.data?.projectPath
+      ? await getProjectScenes(currentProject.data.projectPath)
+      : []
+  } catch (error) {
+    projectScenes.value = []
+    console.warn('[InspectorPanel] Failed to load scenes:', error)
+  }
+}
 
 onMounted(() => {
   characterStore.load().catch(error => {
@@ -496,6 +582,16 @@ onMounted(() => {
   expressionStore.load().catch(error => {
     console.warn('[InspectorPanel] Failed to load expressions:', error)
   })
+  loadProjectScenes()
+  window.addEventListener('visunovia:project-changed', loadProjectScenes)
+  window.addEventListener('visunovia:scene-list-changed', loadProjectScenes)
+  window.addEventListener('dragend', clearAssetDropHighlight)
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('visunovia:project-changed', loadProjectScenes)
+  window.removeEventListener('visunovia:scene-list-changed', loadProjectScenes)
+  window.removeEventListener('dragend', clearAssetDropHighlight)
 })
 
 // 判断是否为特殊节点（仅 StartNode 无额外属性，EndNode 有 eventType/sceneId 需要编辑）
@@ -508,10 +604,11 @@ const isSpecialNode = computed(() => {
 watch(selectedNode, (node) => {
   if (!node) return
   
+  const nodeRecord = node as unknown as { subType?: string; data?: { subType?: string } }
   if (node.type === 'EventNode') {
-    eventSubType.value = node.subType || node.data?.subType || EventType.PlayBGM
+    eventSubType.value = (nodeRecord.subType || nodeRecord.data?.subType || EventType.PlayBGM) as EventType
   } else if (node.type === 'LogicNode') {
-    logicSubType.value = node.subType || node.data?.subType || LogicType.SetVariable
+    logicSubType.value = (nodeRecord.subType || nodeRecord.data?.subType || LogicType.SetVariable) as LogicType
   }
 }, { immediate: true })
 
@@ -539,15 +636,19 @@ const dynamicProperties = computed((): PropertyConfig[] => {
         type: 'select',
         defaultValue: 'end_game',
         options: [
-          { value: 'end_game', label: '结束游戏' },
-          { value: 'return_to_menu', label: '返回主菜单' },
-          { value: 'jump_to_scene', label: '跳转场景' },
+          { value: 'end_game', label: t('endEvent.endGame', 'End Game') },
+          { value: 'return_to_menu', label: t('endEvent.returnToMenu', 'Return to Main Menu') },
+          { value: 'jump_to_scene', label: t('endEvent.jumpToScene', 'Jump to Scene') },
         ],
       },
       {
         name: 'sceneId',
-        type: 'string',
+        type: 'select',
         defaultValue: '',
+        options: [
+          { value: '', label: t('endEvent.sceneId', 'Select Scene') },
+          ...projectScenes.value.map(scene => ({ value: scene.id, label: scene.id })),
+        ],
       },
     ],
     DialogueNode: [
@@ -555,26 +656,18 @@ const dynamicProperties = computed((): PropertyConfig[] => {
         name: 'speakerSlot',
         type: 'select',
         defaultValue: '',
-        label: '说话角色槽位',
+        label: t('dialogue.speakerSlot', 'Speaker Slot'),
         options: [
-          { value: '', label: '无说话角色' },
-          { value: '1', label: '角色 1' },
-          { value: '2', label: '角色 2' },
-          { value: '3', label: '角色 3' },
-          { value: '4', label: '角色 4' },
-          { value: '5', label: '角色 5' },
-          { value: '6', label: '角色 6' },
-          { value: 'all', label: '全员' },
+          { value: '', label: t('dialogue.speakerSlot.none', 'No Speaker') },
+          ...[1, 2, 3, 4, 5, 6].map(slot => ({ value: String(slot), label: `${t('characterControl.slot', 'Character Slot')} ${slot}` })),
+          { value: 'all', label: t('dialogue.speakerSlot.all', 'All Members') },
         ],
       },
-      { name: 'unmanagedCharacter', type: 'string', defaultValue: '', label: 'Slot 6 角色名' },
-      { name: 'text', type: 'string', defaultValue: '', label: '输入内容' },
-      { name: 'voiceCount', type: 'number', defaultValue: 1, label: '语音数量' },
-      { name: 'voice1', type: 'resource', defaultValue: '', label: '语音 1' },
-      { name: 'voice2', type: 'resource', defaultValue: '', label: '语音 2' },
-      { name: 'voice3', type: 'resource', defaultValue: '', label: '语音 3' },
-      { name: 'voice4', type: 'resource', defaultValue: '', label: '语音 4' },
-      { name: 'voice5', type: 'resource', defaultValue: '', label: '语音 5' },
+      { name: 'unmanagedCharacter', type: 'string', defaultValue: '', label: t('characterControl.unmanagedCharacter', 'Slot 6 Character Name') },
+      { name: 'speakerEmotion', type: 'string', defaultValue: '', label: t('dialogue.speakerEmotion', '表情（差分）') },
+      { name: 'text', type: 'string', defaultValue: '', label: t('props.text', 'Text') },
+      { name: 'voiceCount', type: 'number', defaultValue: 1, label: t('dialogue.voiceCount', 'Voice Count') },
+      ...[1, 2, 3, 4, 5].map(slot => ({ name: `voice${slot}`, type: 'resource' as const, defaultValue: '', label: `${t('resourceTypes.voice', 'Voice')} ${slot}` })),
     ],
     CharacterControlNode: [
       { name: 'character', type: 'character', defaultValue: '', label: 'CharacterID' },
@@ -675,6 +768,7 @@ const dynamicProperties = computed((): PropertyConfig[] => {
       { name: 'options', type: 'string', defaultValue: '' },
     ],
     CustomEventNode: [
+      { name: 'vnScript', type: 'string', defaultValue: '', label: 'VNScript (VNScripts/Example.vnscript)' },
       { name: 'code', type: 'string', defaultValue: '', label: 'Code' },
     ],
   }
@@ -923,29 +1017,101 @@ function getNodeTitle(type: string): string {
     CharacterControlNode: 'nodes.characterControl',
     BranchNode: 'nodes.branch',
     LogicNode: 'nodes.logic',
+    ChoiceNode: 'nodes.choice',
+    LabelNode: 'nodes.label',
+    JumpNode: 'nodes.jump',
+    InputNode: 'nodes.input',
+    RandomNode: 'nodes.random',
+    ResourceNode: 'nodes.resources',
+    CustomEventNode: 'nodes.customEvent',
   }
   return t(titleKeys[type] || type)
 }
 
-function getNodeIcon(type: string): string {
-  const icons: Record<string, string> = {
-    StartNode: '▶️',
-    EndNode: '⏹️',
-    EventNode: '⚡',
-    DialogueNode: '💬',
-    CharacterControlNode: '🎭',
-    BranchNode: '❓',
-    LogicNode: '🔧',
-  }
-  return icons[type] || '📦'
-}
-
 function getPropertyLabel(name: string): string {
+  const propertyLabelKeys: Record<string, string> = {
+    eventType: 'props.subType',
+    sceneId: 'endEvent.sceneId',
+    speakerSlot: 'dialogue.speakerSlot',
+    unmanagedCharacter: 'characterControl.unmanagedCharacter',
+    text: 'props.text',
+    voiceCount: 'dialogue.voiceCount',
+    character: 'eventProps.characterId',
+    slot: 'characterControl.slot',
+    action: 'characterControl.action',
+    sprite: 'characterControl.sprite',
+    sfx: 'characterControl.sfx',
+    fromPosition: 'characterControl.fromPosition',
+    toPosition: 'characterControl.toPosition',
+    position: 'eventProps.position',
+    animation: 'characterControl.animation',
+    duration: 'eventProps.duration',
+    code: 'props.code',
+  }
+  const labelKey = propertyLabelKeys[name]
+  if (labelKey) {
+    const translated = t(labelKey)
+    // 缺少词条时 t() 会原样返回 key，此时继续走可读名称回退
+    if (translated && translated !== labelKey) return translated
+  }
+
   const prop = dynamicProperties.value.find(item => item.name === name)
   if (prop?.label) return prop.label
 
-  const label = t(`properties.${name}`).value
-  return label !== `properties.${name}` ? label : name
+  const label = t(`properties.${name}`)
+  if (label && label !== `properties.${name}`) return label
+  // 避免属性面板里直接暴露 speakerSlot 这类原始字段名
+  return name.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/^./, char => char.toUpperCase())
+}
+
+function getOptionLabel(propertyName: string, option: { value: string; label: string }): string {
+  const optionKeys: Record<string, Record<string, string>> = {
+    eventType: {
+      end_game: 'endEvent.endGame',
+      return_to_menu: 'endEvent.returnToMenu',
+      jump_to_scene: 'endEvent.jumpToScene',
+    },
+    speakerSlot: {
+      '': 'dialogue.speakerSlot.none',
+      all: 'dialogue.speakerSlot.all',
+    },
+    action: {
+      show: 'characterControl.show',
+      hide: 'characterControl.hide',
+      update: 'characterControl.update',
+      move: 'characterControl.move',
+    },
+    fromPosition: {
+      '': 'characterControl.currentPosition',
+      left: 'eventOptions.left',
+      center: 'eventOptions.center',
+      right: 'eventOptions.right',
+    },
+    toPosition: {
+      left: 'eventOptions.left',
+      center: 'eventOptions.center',
+      right: 'eventOptions.right',
+    },
+    position: {
+      left: 'eventOptions.left',
+      center: 'eventOptions.center',
+      right: 'eventOptions.right',
+    },
+    animation: {
+      fade: 'eventOptions.fade',
+      slide: 'eventOptions.slide',
+    },
+  }
+
+  if (propertyName === 'slot' && /^[1-6]$/.test(option.value)) {
+    return `${t('characterControl.slot', 'Character Slot')} ${option.value}`
+  }
+  if (propertyName === 'speakerSlot' && /^[1-6]$/.test(option.value)) {
+    return `${t('characterControl.slot', 'Character Slot')} ${option.value}`
+  }
+
+  const optionKey = optionKeys[propertyName]?.[option.value]
+  return optionKey ? t(optionKey, option.label) : option.label
 }
 
 function getPropertyDescription(_name: string): string {
@@ -954,12 +1120,12 @@ function getPropertyDescription(_name: string): string {
 
 function getPlaceholder(name: string): string {
   const placeholders: Record<string, string> = {
-    speaker: t('properties.speaker').value || 'Speaker name...',
-    text: t('properties.text').value || 'Dialogue text...',
-    varName: t('properties.varName').value || 'Variable name...',
-    value: t('properties.value').value || 'Value...',
-    characterId: t('properties.characterId').value || 'Character ID...',
-    expression: t('properties.expression').value || 'Expression...',
+    speaker: t('properties.speaker', 'Speaker name...'),
+    text: t('properties.text', 'Dialogue text...'),
+    varName: t('properties.varName', 'Variable name...'),
+    value: t('properties.value', 'Value...'),
+    characterId: t('properties.characterId', 'Character ID...'),
+    expression: t('properties.expression', 'Expression...'),
   }
   return placeholders[name] || ''
 }
@@ -968,7 +1134,7 @@ function getPropertyValue(name: string): any {
   const editorNode = nodeGraphStore.editor?.graph.nodes.find(node => node.id === selectedNode.value?.id) as any
   const interfaceValue = editorNode?.inputs?.[name]?.value
   if (interfaceValue !== undefined) return interfaceValue
-  if (name === 'subType') return selectedNode.value?.subType
+  if (name === 'subType') return (selectedNode.value as unknown as { subType?: string })?.subType
   if (!selectedNode.value?.data) return undefined
   return selectedNode.value.data[name]
 }
@@ -986,11 +1152,54 @@ function getDialogueVoiceCount() {
 }
 
 function shouldShowProperty(name: string): boolean {
+  if (selectedNode.value?.type === 'EndNode' && name === 'sceneId') {
+    return getPropertyValue('eventType') === 'jump_to_scene'
+  }
   if (selectedNode.value?.type !== 'DialogueNode') return true
   if (name === 'unmanagedCharacter') return String(getPropertyValue('speakerSlot') || '') === '6'
   const voiceMatch = name.match(/^voice(\d)$/)
   if (voiceMatch) return Number(voiceMatch[1]) <= getDialogueVoiceCount()
   return true
+}
+
+function clearAssetDropHighlight() {
+  activeAssetDropField.value = ''
+}
+
+function assetDropTarget(name: string, assign = (path: string) => updateProperty(name, path)) {
+  const kinds = /^voice[1-5]$/.test(name) ? AUDIO_ASSET_KINDS : RESOURCE_FIELD_ASSET_KINDS[name]
+  if (!kinds || !shouldShowProperty(name)) return {}
+
+  return {
+    'data-resource-field': name,
+    class: { '--asset-drag-over': activeAssetDropField.value === name },
+    onDragover(event: DragEvent) {
+      const transfer = event.dataTransfer
+      if (!transfer || !isProjectAssetDrag(transfer, kinds)) {
+        if (activeAssetDropField.value === name) clearAssetDropHighlight()
+        return
+      }
+      event.preventDefault()
+      transfer.dropEffect = 'copy'
+      activeAssetDropField.value = name
+    },
+    onDragleave(event: DragEvent) {
+      if (event.currentTarget instanceof Node && event.relatedTarget instanceof Node
+        && event.currentTarget.contains(event.relatedTarget)) return
+      if (activeAssetDropField.value === name) clearAssetDropHighlight()
+    },
+    onDrop(event: DragEvent) {
+      clearAssetDropHighlight()
+      const asset = readProjectAssetDrag(event.dataTransfer, kinds)
+      if (!asset) return
+      event.preventDefault()
+      assign(asset.path)
+    },
+  }
+}
+
+function characterAssetDropTarget(name: CharacterAssetField) {
+  return assetDropTarget(name, path => updateCharacterControlField(name, path))
 }
 
 function normalizeNumberProperty(name: string, value: number) {
@@ -1027,24 +1236,11 @@ function updateProperty(name: string, value: any) {
     }
   }
   
-  // 同步到 store（标记为已修改）
-  nodeGraphStore.isDirty = true
-}
-
-function handleInspectorTab(event: KeyboardEvent) {
-  const container = event.currentTarget as HTMLElement
-  const focusable = Array.from(container.querySelectorAll<HTMLElement>(
-    'input:not([disabled]), select:not([disabled]), textarea:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"])'
-  )).filter(el => el.offsetParent !== null)
-
-  if (focusable.length === 0) return
-
-  const currentIndex = focusable.indexOf(document.activeElement as HTMLElement)
-  const nextIndex = event.shiftKey
-    ? (currentIndex <= 0 ? focusable.length - 1 : currentIndex - 1)
-    : (currentIndex < 0 || currentIndex >= focusable.length - 1 ? 0 : currentIndex + 1)
-
-  focusable[nextIndex]?.focus()
+  // 同步到 store（标记为已修改），并在输入停止后把「变更后的状态」压入撤销栈。
+  // 旧实现在这里直接写 isDirty，属性编辑完全不可撤销；且每次击键都压栈会
+  // 在 50 条上限内冲掉真正的结构操作，所以用去抖提交。
+  nodeGraphStore.markDirty()
+  nodeGraphStore.scheduleUndoCommit('Update Property')
 }
 
 function renderSafeMarkdown(value: any): string {
@@ -1076,7 +1272,8 @@ function onEventSubTypeChange() {
   }
 
   nodeGraphStore.syncNodes()
-  nodeGraphStore.isDirty = true
+  nodeGraphStore.markDirty()
+  nodeGraphStore.scheduleUndoCommit('Change Event Subtype')
 }
 
 function onLogicSubTypeChange() {
@@ -1101,7 +1298,8 @@ function onLogicSubTypeChange() {
   }
 
   nodeGraphStore.syncNodes()
-  nodeGraphStore.isDirty = true
+  nodeGraphStore.markDirty()
+  nodeGraphStore.scheduleUndoCommit('Change Logic Subtype')
 }
 
 function getSelectedCharacterProfile() {
@@ -1185,7 +1383,7 @@ async function loadProjectAssetFiles(propName: string, resourceType: ResourceTyp
   }
 
   try {
-    const result = await getEntries(`${root}\\Assets\\${folder}`)
+    const result = await getEntries(joinProjectPath(root, 'Assets', folder))
     const exts = folder === 'Backgrounds' && resourceType === 'image'
       ? Array.from(new Set([...(RESOURCE_TYPE_EXTENSIONS.image || []), ...BACKGROUND_VIDEO_EXTENSIONS]))
       : RESOURCE_TYPE_EXTENSIONS[resourceType] || []
@@ -1245,7 +1443,7 @@ async function loadDialogueVoiceFiles(propName: string) {
   }
 
   try {
-    const result = await getEntries(`${root}\\Assets\\Voices\\${characterId}`)
+    const result = await getEntries(joinProjectPath(root, 'Assets', 'Voices', characterId))
     const voiceExts = RESOURCE_TYPE_EXTENSIONS.voice
     currentResourceFiles.value = toResourcePickerFiles(result.entries)
       .filter(file => voiceExts.includes(file.name.slice(file.name.lastIndexOf('.')).toLowerCase()))
@@ -1264,7 +1462,7 @@ async function loadEmojiResourceFiles() {
   }
 
   try {
-    const result = await getEntries(`${root}\\Assets\\Emoji\\Resources`)
+    const result = await getEntries(joinProjectPath(root, 'Assets', 'Emoji', 'Resources'))
     const imageExts = RESOURCE_TYPE_EXTENSIONS.image
     currentResourceFiles.value = toResourcePickerFiles(result.entries)
       .filter(file => imageExts.includes(file.name.slice(file.name.lastIndexOf('.')).toLowerCase()))
@@ -1321,7 +1519,7 @@ async function handleResourceBrowse(propName: string) {
   showResourcePicker.value = true
 }
 
-async function handleCharacterControlResourceBrowse(propName: 'sprite' | 'sfx' | 'expressionBalloon' | 'expressionIcon') {
+async function handleCharacterControlResourceBrowse(propName: CharacterAssetField) {
   currentResourcePropName.value = propName
   currentCharacterControlResourceSlot.value = activeCharacterSlot.value
   currentResourceFiles.value = []
@@ -1359,7 +1557,7 @@ function onResourcePicked(path: string) {
   flex-direction: column;
   height: 100%;
   overflow-y: auto;
-  background: #252526;
+  background: var(--vn-bg-elevated);
 }
 
 .empty-state {
@@ -1368,13 +1566,12 @@ function onResourcePicked(path: string) {
   align-items: center;
   justify-content: center;
   height: 100%;
-  color: #808080;
+  color: var(--vn-text-muted);
   padding: 24px;
   text-align: center;
 }
 
 .empty-icon {
-  font-size: 36px;
   margin-bottom: 12px;
   opacity: 0.6;
 }
@@ -1382,7 +1579,7 @@ function onResourcePicked(path: string) {
 .empty-state p {
   margin: 0 0 8px;
   font-size: 13px;
-  color: #a0a0a0;
+  color: var(--vn-text-muted);
 }
 
 .empty-hint {
@@ -1391,42 +1588,49 @@ function onResourcePicked(path: string) {
 }
 
 .node-inspector {
-  padding: 12px;
+  padding: 8px 10px 14px;
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 10px;
 }
 
+/* Unity 2021+ Inspector 顶部对象/组件头 */
 .node-header {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding-bottom: 10px;
-  border-bottom: 1px solid #3e3e42;
+  margin: -8px -10px 0;
+  padding: 8px 10px;
+  background: var(--vn-surface);
+  border-bottom: 1px solid var(--vn-divider, var(--vn-border));
 }
 
 .node-type-icon {
-  font-size: 16px;
+  flex-shrink: 0;
+  color: var(--vn-focus-ring, var(--vn-accent));
 }
 
 .node-header h3 {
   margin: 0;
   flex: 1;
-  font-size: 14px;
+  font-size: 12.5px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--vn-text);
 }
 
 .node-id {
+  padding: 1px 5px;
+  border: 1px solid var(--vn-border);
+  background: var(--vn-surface-sunken);
   font-size: 10px;
-  color: #606060;
-  font-family: monospace;
+  color: var(--vn-text-muted);
+  font-family: var(--vn-font-mono, 'Cascadia Mono', Consolas, monospace);
 }
 
 .properties-section {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .dialogue-preview-toolbar {
@@ -1435,49 +1639,56 @@ function onResourcePicked(path: string) {
   z-index: 5;
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  margin-bottom: 8px;
-  padding: 10px;
-  border: 1px solid rgba(96, 165, 250, 0.35);
-  border-radius: 8px;
-  background: linear-gradient(180deg, #172033 0%, #111827 100%);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+  gap: 5px;
+  margin-bottom: 6px;
+  padding: 7px 8px;
+  border: 1px solid var(--vn-border);
+  background: var(--vn-panel-header);
 }
 
 .dialogue-preview-title {
-  color: #93c5fd;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
+  color: var(--vn-text-muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
 }
 
 .dialogue-preview-box {
-  min-height: 54px;
-  padding: 10px 12px;
-  border-radius: 8px;
-  background: rgba(15, 23, 42, 0.92);
-  color: #e5e7eb;
+  min-height: 52px;
+  padding: 9px 11px;
+  background: var(--vn-surface-sunken);
+  border: 1px solid var(--vn-divider, var(--vn-border));
+  color: var(--vn-text);
+  -webkit-text-fill-color: currentColor;
   font-family: Gadugi, "Segoe UI", sans-serif !important;
-  font-size: 18px;
+  font-size: 16px;
   font-weight: 400;
-  line-height: 1.32;
-  text-shadow: 0 2px 6px rgba(0, 0, 0, 0.45);
+  line-height: 1.35;
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.5);
   word-break: break-word;
+}
+
+.dialogue-preview-placeholder {
+  color: var(--vn-text-muted);
+  font-size: 11.5px;
+  font-weight: 400;
 }
 
 .dialogue-preview-speaker {
   display: inline-flex;
   margin-right: 8px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(37, 99, 235, 0.28);
-  color: #bfdbfe;
-  font-size: 12px;
-  font-weight: 700;
+  padding: 1px 7px;
+  background: var(--vn-selection);
+  border: 1px solid color-mix(in oklab, var(--vn-focus-ring, var(--vn-accent)) 55%, var(--vn-border));
+  color: var(--vn-selection-text, #f0f6fc);
+  font-size: 11.5px;
+  font-weight: 600;
 }
 
 .dialogue-preview-text {
   color: rgba(255, 255, 255, 0.94) !important;
+  -webkit-text-fill-color: currentColor !important;
   font: inherit !important;
   line-height: inherit !important;
   white-space: pre-wrap !important;
@@ -1506,7 +1717,7 @@ function onResourcePicked(path: string) {
 .dialogue-preview-text :deep(h5),
 .dialogue-preview-text :deep(h6) {
   margin: 0 0 0.16em !important;
-  color: #ffffff !important;
+  color: var(--vn-text) !important;
   font-family: inherit !important;
   font-weight: 700 !important;
   line-height: 1.08 !important;
@@ -1574,7 +1785,7 @@ function onResourcePicked(path: string) {
 .dialogue-preview-text :deep(.dialog-inside a),
 .dialogue-preview-text :deep(a .dialog-inside),
 .dialogue-preview-text :deep(.dialog-inside a.new) {
-  background-color: #252525 !important;
+  background-color: var(--vn-surface) !important;
   color: rgba(255, 255, 255, 0) !important;
   -webkit-text-fill-color: rgba(255, 255, 255, 0) !important;
   text-shadow: none !important;
@@ -1593,8 +1804,7 @@ function onResourcePicked(path: string) {
 
 .dialogue-preview-box :deep(code) {
   padding: 1px 4px;
-  border-radius: 3px;
-  background: rgba(255, 255, 255, 0.1);
+  background: var(--vn-hover-strong);
 }
 
 .dialogue-preview-box :deep(a) {
@@ -1613,9 +1823,8 @@ function onResourcePicked(path: string) {
   justify-content: space-between;
   gap: 8px;
   padding: 10px;
-  border: 1px solid rgba(168, 85, 247, 0.35);
-  border-radius: 8px;
-  background: linear-gradient(180deg, rgba(88, 28, 135, 0.42), rgba(30, 41, 59, 0.82));
+  border: 1px solid var(--vn-border);
+  background: var(--vn-header-bg);
 }
 
 .character-control-summary div {
@@ -1625,12 +1834,12 @@ function onResourcePicked(path: string) {
 }
 
 .character-control-summary strong {
-  color: #e9d5ff;
+  color: var(--vn-text);
   font-size: 12px;
 }
 
 .character-control-summary span {
-  color: #c4b5fd;
+  color: var(--vn-text-muted);
   font-size: 11px;
 }
 
@@ -1638,9 +1847,8 @@ function onResourcePicked(path: string) {
   position: relative;
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  border: 1px solid #3e3e42;
-  border-radius: 8px;
-  background: radial-gradient(circle at center, #263044 0%, #111827 72%);
+  border: 1px solid var(--vn-border);
+  background: radial-gradient(circle at center, #1e2128 0%, var(--vn-surface-sunken, var(--vn-bg)) 78%);
 }
 
 .character-stage-grid {
@@ -1706,7 +1914,7 @@ function onResourcePicked(path: string) {
   display: flex;
   align-items: center;
   justify-content: center;
-  color: #94a3b8;
+  color: var(--vn-text-muted);
   font-size: 12px;
 }
 
@@ -1718,23 +1926,22 @@ function onResourcePicked(path: string) {
 
 .character-slot-tab {
   padding: 7px 6px;
-  border: 1px solid #3e3e42;
-  border-radius: 6px;
-  color: #cbd5e1;
-  background: #2d2d30;
+  border: 1px solid var(--vn-border);
+  color: var(--vn-text);
+  background: var(--vn-surface);
   cursor: pointer;
   font-size: 11px;
 }
 
 .character-slot-tab:hover {
-  border-color: #7c3aed;
-  background: #35313d;
+  border-color: var(--vn-border-strong);
+  background: var(--vn-hover);
 }
 
 .character-slot-tab.active {
-  border-color: #a855f7;
-  color: #ffffff;
-  background: #6d28d9;
+  border-color: var(--vn-accent);
+  color: var(--vn-text);
+  background: var(--vn-selection);
 }
 
 .character-slot-tab.modified::after {
@@ -1743,8 +1950,7 @@ function onResourcePicked(path: string) {
   width: 6px;
   height: 6px;
   margin-left: 5px;
-  border-radius: 999px;
-  background: #22c55e;
+  background: var(--vn-success);
   vertical-align: middle;
 }
 
@@ -1760,58 +1966,79 @@ function onResourcePicked(path: string) {
   gap: 8px;
 }
 
+/* Unity 2021+ Inspector 组件折叠标题条 */
 .section-title {
-  font-size: 11px;
+  font-size: 10.5px;
   font-weight: 600;
-  color: #808080;
+  color: var(--vn-text-soft);
   text-transform: uppercase;
-  letter-spacing: 0.5px;
-  margin-bottom: 4px;
+  letter-spacing: 0.06em;
+  margin: 0 -10px 4px;
+  padding: 4px 10px;
+  background: var(--vn-surface-muted);
+  border-top: 1px solid var(--vn-divider, var(--vn-border));
+  border-bottom: 1px solid var(--vn-divider, var(--vn-border));
 }
 
 .property-group {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
+}
+
+.property-group-inline {
+  display: grid;
+  grid-template-columns: minmax(64px, 2fr) minmax(0, 3fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.property-group-inline > * {
+  min-width: 0;
 }
 
 .subtype-selector {
-  background: #2d2d30;
-  padding: 10px;
-  border-radius: 4px;
-  border: 1px solid #3e3e42;
+  background: var(--vn-surface);
+  padding: 8px;
+  border: 1px solid var(--vn-border);
 }
 
 .property-group > label {
   font-size: 11px;
-  color: #9d9d9d;
+  color: var(--vn-text-muted);
   display: flex;
   align-items: center;
   gap: 4px;
+  overflow-wrap: anywhere;
 }
 
 .label-icon {
-  font-size: 12px;
+  flex-shrink: 0;
 }
 
 .subtype-select,
 .prop-input,
 .prop-select {
   width: 100%;
-  padding: 6px 8px;
-  background: #3c3c3c;
-  border: 1px solid #555555;
-  border-radius: 3px;
-  color: #e0e0e0;
-  font-size: 12px;
+  min-height: 24px;
+  padding: 3px 6px;
+  background: var(--vn-control-bg);
+  border: 1px solid var(--vn-border);
+  color: var(--vn-text);
+  font-size: 11.5px;
   outline: none;
-  transition: border-color 0.15s;
+  transition: border-color 0.12s ease;
+}
+
+.subtype-select,
+select.prop-select {
+  padding-inline-end: 24px;
 }
 
 .subtype-select:focus,
 .prop-input:focus,
 .prop-select:focus {
-  border-color: #007acc;
+  border-color: var(--vn-focus-ring, var(--vn-accent));
 }
 
 .character-select-wrapper {
@@ -1824,17 +2051,19 @@ function onResourcePicked(path: string) {
 }
 
 .character-manager-btn {
-  width: 32px;
-  border: 1px solid #555555;
-  border-radius: 3px;
-  color: #d4d4d4;
-  background: #3c3c3c;
+  flex: 0 0 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid var(--vn-border);
+  color: var(--vn-text);
+  background: var(--vn-control-bg);
   cursor: pointer;
 }
 
 .character-manager-btn:hover {
-  border-color: #007acc;
-  background: #4e4e4e;
+  border-color: var(--vn-accent);
+  background: var(--vn-hover);
 }
 
 .prop-number {
@@ -1843,25 +2072,123 @@ function onResourcePicked(path: string) {
 
 .markdown-preview {
   padding: 8px;
-  border: 1px solid #3e3e42;
-  border-radius: 3px;
-  background: #1e1e1e;
-  color: #d4d4d4;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface-container-highest);
+  color: var(--md-sys-color-on-surface);
+  /* 全局 #app 用 -webkit-text-fill-color 统一文字颜色，这里交还给当前 color */
+  -webkit-text-fill-color: currentColor;
   font-size: 12px;
   line-height: 1.5;
   word-break: break-word;
 }
 
-.markdown-preview :deep(code) {
+.markdown-rendered :deep(p) {
+  margin: 0;
+}
+
+.markdown-rendered :deep(p + p),
+.markdown-rendered :deep(p + ul),
+.markdown-rendered :deep(p + ol),
+.markdown-rendered :deep(ul + p),
+.markdown-rendered :deep(ol + p) {
+  margin-top: 0.65em;
+}
+
+.markdown-rendered :deep(h1),
+.markdown-rendered :deep(h2),
+.markdown-rendered :deep(h3),
+.markdown-rendered :deep(h4),
+.markdown-rendered :deep(h5),
+.markdown-rendered :deep(h6) {
+  margin: 0.8em 0 0.35em;
+  color: var(--md-sys-color-on-surface, #f0f0f0);
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.markdown-rendered :deep(h1:first-child),
+.markdown-rendered :deep(h2:first-child),
+.markdown-rendered :deep(h3:first-child) {
+  margin-top: 0;
+}
+
+.markdown-rendered :deep(h1) { font-size: 1.45em; }
+.markdown-rendered :deep(h2) { font-size: 1.3em; }
+.markdown-rendered :deep(h3) { font-size: 1.15em; }
+
+.markdown-rendered :deep(ul),
+.markdown-rendered :deep(ol) {
+  margin: 0.5em 0;
+  padding-left: 1.7em;
+}
+
+.markdown-rendered :deep(li + li) {
+  margin-top: 0.2em;
+}
+
+.markdown-rendered :deep(blockquote) {
+  margin: 0.65em 0;
+  padding: 0.35em 0.75em;
+  border-left: 3px solid var(--md-sys-color-primary, #4ea1ff);
+  color: var(--md-sys-color-on-surface-variant, #b9c4d0);
+  background: color-mix(in srgb, var(--md-sys-color-primary, #4ea1ff) 8%, transparent);
+}
+
+.markdown-rendered :deep(pre) {
+  margin: 0.65em 0;
+  padding: 8px 10px;
+  overflow: auto;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  background: var(--md-sys-color-surface);
+}
+
+.markdown-rendered :deep(code) {
   padding: 1px 4px;
-  border-radius: 3px;
-  background: #2d2d30;
-  color: #f0f0f0;
+  background: var(--md-sys-color-surface-container-high);
+  color: var(--md-sys-color-on-surface, #f0f0f0);
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
 }
 
-.markdown-preview :deep(a) {
-  color: #4ea1ff;
+.markdown-rendered :deep(pre code) {
+  padding: 0;
+  background: transparent;
+}
+
+.markdown-rendered :deep(table) {
+  width: 100%;
+  margin: 0.65em 0;
+  border-collapse: collapse;
+}
+
+.markdown-rendered :deep(th),
+.markdown-rendered :deep(td) {
+  padding: 5px 7px;
+  border: 1px solid var(--md-sys-color-outline-variant);
+  text-align: left;
+}
+
+.markdown-rendered :deep(th) {
+  background: var(--md-sys-color-surface-container-high);
+  font-weight: 700;
+}
+
+.markdown-rendered :deep(a) {
+  color: var(--md-sys-color-primary, #4ea1ff);
+  text-decoration: underline;
+}
+
+.markdown-rendered :deep(mark) {
+  padding: 0 2px;
+  color: var(--vn-bg);
+  background: #d7ba7d;
+}
+
+.markdown-rendered :deep(ruby) {
+  ruby-position: over;
+}
+
+.markdown-rendered :deep(rt) {
+  font-size: 0.55em;
 }
 
 .prop-number::-webkit-inner-spin-button,
@@ -1880,13 +2207,13 @@ function onResourcePicked(path: string) {
 .prop-checkbox {
   width: 14px;
   height: 14px;
-  accent-color: #007acc;
+  accent-color: var(--vn-accent);
   cursor: pointer;
 }
 
 .checkbox-text {
   font-size: 12px;
-  color: #cccccc;
+  color: var(--vn-text-muted);
 }
 
 .resource-input-wrapper {
@@ -1898,13 +2225,17 @@ function onResourcePicked(path: string) {
   flex: 1;
 }
 
+.resource-input-wrapper.--asset-drag-over .prop-resource {
+  border-color: var(--vn-accent);
+  background: var(--vn-selection);
+  color: var(--vn-text);
+}
+
 .browse-btn {
-  width: 32px;
-  background: #3c3c3c;
-  border: 1px solid #555555;
-  border-radius: 3px;
+  flex: 0 0 28px;
+  background: var(--vn-control-bg);
+  border: 1px solid var(--vn-border);
   cursor: pointer;
-  font-size: 14px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1912,25 +2243,25 @@ function onResourcePicked(path: string) {
 }
 
 .browse-btn:hover {
-  background: #4e4e4e;
-  border-color: #007acc;
+  background: var(--vn-hover);
+  border-color: var(--vn-accent);
 }
 
 .prop-readonly {
   cursor: pointer;
-  background: #2d2d30;
-  color: #a0a0a0;
+  background: var(--vn-surface);
+  color: var(--vn-text-muted);
 }
 
 .prop-readonly:hover {
-  border-color: #007acc;
-  color: #e0e0e0;
+  border-color: var(--vn-accent);
+  color: var(--vn-text);
 }
 
 .no-properties {
   padding: 16px;
   text-align: center;
-  color: #606060;
+  color: var(--vn-text-muted);
   font-size: 12px;
 }
 
@@ -1938,10 +2269,10 @@ function onResourcePicked(path: string) {
   display: flex;
   gap: 16px;
   padding-top: 10px;
-  border-top: 1px solid #3e3e42;
+  border-top: 1px solid var(--vn-border);
   font-size: 11px;
-  color: #707070;
-  font-family: monospace;
+  color: var(--vn-text-muted);
+  font-family: 'Cascadia Mono', Consolas, monospace;
 }
 
 .position-item {
@@ -1950,6 +2281,45 @@ function onResourcePicked(path: string) {
 }
 
 .position-item span:last-child {
-  color: #a0a0a0;
+  color: var(--vn-text-muted);
+}
+
+.script-syntax-hint {
+  margin-top: 6px;
+  padding: 8px 10px;
+  border: 1px solid var(--vn-border);
+  background: var(--vn-surface-sunken, var(--vn-bg));
+  color: var(--vn-text-muted);
+  font-size: 11px;
+  line-height: 1.6;
+}
+
+.script-syntax-example {
+  font-family: var(--vn-font-mono, ui-monospace, Consolas, monospace);
+  color: var(--vn-info);
+  word-break: break-all;
+}
+</style>
+
+<!-- 舞台预览使用固定的深色对话框，必须按 #app 级特异性覆盖全局文字颜色规则 -->
+<style>
+#app .dialogue-preview-box,
+#app .dialogue-preview-box * {
+  color: var(--vn-text) !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+
+/* 剧透玻璃效果：平时隐藏文字，悬停/聚焦后显示 */
+#app .dialogue-preview-box .dialog-inside,
+#app .dialogue-preview-box .dialog-inside a {
+  color: rgba(255, 255, 255, 0) !important;
+  -webkit-text-fill-color: rgba(255, 255, 255, 0) !important;
+}
+
+#app .dialogue-preview-box .dialog-inside:hover,
+#app .dialogue-preview-box .dialog-inside:focus,
+#app .dialogue-preview-box .dialog-inside:hover .dialog-inside {
+  color: var(--vn-text) !important;
+  -webkit-text-fill-color: currentColor !important;
 }
 </style>

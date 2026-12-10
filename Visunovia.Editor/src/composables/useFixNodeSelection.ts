@@ -1,4 +1,4 @@
-import { onMounted, onUnmounted, nextTick } from 'vue'
+import { nextTick } from 'vue'
 
 /**
  * 修复 BaklavaJS 节点选中行为
@@ -14,14 +14,18 @@ import { onMounted, onUnmounted, nextTick } from 'vue'
  *
  * 效果：左键点击节点 → 将节点加入当前选择，可直接多选
  *       左键点击背景 → 清空选择并平移画布
+ *
+ * 注意：本组合式函数在宿主组件的 onMounted 内被调用，无法使用 Vue 生命周期
+ * 钩子（此时无活动实例），改为直接初始化并返回 destroy。
  */
-export function useFixNodeSelection(viewModel: any | null) {
+export function useFixNodeSelection(viewModel: any | null): { destroy(): void } {
   const getGraph = () => viewModel?.displayedGraph || viewModel?.viewModel?.displayedGraph || null
   let editorEl: HTMLElement | null = null
   let selectionBoxEl: HTMLDivElement | null = null
   let isBoxSelecting = false
   let selectionStart = { x: 0, y: 0 }
   let selectionEnd = { x: 0, y: 0 }
+  let destroyed = false
 
   function isInputElement(target: HTMLElement): boolean {
     const tagName = target.tagName
@@ -40,28 +44,16 @@ export function useFixNodeSelection(viewModel: any | null) {
     const graph = getGraph()
     if (!graph?.selectedNodes) return
 
-    const previousSelection = [...graph.selectedNodes]
-
-    // Baklava 内置 selectNode 会在未按 Ctrl/Shift 时清空选择。
-    // 在同一事件循环结束后恢复已有选择，实现普通左键累加多选。
+    // Baklava 内置 selectNode 会在拖拽开始时更新选择。
+    // 在同一事件循环结束后仅确保当前节点仍在选择集中，不能用旧快照覆盖它。
     window.setTimeout(() => {
       const currentGraph = getGraph()
       if (!currentGraph?.selectedNodes) return
 
       const clickedNode = currentGraph.nodes?.find((node: any) => node.id === nodeEl.id)
-      const merged = [...previousSelection]
-
-      if (clickedNode && !merged.includes(clickedNode)) {
-        merged.push(clickedNode)
+      if (clickedNode && !currentGraph.selectedNodes.includes(clickedNode)) {
+        currentGraph.selectedNodes = [...currentGraph.selectedNodes, clickedNode]
       }
-
-      for (const node of currentGraph.selectedNodes) {
-        if (!merged.includes(node)) {
-          merged.push(node)
-        }
-      }
-
-      currentGraph.selectedNodes = merged
     }, 0)
   }
 
@@ -197,11 +189,12 @@ export function useFixNodeSelection(viewModel: any | null) {
     ev.preventDefault()
   }
 
-  onMounted(() => {
-    if (!viewModel) return
+  function init() {
+    if (!viewModel || destroyed) return
 
     // 等待编辑器 DOM 渲染完成后，添加事件监听
     nextTick(() => {
+      if (destroyed) return
       editorEl = document.querySelector('.baklava-editor')
       if (editorEl) {
         // 使用 capture: true 确保在子元素事件之前触发
@@ -214,10 +207,10 @@ export function useFixNodeSelection(viewModel: any | null) {
     document.addEventListener('pointermove', preventBrowserMouseGestures, true)
     document.addEventListener('contextmenu', preventBrowserMouseGestures, true)
     document.addEventListener('auxclick', preventBrowserMouseGestures, true)
+  }
 
-  })
-
-  onUnmounted(() => {
+  function destroy() {
+    destroyed = true
     if (editorEl) {
       editorEl.removeEventListener('pointerdown', onBoxPointerDown as EventListener, true)
       editorEl.removeEventListener('pointerdown', onNodePointerDown as EventListener, true)
@@ -229,5 +222,9 @@ export function useFixNodeSelection(viewModel: any | null) {
     document.removeEventListener('pointermove', onBoxPointerMove, true)
     document.removeEventListener('pointerup', onBoxPointerUp, true)
     removeSelectionBox()
-  })
+  }
+
+  init()
+
+  return { destroy }
 }

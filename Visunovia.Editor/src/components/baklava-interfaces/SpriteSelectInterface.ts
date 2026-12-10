@@ -3,7 +3,8 @@ import { defineComponent, h, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import NativeFreeSelect from '@/components/NativeFreeSelect.vue'
 import { getEntries } from '@/api/fileBrowser'
 import { useCharacterStore } from '@/stores/useCharacterStore'
-import { resolveAssetUrl } from '@/utils/assetPaths'
+import { resolveAssetUrl, toStoredAssetPath } from '@/utils/assetPaths'
+import { tSync } from '@/services/translationService'
 
 interface SpriteOption {
   name: string
@@ -87,7 +88,10 @@ const SpriteSelectComponent = defineComponent({
             thumbnail: toPreviewUrl(entry.path),
           }))
       } catch (err: any) {
-        error.value = err?.message || '读取立绘失败'
+        const raw = String(err?.message || '')
+        error.value = /ENOENT|no such file/i.test(raw)
+          ? tSync('assetSelect.spriteFolderMissing', '立绘目录不存在，请先在角色管理器中设置立绘文件夹')
+          : raw || tSync('assetSelect.spriteLoadFailed', '读取立绘失败')
         options.value = []
       } finally {
         loading.value = false
@@ -143,8 +147,12 @@ const SpriteSelectComponent = defineComponent({
       const slot = String(selectedSlot.value || '').trim()
       const isSlot6 = slot === '6'
       const unmanagedName = String(getInterfaceValue(props.intf, 'unmanagedCharacter') || '').trim()
+      const spritePath = String(props.intf.value || '')
       const spriteOptions = [
         { value: '', label: loading.value ? '读取立绘中...' : '未选择立绘' },
+        ...(spritePath && !options.value.some(option => option.path === spritePath)
+          ? [{ value: spritePath, label: spritePath.split(/[\\/]/).pop() || spritePath }]
+          : []),
         ...options.value.map(option => ({ value: option.path, label: option.name })),
       ]
 
@@ -163,7 +171,7 @@ const SpriteSelectComponent = defineComponent({
               class: 'vn-sprite-select-control',
               modelValue: props.intf.value || '',
               options: spriteOptions,
-              disabled: loading.value || options.value.length === 0,
+              disabled: loading.value || (!spritePath && options.value.length === 0),
               'onUpdate:modelValue': selectSprite,
               onChange: selectSprite,
             }),
@@ -192,6 +200,10 @@ const SpriteSelectComponent = defineComponent({
 })
 
 export class SpriteSelectInterface extends NodeInterface<string> {
+  pathForDroppedAsset(path: string): string | null {
+    return isImageFile(path) ? toStoredAssetPath(path, 'Characters') : null
+  }
+
   constructor(name: string, value = '') {
     super(name, value)
     this.setComponent(SpriteSelectComponent)

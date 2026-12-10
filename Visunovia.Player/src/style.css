@@ -1,11 +1,714 @@
+/* Visunovia Player 默认主题 —— 参考 Ren'Py 默认 GUI 的观感：
+   半透明深色圆角对话框、悬浮式名字框、底部快捷菜单、居中选项按钮。
+
+   变量命名与编辑器主题包共用同一份契约（Visunovia.Core/src/theme.mjs）：
+     舞台（游戏画面）用 --vn-stage-*，只由「舞台主题包」/项目 theme.css 决定；
+     编辑器的 --vn-* UI 色板不会出现在播放器里。
+   下面同时把旧的 --vn-accent / --vn-frame 等别名指向舞台变量，
+   所以既有项目的 theme.css 不改一行仍然有效。 */
 :root {
   color-scheme: dark;
+
+  /* --- 舞台色板（= 内置 vn-classic 包） --- */
+  --vn-stage-background: #000000;
+  --vn-stage-backdrop: #101114;
+  --vn-stage-text: #ffffff;
+  --vn-stage-text-muted: #aaaaaa;
+  --vn-stage-name: #993333;
+  --vn-stage-name-text: #ffffff;
+  --vn-stage-dialogue-bg: rgba(20, 14, 14, 0.92);
+  --vn-stage-dialogue-border: rgba(255, 255, 255, 0.08);
+  --vn-stage-dialogue-radius: 10px;
+  --vn-stage-dialogue-opacity: 1;
+  --vn-stage-dialogue-accent: #993333;
+  --vn-stage-choice-bg: rgba(28, 20, 20, 0.82);
+  --vn-stage-choice-hover: rgba(153, 51, 51, 0.35);
+  --vn-stage-choice-border: rgba(255, 255, 255, 0.16);
+  --vn-stage-choice-text: #ffffff;
+  --vn-stage-hud-bg: rgba(0, 0, 0, 0.6);
+  --vn-stage-hud-text: #e8e8e8;
+  --vn-stage-shadow: 0 8px 32px rgba(0, 0, 0, 0.55);
+  --vn-stage-font: "DejaVu Sans", "Microsoft YaHei UI", "Noto Sans CJK SC", sans-serif;
+  --vn-stage-font-size: 16px;
+  --vn-stage-history-bg: rgba(0, 0, 0, 0.85);
+  --vn-stage-advance-icon: #ffffff;
+
+  /* --- 兼容别名：项目 theme.css / 旧主题沿用 --- */
+  --vn-accent: var(--vn-stage-dialogue-accent);
+  --vn-accent-hover: color-mix(in srgb, var(--vn-stage-dialogue-accent) 70%, #ffffff);
+  --vn-text: var(--vn-stage-text);
+  --vn-text-dim: var(--vn-stage-text-muted);
+  --vn-frame: var(--vn-stage-dialogue-bg);
+  --vn-frame-soft: var(--vn-stage-choice-bg);
+  --vn-radius: var(--vn-stage-dialogue-radius);
+  --vn-font: var(--vn-stage-font);
+  --vn-dialogue-background: var(--vn-stage-dialogue-bg);
+  --vn-dialogue-text: var(--vn-stage-text);
+  --vn-dialogue-accent: var(--vn-stage-dialogue-accent);
+  --vn-dialogue-radius: var(--vn-stage-dialogue-radius);
+  --vn-dialogue-opacity: 100%;
 }
 
 html,
 body,
 #app {
+  margin: 0;
   min-width: 100%;
   min-height: 100%;
+  background: var(--vn-stage-background);
+  color: var(--vn-text);
+  font-family: var(--vn-font);
+  overflow: hidden;
+}
+
+.vn-root {
+  position: fixed;
+  inset: 0;
+  user-select: none;
+}
+
+.vn-legacy-start {
+  position: fixed;
+  inset-inline-start: 24px;
+  bottom: 24px;
+  z-index: 10;
+}
+
+.vn-button,
+.vn-menu-button,
+.vn-quick-button,
+.vn-choice {
+  font-family: var(--vn-font);
+  color: var(--vn-text);
+  background: var(--vn-frame-soft);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: var(--vn-radius);
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.vn-button {
+  padding: 6px 16px;
+  font-size: 14px;
+}
+
+/* N-3：条件未满足的选项置灰但仍可见（作者常用它提示「还差什么」） */
+.vn-choice.locked {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: grayscale(0.6);
+}
+
+/* N-3：限时选项的倒计时 */
+.vn-choice-timer {
+  margin: 0 0 6px;
+  text-align: center;
+  font-size: 13px;
+  letter-spacing: 0.08em;
+  color: var(--vn-accent);
+  animation: vn-timer-pulse 1s ease-in-out infinite;
+}
+
+@keyframes vn-timer-pulse {
+  0%, 100% { opacity: 0.55; }
+  50% { opacity: 1; }
+}
+
+.vn-button.danger {
+  border-color: rgba(220, 90, 90, 0.5);
+}
+
+.vn-button:hover:not(:disabled),
+.vn-menu-button:hover,
+.vn-quick-button:hover,
+.vn-choice:hover {
+  background: var(--vn-accent);
+  border-color: var(--vn-accent-hover);
+}
+
+.vn-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* 启动画面 */
+.vn-boot {
+  height: 100vh;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.vn-boot-error {
+  color: #ff9a9a;
+  max-width: 60ch;
+}
+
+/* 标题画面 */
+.vn-title {
+  position: relative;
+  height: 100vh;
+  display: flex;
+  align-items: center;
+}
+
+.vn-title-background {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(135deg, #1c1212 0%, #3a1516 55%, #150d0d 100%);
+  background-image: var(--vn-scene-background, linear-gradient(135deg, #1c1212 0%, #3a1516 55%, #150d0d 100%));
+  background-size: cover;
+  background-position: center;
+}
+
+.vn-title-body {
+  position: relative;
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8vw;
+}
+
+.vn-title-name {
+  font-size: clamp(34px, 6vw, 72px);
   margin: 0;
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.8);
+}
+
+.vn-title-meta {
+  color: var(--vn-text-dim);
+  margin: 6px 0 0;
+}
+
+.vn-title-menu {
+  display: grid;
+  gap: 10px;
+  min-width: 220px;
+}
+
+.vn-menu-button {
+  padding: 12px 26px;
+  font-size: 18px;
+  text-align: center;
+}
+
+.vn-about {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  background: var(--vn-frame);
+  border-radius: var(--vn-radius);
+  padding: 22px 30px;
+  display: grid;
+  gap: 10px;
+  justify-items: center;
+  color: var(--vn-text-dim);
+}
+
+/* 舞台 */
+.vn-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.vn-stage.vn-shake {
+  animation: vn-shake 0.4s linear infinite;
+}
+
+@keyframes vn-shake {
+  0% { transform: translate(0, 0); }
+  25% { transform: translate(6px, -4px); }
+  50% { transform: translate(-5px, 5px); }
+  75% { transform: translate(4px, 3px); }
+  100% { transform: translate(0, 0); }
+}
+
+.vn-background {
+  position: absolute;
+  inset: 0;
+  background: #0b0b0b;
+  background-image: var(--vn-scene-background, none);
+  background-size: cover;
+  background-position: center;
+  transition: opacity 0.3s ease;
+}
+
+/* V-1：视频层盖在背景之上、立绘与 UI 之下 */
+.vn-movie {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #000;
+  z-index: 1;
+  cursor: pointer;
+}
+
+.vn-character-layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.vn-character {
+  position: absolute;
+  bottom: 0;
+  height: 88%;
+  object-fit: contain;
+  filter: drop-shadow(0 4px 18px rgba(0, 0, 0, 0.55));
+  /* V-2：位置变化也走补间，而不是瞬跳 */
+  transition:
+    opacity var(--vn-char-duration, 300ms) ease,
+    left var(--vn-char-duration, 300ms) ease,
+    right var(--vn-char-duration, 300ms) ease,
+    transform var(--vn-char-duration, 300ms) ease;
+}
+
+/* V-2：立绘进入补间（换表情/出场时播放） */
+.vn-char-anim-fade {
+  animation: vn-char-fade var(--vn-char-duration, 300ms) ease both;
+}
+.vn-char-anim-slide {
+  animation: vn-char-slide var(--vn-char-duration, 300ms) ease both;
+}
+.vn-char-anim-zoom {
+  animation: vn-char-zoom var(--vn-char-duration, 300ms) ease both;
+}
+
+@keyframes vn-char-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes vn-char-slide {
+  from { opacity: 0; transform: translateY(4%); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+@keyframes vn-char-zoom {
+  from { opacity: 0; transform: scale(0.94); }
+  to { opacity: 1; transform: scale(1); }
+}
+
+/* 居中位用 translateX(-50%) 定位，补间时不能把它覆盖掉 */
+.vn-pos-center.vn-char-anim-slide { animation-name: vn-char-slide-center; }
+.vn-pos-center.vn-char-anim-zoom { animation-name: vn-char-zoom-center; }
+
+@keyframes vn-char-slide-center {
+  from { opacity: 0; transform: translateX(-50%) translateY(4%); }
+  to { opacity: 1; transform: translateX(-50%) translateY(0); }
+}
+
+@keyframes vn-char-zoom-center {
+  from { opacity: 0; transform: translateX(-50%) scale(0.94); }
+  to { opacity: 1; transform: translateX(-50%) scale(1); }
+}
+
+.vn-pos-left { left: 6%; }
+.vn-pos-center { left: 50%; transform: translateX(-50%); }
+.vn-pos-right { right: 6%; }
+
+/* 对话窗口 */
+.vn-dialogue-window {
+  position: absolute;
+  left: 50%;
+  bottom: 3vh;
+  transform: translateX(-50%);
+  width: min(88%, 1100px);
+  background: var(--vn-frame);
+  border-radius: var(--vn-radius);
+  padding: 34px 30px 14px;
+  box-shadow: 0 6px 28px rgba(0, 0, 0, 0.55);
+}
+
+.vn-namebox {
+  position: absolute;
+  top: -18px;
+  left: 26px;
+  background: var(--vn-accent);
+  color: #fff;
+  border-radius: var(--vn-radius);
+  padding: 5px 18px;
+  font-size: 17px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.5);
+}
+
+.vn-namebox-bg {
+  display: none;
+}
+
+.vn-namebox-label {
+  position: relative;
+  z-index: 1;
+}
+
+.vn-dialogue-text {
+  margin: 0;
+  min-height: 4.2em;
+  font-size: 20px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+}
+
+/* S-2：一次性提示条（读档失败/存档版本不兼容） */
+.vn-notice {
+  position: fixed;
+  top: 18px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 60;
+  max-width: min(720px, 86vw);
+  padding: 10px 18px;
+  border-radius: var(--vn-radius);
+  background: rgba(28, 22, 30, 0.94);
+  border: 1px solid rgba(220, 120, 120, 0.55);
+  color: var(--vn-text);
+  font-size: 14px;
+  line-height: 1.5;
+  cursor: pointer;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* N-1：富文本标记的显示样式（与编辑器预览保持一致） */
+.vn-dialogue-text strong { font-weight: 700; }
+.vn-dialogue-text em { font-style: italic; }
+.vn-dialogue-text u { text-decoration: underline; }
+.vn-dialogue-text del { opacity: 0.7; text-decoration: line-through; }
+.vn-dialogue-text mark {
+  background: rgba(255, 214, 102, 0.35);
+  color: inherit;
+  padding: 0 2px;
+  border-radius: 3px;
+}
+
+/* 注音：<rt> 缩小并压在正文上方；<rp> 只在旧浏览器里可见，正常情况隐藏 */
+.vn-dialogue-text ruby { ruby-position: over; }
+.vn-dialogue-text rt {
+  font-size: 0.55em;
+  opacity: 0.85;
+  letter-spacing: -0.02em;
+}
+.vn-dialogue-text rp { display: none; }
+
+/* 隐藏文字：平时完全黑掉，悬停显形（同编辑器 [Inside|…] 的表现） */
+.vn-dialogue-text .dialog-inside,
+.vn-history-text .dialog-inside {
+  background-color: #000;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  text-shadow: none;
+  border-radius: 3px;
+  padding: 0 2px;
+  transition: background-color 0.35s, color 0.35s, -webkit-text-fill-color 0.35s;
+  cursor: help;
+}
+.vn-dialogue-text .dialog-inside:hover,
+.vn-history-text .dialog-inside:hover {
+  background-color: transparent;
+  color: inherit;
+  -webkit-text-fill-color: inherit;
+}
+
+.vn-quick-menu {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.vn-quick-button {
+  padding: 4px 12px;
+  font-size: 13px;
+  color: var(--vn-text-dim);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+}
+
+.vn-quick-button:hover,
+.vn-quick-button.active {
+  color: #fff;
+  background: var(--vn-accent);
+}
+
+.vn-unhide {
+  position: absolute;
+  inset: 0;
+  background: transparent;
+  border: none;
+  cursor: default;
+}
+
+/* 选项 */
+.vn-choices {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 14px;
+  justify-items: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.vn-choice {
+  min-width: min(60vw, 460px);
+  padding: 13px 28px;
+  font-size: 19px;
+  text-align: center;
+  background: var(--vn-frame);
+}
+
+/* 输入提示 */
+.vn-input-prompt {
+  position: absolute;
+  top: 24px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: var(--vn-frame);
+  border-radius: var(--vn-radius);
+  padding: 12px 22px;
+  display: flex;
+  gap: 14px;
+  align-items: center;
+}
+
+/* 通用界面（存档/历史/设置/菜单） */
+.vn-screen {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-content: center;
+  gap: 18px;
+  background: rgba(8, 5, 5, 0.94);
+  justify-items: center;
+  padding: 40px;
+}
+
+.vn-screen h1,
+.vn-screen h2 {
+  margin: 0;
+  letter-spacing: 0.35em;
+  color: var(--vn-text);
+}
+
+.vn-modal {
+  z-index: 30;
+}
+
+.vn-slot-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  width: min(86vw, 852px);
+  gap: 12px;
+}
+
+.vn-slot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  min-width: 0;
+  gap: 12px;
+  background: var(--vn-frame-soft);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: var(--vn-radius);
+  padding: 12px 16px;
+}
+
+.vn-slot.empty {
+  opacity: 0.65;
+}
+
+/* S-1：自动存档行，与手动槽位视觉区分 */
+.vn-slot-auto {
+  margin-bottom: 12px;
+  max-width: 420px;
+  border-style: dashed;
+  border-color: rgba(255, 255, 255, 0.28);
+}
+
+.vn-slot-name {
+  margin: 0;
+  font-size: 15px;
+}
+
+.vn-slot-meta {
+  margin: 2px 0 0;
+  font-size: 12px;
+  color: var(--vn-text-dim);
+}
+
+.vn-slot-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.vn-history-list {
+  width: min(86vw, 860px);
+  max-height: 62vh;
+  overflow-y: auto;
+  display: grid;
+  gap: 8px;
+  padding-right: 8px;
+}
+
+.vn-history-entry {
+  background: var(--vn-frame-soft);
+  border-radius: 8px;
+  padding: 10px 14px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+.vn-history-actor {
+  display: inline;
+}
+
+.vn-history-avatar {
+  display: none;
+}
+
+.vn-history-speaker {
+  color: var(--vn-accent-hover);
+  font-weight: 700;
+  margin-right: 10px;
+}
+
+.vn-history-entry .vn-button {
+  margin-inline-start: 10px;
+}
+
+.vn-history-empty {
+  color: var(--vn-text-dim);
+}
+
+.vn-prefs {
+  display: grid;
+  gap: 14px;
+  width: min(80vw, 560px);
+}
+
+.vn-pref {
+  display: grid;
+  grid-template-columns: 110px 1fr 84px;
+  align-items: center;
+  gap: 14px;
+}
+
+.vn-pref-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.vn-pref select {
+  color: var(--vn-text);
+  background: var(--vn-frame);
+  border: 1px solid var(--vn-stage-dialogue-border);
+  border-radius: 6px;
+  padding: 5px 8px;
+}
+
+.vn-pref input[type="checkbox"] {
+  justify-self: start;
+}
+
+.vn-pref em {
+  color: var(--vn-text-dim);
+  font-style: normal;
+  font-size: 13px;
+  text-align: right;
+}
+
+.vn-pref-footer {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+}
+
+.vn-close {
+  justify-self: center;
+  margin-top: 6px;
+}
+
+.vn-end-actions {
+  display: flex;
+  gap: 14px;
+}
+
+.gallery-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(144px, 1fr));
+  width: min(76vw, 840px);
+  max-height: 58vh;
+  gap: 12px;
+  overflow: auto;
+}
+
+.gallery-card {
+  display: grid;
+  align-content: end;
+  gap: 8px;
+  min-height: 100px;
+}
+
+.gallery-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+}
+
+.gallery-preview {
+  text-align: center;
+}
+
+.gallery-preview img {
+  display: block;
+  max-width: 76vw;
+  max-height: 54vh;
+  object-fit: contain;
+  margin-bottom: 8px;
+}
+
+/* 全屏淡入淡出层 */
+.vn-fade-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+  transition: opacity 0.45s ease;
+}
+
+.vn-fade-enter-active,
+.vn-fade-leave-active {
+  transition: opacity 0.4s ease;
+}
+
+.vn-fade-enter-from,
+.vn-fade-leave-to {
+  opacity: 0;
+}
+
+/* 隐藏 UI 模式：仅保留隐藏层本身 */
+.vn-ui-hidden .vn-dialogue-window,
+.vn-ui-hidden .vn-character-layer {
+  visibility: hidden;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  background: var(--vn-accent);
+  border-radius: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
 }

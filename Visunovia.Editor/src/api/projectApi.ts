@@ -1,5 +1,7 @@
 import { apiClient } from './index'
 import type { AxiosError } from 'axios'
+import { normalizePlayerInterface, type PlayerInterfaceDocument } from '../../../Visunovia.Shared/playerInterface'
+import type { PlayerUiLayout } from '@core'
 
 export interface SceneInfo {
   id: string
@@ -14,6 +16,7 @@ export interface SceneListItem {
 
 export interface ProjectParseResult {
   scenes: SceneInfo[]
+  entryScene?: string | null
 }
 
 export interface ImportProjectRequest {
@@ -43,11 +46,79 @@ function getApiErrorMessage(error: unknown, fallback: string): string {
   return axiosError.response?.data?.error || axiosError.response?.data?.message || (error instanceof Error ? error.message : fallback)
 }
 
+export async function getProjectPlayerInterface(projectPath?: string): Promise<PlayerInterfaceDocument> {
+  try {
+    const response = await apiClient.get<{ success: boolean; data: unknown }>('/project/player-interface', {
+      params: projectPath ? { projectPath } : undefined,
+    })
+    if (!response.data?.success) throw new Error('读取 Player 界面失败')
+    return normalizePlayerInterface(response.data.data)
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error, '读取 Player 界面失败'))
+  }
+}
+
+export async function saveProjectPlayerInterface(design: PlayerInterfaceDocument, projectPath?: string): Promise<void> {
+  try {
+    const response = await apiClient.put<{ success: boolean }>('/project/player-interface', design, {
+      params: projectPath ? { projectPath } : undefined,
+    })
+    if (!response.data?.success) throw new Error('保存 Player 界面失败')
+  } catch (error) {
+    throw new Error(getApiErrorMessage(error, '保存 Player 界面失败'))
+  }
+}
+
 export interface NewProjectResult {
   projectPath: string
   tlorPath: string
   name: string
   folderTree: FolderNode
+}
+
+export interface ProjectThemeResources {
+  projectPath: string
+  singleTheme: boolean
+  css: { path: string | null; exists: boolean; content: string }
+  js: { path: string | null; exists: boolean; content: string }
+  layout?: PlayerUiLayout | null
+  gallery?: PlayerGalleryEntry[]
+  animations?: Record<string, unknown>
+}
+
+export interface PlayerGalleryEntry {
+  id: string
+  title: string
+  image: string
+  unlockKey: string
+}
+
+export async function getProjectTheme(projectPath?: string): Promise<ProjectThemeResources | null> {
+  const response = await apiClient.get<{ success: boolean; data: ProjectThemeResources | null }>('/project/theme', {
+    params: projectPath ? { projectPath } : undefined,
+  })
+  if (!response.data?.success) throw new Error('读取项目主题失败')
+  return response.data.data
+}
+
+export async function saveProjectTheme(css: string, js: string, options?: {
+  layout?: PlayerUiLayout | null
+}): Promise<void> {
+  const response = await apiClient.put<{ success: boolean }>('/project/theme', { css, js, ...options })
+  if (!response.data?.success) throw new Error('保存项目主题失败')
+}
+
+export async function saveProjectGallery(gallery: PlayerGalleryEntry[]): Promise<void> {
+  const response = await apiClient.put<{ success: boolean }>('/project/theme', { gallery })
+  if (!response.data?.success) throw new Error('保存项目画廊失败')
+}
+
+export async function getProjectThemeResource(path: string): Promise<{ path: string; dataUrl: string }> {
+  const response = await apiClient.get<{ success: boolean; data: { path: string; dataUrl: string } }>('/project/theme/resource', {
+    params: { path },
+  })
+  if (!response.data?.success) throw new Error('读取主题资源失败')
+  return response.data.data
 }
 
 /**
@@ -299,6 +370,8 @@ export interface CharacterConfigEntry {
   color?: string
   avatar?: string
   sprites?: string[]
+  /** 表情名 → 立绘路径（表情差分） */
+  expressions?: Record<string, string>
   spriteAnchorX?: number
   spriteAnchorY?: number
   note?: string
@@ -366,7 +439,7 @@ type RawCharacterConfigResponse = CharacterConfigResponse & {
 }
 
 function normalizeCharacterConfig(config?: RawCharacterConfigResponse): CharacterConfigResponse {
-  const rawCharacters = config?.characters || config?.Characters || []
+  const rawCharacters = (config?.characters || config?.Characters || []) as RawCharacterConfigEntry[]
   return {
     characters: rawCharacters.map(character => ({
       id: character.id || character.Id || '',
@@ -397,7 +470,7 @@ type RawExpressionConfigResponse = ExpressionConfigResponse & {
 }
 
 function normalizeExpressionConfig(config?: RawExpressionConfigResponse): ExpressionConfigResponse {
-  const rawExpressions = config?.expressions || config?.Expressions || []
+  const rawExpressions = (config?.expressions || config?.Expressions || []) as RawExpressionConfigEntry[]
   return {
     expressions: rawExpressions.map(expression => ({
       id: expression.id || expression.Id || '',
@@ -459,8 +532,16 @@ export async function updateProjectSettings(
 
 /**
  * 读取当前项目 Assets/Characters/Manifest.resona 角色附加配置。
+ *
+ * 除规范化结果外同时返回原始 JSON：保存时用它合并未知字段，避免编辑器
+ * 只认识自己的字段就把插件/新版本写入的配置静默删掉。
  */
-export async function getCharacterConfig(): Promise<CharacterConfigResponse> {
+export interface CharacterConfigResult {
+  config: CharacterConfigResponse
+  raw: Record<string, any>
+}
+
+export async function getCharacterConfig(): Promise<CharacterConfigResult> {
   const response = await apiClient.get<{
     success: boolean
     data: RawCharacterConfigResponse
@@ -471,7 +552,10 @@ export async function getCharacterConfig(): Promise<CharacterConfigResponse> {
     throw new Error(response.data?.error || '读取角色配置失败')
   }
 
-  return normalizeCharacterConfig(response.data.data)
+  const raw = response.data.data && typeof response.data.data === 'object'
+    ? response.data.data as unknown as Record<string, any>
+    : {}
+  return { config: normalizeCharacterConfig(raw as RawCharacterConfigResponse), raw }
 }
 
 /**

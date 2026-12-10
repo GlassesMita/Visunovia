@@ -45,7 +45,6 @@ export async function t(msgId: string): Promise<string> {
     const response = await apiClient.get('/currentLang', {
       params: { msgId },
       timeout: 5000,
-      responseType: 'text',
     })
     const translation = typeof response.data === 'string' ? response.data : String(response.data)
     cache.set(lowerMsgId, translation)

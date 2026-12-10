@@ -7,7 +7,9 @@
             <h2 id="expression-manager-title">{{ t('expressionManager.title', 'Expression Manager') }}</h2>
             <p>{{ t('expressionManager.descriptionPrefix', 'Create reusable expressions by dragging on the canvas and editing a timeline up to 10 seconds. Assets are read from') }} <code>Assets/Emoji/Resources</code>{{ t('expressionManager.descriptionMiddle', ', and results are saved to') }} <code>Assets/Emoji/Manifest.resona</code>.</p>
           </div>
-          <button class="icon-button" type="button" :aria-label="t('expressionManager.closeAria', 'Close expression manager')" @click="uiStore.closeExpressionManager()">✕</button>
+          <button class="icon-button" type="button" :aria-label="t('expressionManager.closeAria', 'Close expression manager')" @click="uiStore.closeExpressionManager()">
+            <X :size="16" aria-hidden="true" />
+          </button>
         </header>
 
         <div class="expression-manager-body">
@@ -168,12 +170,14 @@
 </template>
 
 <script setup lang="ts">
+import { X } from 'lucide-vue-next'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useUIStore } from '@/stores/useUIStore'
 import { getCurrentProject, getExpressionConfig, saveExpressionConfig, type ExpressionConfigEntry, type ExpressionLayerEntry, type ExpressionKeyframeEntry } from '@/api/projectApi'
 import { useExpressionStore } from '@/stores/useExpressionStore'
 import { getEntries } from '@/api/fileBrowser'
 import { resolveAssetUrl } from '@/utils/assetPaths'
+import { joinProjectPath } from '@/utils/paths'
 import { useLocalization } from '@/composables/useLocalization'
 
 const uiStore = useUIStore()
@@ -243,7 +247,7 @@ async function loadImageFiles() {
   const currentProject = await getCurrentProject()
   const root = currentProject.data?.projectPath
   if (!root) return
-  const folders = [`${root}\\Assets\\Emoji\\Resources`]
+  const folders = [joinProjectPath(root, 'Assets', 'Emoji', 'Resources')]
   const files: Array<{ name: string; path: string }> = []
   for (const folder of folders) {
     try {
@@ -568,7 +572,7 @@ function updateDraggedLayer(event: PointerEvent) {
   position: fixed;
   inset: 0;
   z-index: 30000;
-  background: rgba(0, 0, 0, 0.52);
+  background: var(--vn-scrim);
   backdrop-filter: blur(2px);
 }
 
@@ -579,10 +583,10 @@ function updateDraggedLayer(event: PointerEvent) {
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  border: 1px solid #3e3e42;
-  border-radius: 16px;
-  background: #1f1f23;
-  color: #f0f0f0;
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
+  background: var(--vn-surface);
+  color: var(--vn-text);
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
 }
 
@@ -591,63 +595,63 @@ function updateDraggedLayer(event: PointerEvent) {
   justify-content: space-between;
   gap: 18px;
   padding: 18px 22px;
-  border-bottom: 1px solid #34343a;
+  border-bottom: 1px solid var(--vn-surface);
 }
 
-.expression-manager-header h2 { margin: 0 0 6px; font-size: 20px; }
-.expression-manager-header p { margin: 0; color: #b8b8c0; font-size: 12px; }
-.icon-button, button { border: 1px solid #4a4a52; border-radius: 8px; padding: 7px 10px; color: #eee; background: #2b2b31; cursor: pointer; }
-button:hover { background: #373740; }
-button:disabled { opacity: 0.5; cursor: not-allowed; }
-.primary-button { border-color: #2563eb; background: #2563eb; }
-.danger-button { border-color: #7f1d1d; background: #4a1d1d; }
+.expression-manager-header h2 { margin: 0 0 6px; font-size: 16px; font-weight: 600; }
+.expression-manager-header p { margin: 0; color: var(--vn-text-muted); font-size: 11.5px; }
+.icon-button, button { border: 1px solid var(--vn-border); border-radius: 0; padding: 5px 10px; color: var(--vn-text); background: var(--vn-surface); cursor: pointer; }
+button:hover { background: var(--vn-surface-muted); border-color: var(--vn-border-strong); }
+button:disabled { opacity: 0.45; cursor: not-allowed; }
+.primary-button { border-color: var(--vn-focus-ring, var(--vn-accent)); background: var(--vn-accent); color: var(--vn-accent-text, #ffffff); }
+.danger-button { border-color: var(--vn-danger); background: var(--vn-danger-soft); color: var(--vn-danger-text, #ffe4e4); }
 
 .expression-manager-body { min-height: 0; flex: 1; display: grid; grid-template-columns: 240px 1fr; }
-.expression-sidebar { padding: 14px; border-right: 1px solid #34343a; overflow: auto; }
-.sidebar-actions { display: flex; gap: 8px; margin-bottom: 10px; }
-.manager-message { margin: 8px 0; color: #fbbf24; font-size: 12px; }
-.expression-list-item { width: 100%; margin-bottom: 8px; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; }
-.expression-list-item.active { border-color: #60a5fa; background: #1d3557; }
-.expression-list-item span { color: #b8b8c0; font-size: 11px; }
+.expression-sidebar { padding: 12px; border-right: 1px solid var(--vn-divider, var(--vn-border)); background: var(--vn-bg-elevated); overflow: auto; }
+.sidebar-actions { display: flex; gap: 6px; margin-bottom: 10px; }
+.manager-message { margin: 8px 0; color: var(--vn-warning); font-size: 12px; }
+.expression-list-item { width: 100%; margin-bottom: 6px; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.expression-list-item.active { border-color: var(--vn-focus-ring, var(--vn-accent)); background: var(--vn-selection); color: var(--vn-selection-text, var(--vn-text)); }
+.expression-list-item span { color: var(--vn-text-muted); font-size: 11px; }
 
 .expression-workspace { min-width: 0; display: flex; flex-direction: column; overflow: hidden; }
-.expression-toolbar { display: grid; grid-template-columns: 130px 1fr 90px auto auto auto; gap: 10px; padding: 12px; border-bottom: 1px solid #34343a; align-items: end; }
-.expression-toolbar label, .layer-fields label { display: grid; gap: 4px; color: #cfcfd6; font-size: 11px; }
-input, select { width: 100%; box-sizing: border-box; border: 1px solid #4a4a52; border-radius: 7px; padding: 7px 8px; color: #eee; background: #25252b; }
+.expression-toolbar { display: grid; grid-template-columns: 130px 1fr 90px auto auto auto; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--vn-divider, var(--vn-border)); background: var(--vn-panel-header); align-items: end; }
+.expression-toolbar label, .layer-fields label { display: grid; gap: 4px; color: var(--vn-text-muted); font-size: 11px; }
+input, select { width: 100%; box-sizing: border-box; border: 1px solid var(--vn-border); border-radius: 0; padding: 5px 7px; color: var(--vn-text); background: var(--vn-control-bg); }
 .expression-editor-grid { min-height: 0; flex: 1; display: grid; grid-template-columns: 1fr 280px; overflow: hidden; }
-.expression-canvas-panel { display: flex; align-items: center; justify-content: center; padding: 18px; overflow: auto; background: #111827; }
-.expression-canvas { position: relative; width: min(560px, 100%); max-height: 100%; overflow: hidden; border: 1px solid #475569; border-radius: 12px; background: radial-gradient(circle at center, #263044, #0f172a); }
-.expression-canvas-grid { position: absolute; inset: 0; opacity: 0.22; background-image: linear-gradient(rgba(255,255,255,.12) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.12) 1px, transparent 1px); background-size: 32px 32px; }
-.expression-layer { position: absolute; display: flex; align-items: center; justify-content: center; border: 1px solid transparent; color: #94a3b8; user-select: none; touch-action: none; }
-.expression-layer.active { border-color: #60a5fa; outline: 1px dashed rgba(96, 165, 250, 0.75); }
+.expression-canvas-panel { display: flex; align-items: center; justify-content: center; padding: 18px; overflow: auto; background: var(--vn-canvas-bg, var(--vn-bg)); }
+.expression-canvas { position: relative; width: min(560px, 100%); max-height: 100%; overflow: hidden; border: 1px solid var(--vn-border); border-radius: 0; background: radial-gradient(circle at center, #1c1f26, var(--vn-surface-sunken, var(--vn-bg))); }
+.expression-canvas-grid { position: absolute; inset: 0; opacity: 0.22; background-image: linear-gradient(rgba(255,255,255,.1) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.1) 1px, transparent 1px); background-size: 32px 32px; }
+.expression-layer { position: absolute; display: flex; align-items: center; justify-content: center; border: 1px solid transparent; color: var(--vn-text-muted); user-select: none; touch-action: none; }
+.expression-layer.active { border-color: var(--vn-focus-ring, var(--vn-accent)); outline: 1px dashed var(--vn-focus-ring, var(--vn-accent)); }
 .expression-layer img { width: 100%; height: 100%; object-fit: contain; pointer-events: none; }
-.layer-panel { padding: 12px; border-left: 1px solid #34343a; overflow: auto; }
+.layer-panel { padding: 12px; border-left: 1px solid var(--vn-divider, var(--vn-border)); background: var(--vn-bg-elevated); overflow: auto; }
 .layer-panel-header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-.layer-list-item { width: 100%; margin-bottom: 6px; display: flex; justify-content: space-between; }
-.layer-list-item.active { border-color: #60a5fa; background: #1d3557; }
+.layer-list-item { width: 100%; margin-bottom: 5px; display: flex; justify-content: space-between; }
+.layer-list-item.active { border-color: var(--vn-focus-ring, var(--vn-accent)); background: var(--vn-selection); }
 .layer-fields { display: grid; gap: 8px; margin-top: 12px; }
 .field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .bezier-fields {
   display: grid;
   gap: 8px;
   padding: 10px;
-  border: 1px solid #3e3e42;
-  border-radius: 10px;
-  background: rgba(15, 23, 42, 0.62);
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
+  background: var(--vn-surface-sunken, var(--vn-bg));
 }
 
 .bezier-fields strong {
-  color: #bfdbfe;
-  font-size: 12px;
+  color: var(--vn-info);
+  font-size: 11.5px;
 }
-.timeline-panel { padding: 12px; border-top: 1px solid #34343a; background: #18181d; }
+.timeline-panel { padding: 10px 12px; border-top: 1px solid var(--vn-divider, var(--vn-border)); background: var(--vn-panel-header); }
 .timeline-header { display: grid; grid-template-columns: 140px 1fr; gap: 12px; align-items: center; }
 .timeline-track { margin-top: 10px; display: grid; gap: 6px; }
-.timeline-row { display: grid; grid-template-columns: 120px 1fr; gap: 8px; align-items: center; color: #cbd5e1; font-size: 12px; }
-.timeline-keyframes { position: relative; height: 22px; border: 1px solid #3e3e42; border-radius: 999px; background: #0f172a; }
-.timeline-keyframe { position: absolute; top: 50%; width: 12px; height: 12px; padding: 0; border-radius: 50%; background: #fbbf24; transform: translate(-50%, -50%); }
-.timeline-keyframe.active { background: #60a5fa; box-shadow: 0 0 0 3px rgba(96, 165, 250, 0.32); }
-.empty-expression-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: #94a3b8; }
+.timeline-row { display: grid; grid-template-columns: 120px 1fr; gap: 8px; align-items: center; color: var(--vn-text); font-size: 12px; }
+.timeline-keyframes { position: relative; height: 22px; border: 1px solid var(--vn-border); border-radius: 0; background: var(--vn-surface-sunken, var(--vn-bg)); }
+.timeline-keyframe { position: absolute; top: 50%; width: 10px; height: 10px; padding: 0; border-radius: 0; background: var(--vn-warning); transform: translate(-50%, -50%); }
+.timeline-keyframe.active { background: var(--vn-focus-ring, var(--vn-accent)); box-shadow: 0 0 0 2px color-mix(in oklab, var(--vn-focus-ring, var(--vn-accent)) 35%, transparent); }
+.empty-expression-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; color: var(--vn-text-muted); }
 .expression-manager-fade-enter-active, .expression-manager-fade-leave-active { transition: opacity .16s ease; }
 .expression-manager-fade-enter-from, .expression-manager-fade-leave-to { opacity: 0; }
 </style>

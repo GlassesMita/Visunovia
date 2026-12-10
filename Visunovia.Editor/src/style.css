@@ -102,6 +102,7 @@ textarea {
 
 [type="checkbox"]:checked {
   background-color: var(--vn-accent);
+  border-color: var(--vn-focus-ring, var(--vn-accent));
   background-image: linear-gradient(45deg, transparent 62%, #fff 62%), linear-gradient(-45deg, transparent 58%, #fff 58%), linear-gradient(45deg, #fff 42%, transparent 42%);
   background-position: 1px 6px, 6px 8px, 3px 7px;
   background-size: 5px 2px, 7px 2px, 8px 2px;
@@ -110,6 +111,7 @@ textarea {
 
 [type="radio"]:checked {
   background-color: var(--vn-accent);
+  border-color: var(--vn-focus-ring, var(--vn-accent));
   box-shadow: inset 0 0 0 3px var(--vn-control-bg);
 }
 
@@ -135,84 +137,140 @@ menu {
 }
 
 :root {
-  font-family: Gadugi, 'Segoe UI', 'Microsoft YaHei UI', Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 18px;
-  line-height: 1.5;
+  font-family: Inter, 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', system-ui, Avenir, Helvetica, Arial, sans-serif;
+  font-size: 16px;
+  line-height: 1.45;
   font-weight: 400;
   color: var(--vn-text) !important;
   color-scheme: dark;
-  forced-color-adjust: none;
+  accent-color: var(--vn-accent);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-fill-color: var(--vn-text) !important;
-  --md-sys-color-primary: #d0bcff;
-  --md-sys-color-on-primary: #381e72;
-  --md-sys-color-primary-container: #4f378b;
-  --md-sys-color-on-primary-container: #eaddff;
-  --md-sys-color-secondary: #ccc2dc;
-  --md-sys-color-on-secondary: #332d41;
-  --md-sys-color-secondary-container: #4a4458;
-  --md-sys-color-tertiary: #efb8c8;
-  --md-sys-color-on-tertiary: #492532;
-  --md-sys-color-background: #141218;
-  --md-sys-color-on-background: #e6e0e9;
-  --md-sys-color-surface: #141218;
-  --md-sys-color-surface-dim: #141218;
-  --md-sys-color-surface-bright: #3b383e;
-  --md-sys-color-surface-container-lowest: #0f0d13;
-  --md-sys-color-surface-container-low: #1d1b20;
-  --md-sys-color-surface-container: #211f26;
-  --md-sys-color-surface-container-high: #2b2930;
-  --md-sys-color-surface-container-highest: #36343b;
-  --md-sys-color-on-surface: #e6e0e9;
-  --md-sys-color-on-surface-variant: #cac4d0;
-  --md-sys-color-outline: #938f99;
-  --md-sys-color-outline-variant: #49454f;
-  --md-sys-color-error: #ffb4ab;
-  --md-sys-color-on-error: #690005;
-  --md-sys-color-error-container: #93000a;
-  --md-sys-color-on-error-container: #ffdad6;
-  --md-sys-elevation-1: 0 1px 2px rgba(0, 0, 0, 0.3), 0 1px 3px 1px rgba(0, 0, 0, 0.15);
-  --md-sys-elevation-2: 0 1px 2px rgba(0, 0, 0, 0.3), 0 2px 6px 2px rgba(0, 0, 0, 0.15);
-  --md-sys-shape-corner-small: 8px;
-  --md-sys-shape-corner-medium: 12px;
-  --md-sys-shape-corner-large: 16px;
-  --md-sys-shape-corner-extra-large: 28px;
+  --md-sys-color-primary: #2b5b84;
+  --md-sys-color-on-primary: #ffffff;
+  --md-sys-color-primary-container: #1a2f44;
+  --md-sys-color-on-primary-container: #f0f6fc;
+  --md-sys-color-secondary: #969eaa;
+  --md-sys-color-on-secondary: #111214;
+  --md-sys-color-secondary-container: #282c33;
+  --md-sys-color-tertiary: #5ec296;
+  --md-sys-color-on-tertiary: #0e1f18;
+  --md-sys-color-background: #111214;
+  --md-sys-color-on-background: #e4e7ec;
+  --md-sys-color-surface: #1f2227;
+  --md-sys-color-surface-dim: #0d0e10;
+  --md-sys-color-surface-bright: #282c33;
+  --md-sys-color-surface-container-lowest: #0d0e10;
+  --md-sys-color-surface-container-low: #16181c;
+  --md-sys-color-surface-container: #1b1d21;
+  --md-sys-color-surface-container-high: #1f2227;
+  --md-sys-color-surface-container-highest: #282c33;
+  --md-sys-color-on-surface: #e4e7ec;
+  --md-sys-color-on-surface-variant: #969eaa;
+  --md-sys-color-outline: #3d434e;
+  --md-sys-color-outline-variant: #292d34;
+  --md-sys-color-error: #e05d5d;
+  --md-sys-color-on-error: #ffffff;
+  --md-sys-color-error-container: #431e22;
+  --md-sys-color-on-error-container: #ffe4e4;
+  --md-sys-elevation-1: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --md-sys-elevation-2: 0 8px 24px rgba(0, 0, 0, 0.68);
+  --md-sys-shape-corner-small: 0;
+  --md-sys-shape-corner-medium: 0;
+  --md-sys-shape-corner-large: 0;
+  --md-sys-shape-corner-extra-large: 0;
+  --vn-radius-sm: 0;
+  --vn-radius-md: 0;
+  --vn-radius-lg: 0;
   --md-sys-state-hover-opacity: 0.08;
   --md-sys-state-focus-opacity: 0.12;
   --vn-bg: var(--md-sys-color-background);
   --vn-bg-elevated: var(--md-sys-color-surface-container);
   --vn-surface: var(--md-sys-color-surface-container-high);
   --vn-surface-muted: var(--md-sys-color-surface-container-highest);
-  --vn-control-bg: var(--md-sys-color-surface-container-high);
+  --vn-surface-sunken: var(--md-sys-color-surface-container-lowest);
+  --vn-control-bg: var(--md-sys-color-surface-container-lowest);
   --vn-text: var(--md-sys-color-on-surface);
-  --vn-text-soft: var(--md-sys-color-on-surface);
+  --vn-text-soft: #c6cbd4;
   --vn-text-muted: var(--md-sys-color-on-surface-variant);
   --vn-border: var(--md-sys-color-outline-variant);
   --vn-border-strong: var(--md-sys-color-outline);
+  --vn-divider: #0b0c0e;
   --vn-accent: var(--md-sys-color-primary);
-  --vn-accent-hover: var(--md-sys-color-primary-container);
+  --vn-accent-hover: #366fa0;
+  --vn-accent-pressed: #224a6c;
+  --vn-focus-ring: #4c94f0;
+
+  /* 交互态与装饰（深黑工业默认值） */
+  --vn-hover: rgba(255, 255, 255, 0.055);
+  --vn-hover-strong: rgba(255, 255, 255, 0.11);
+  --vn-selection: #234668;
+  --vn-selection-text: #f0f6fc;
+  --vn-scrim: rgba(4, 5, 7, 0.74);
+  --vn-shadow-color: rgba(0, 0, 0, 0.58);
+  --vn-shadow-1: 0 1px 3px rgba(0, 0, 0, 0.5);
+  --vn-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.68);
+  /* 画布/代码等内容区底色：深黑工业底 */
+  --vn-canvas-bg: #0e0f12;
+  --vn-canvas-grid: #1e2128;
+  --vn-code-bg: #0d0e10;
+  --vn-header-bg: #141518;
+  --vn-panel-header: #141518;
+  --vn-toolbar: #16181c;
+  --vn-scrollbar-thumb: #5e6674;
+  --vn-scrollbar-track: #121316;
+
+  /* 语义状态色：控制台日志、校验结果等 */
+  --vn-success: #5ec296;
+  --vn-warning: #e6b44c;
+  --vn-danger: #e05d5d;
+  --vn-info: #5ea5f5;
+
+  /* 旧组件沿用的变量名，统一指向当前主题 */
+  --panel-bg: var(--vn-bg-elevated);
+  --panel: var(--vn-bg-elevated);
+  --surface: var(--vn-surface);
+  --text: var(--vn-text);
+  --text-primary: var(--vn-text);
+  --text-secondary: var(--vn-text-muted);
+  --muted: var(--vn-text-muted);
+  --border-color: var(--vn-border);
+  --input-bg: var(--vn-control-bg);
+  --button-bg: var(--vn-surface-muted);
+  --accent: var(--vn-accent);
+  --blue: var(--vn-focus-ring);
 }
 
 :root[data-theme="light"] {
   color-scheme: light;
+  --vn-hover: rgba(0, 0, 0, 0.045);
+  --vn-hover-strong: rgba(0, 0, 0, 0.08);
+  --vn-selection: color-mix(in srgb, var(--md-sys-color-primary) 16%, transparent);
+  --vn-scrim: rgba(0, 0, 0, 0.3);
+  --vn-shadow-color: rgba(0, 0, 0, 0.14);
+  --vn-shadow-1: 0 1px 3px rgba(0, 0, 0, 0.12);
+  --vn-shadow-2: 0 8px 24px rgba(0, 0, 0, 0.16);
+  --vn-canvas-bg: #fbfbfb;
+  --vn-canvas-grid: rgba(0, 0, 0, 0.06);
+  --vn-code-bg: #ffffff;
+  --vn-success: #1a7f6b;
+  --vn-warning: #8a6d00;
+  --vn-danger: #b3352b;
+  --vn-info: #1a5fa8;
 }
 
-:root[data-theme-style="windows-11"] {
-  --vn-window-backdrop: linear-gradient(135deg, color-mix(in srgb, var(--md-sys-color-primary-container) 32%, transparent), transparent 42%), var(--md-sys-color-background);
-}
-
-:root[data-theme-style="windows-10"] {
-  --vn-window-backdrop: var(--md-sys-color-background);
+::selection {
+  background: var(--vn-selection);
+  color: var(--vn-selection-text, #ffffff);
 }
 
 .md-card {
   background: var(--md-sys-color-surface-container);
   border: 1px solid var(--md-sys-color-outline-variant);
   border-radius: var(--md-sys-shape-corner-large);
-  box-shadow: var(--md-sys-elevation-1);
 }
 
 .md-filled-button,
@@ -221,47 +279,55 @@ menu {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-height: 40px;
-  padding: 0 24px;
-  border-radius: 999px;
-  font-size: 14px;
+  min-height: var(--vn-control-height, 24px);
+  padding: 0 12px;
+  border: 1px solid transparent;
+  border-radius: var(--vn-radius-sm);
+  font-size: var(--vn-font-size, 12px);
   font-weight: 600;
-  transition: background-color 0.15s ease, box-shadow 0.15s ease, transform 0.15s ease;
+  transition: background-color 0.12s ease, border-color 0.12s ease;
 }
 
 .md-filled-button {
   background: var(--md-sys-color-primary);
+  border-color: color-mix(in oklab, var(--vn-focus-ring, var(--vn-accent)) 55%, var(--vn-divider));
   color: var(--md-sys-color-on-primary) !important;
   -webkit-text-fill-color: var(--md-sys-color-on-primary) !important;
-  box-shadow: var(--md-sys-elevation-1);
 }
 
 .md-tonal-button {
   background: var(--md-sys-color-secondary-container);
+  border-color: var(--vn-border);
   color: var(--md-sys-color-on-surface) !important;
   -webkit-text-fill-color: var(--md-sys-color-on-surface) !important;
 }
 
 .md-outlined-button {
   border: 1px solid var(--md-sys-color-outline);
-  color: var(--md-sys-color-primary) !important;
-  -webkit-text-fill-color: var(--md-sys-color-primary) !important;
+  color: var(--vn-text) !important;
+  -webkit-text-fill-color: var(--vn-text) !important;
 }
 
-.md-filled-button:hover,
-.md-tonal-button:hover,
-.md-outlined-button:hover {
-  box-shadow: var(--md-sys-elevation-2);
-  transform: translateY(-1px);
+.md-filled-button:hover:not(:disabled) {
+  background: var(--vn-accent-hover);
+}
+
+.md-tonal-button:hover:not(:disabled),
+.md-outlined-button:hover:not(:disabled) {
+  background: var(--vn-hover-strong);
+  border-color: var(--vn-border-strong);
 }
 
 html,
 body,
-#app,
-#app * {
+#app {
   color: var(--vn-text) !important;
-  -webkit-text-fill-color: var(--vn-text) !important;
-  forced-color-adjust: none !important;
+  -webkit-text-fill-color: currentColor !important;
+}
+
+/* 只统一填充色跟随自身 color，不抹平语义色 */
+#app * {
+  -webkit-text-fill-color: currentColor !important;
 }
 
 #app .preview-stage .preview-affiliation {
@@ -282,15 +348,14 @@ body {
   min-width: 320px;
   min-height: 100vh;
   background: var(--vn-bg);
-  font-family: Gadugi, 'Segoe UI', 'Microsoft YaHei UI', Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
-  font-size: 18px;
+  font-family: var(--vn-font-ui, Inter, 'Segoe UI', 'Microsoft YaHei UI', system-ui, sans-serif);
+  font-size: var(--vn-font-size, 12px);
 }
 
 #app {
   width: 100%;
   height: 100vh;
   overflow: hidden;
-  font-family: Gadugi, 'Segoe UI', 'Microsoft YaHei UI', Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   -webkit-user-select: none;
   user-select: none;
 }
@@ -303,219 +368,63 @@ body {
   user-select: text;
 }
 
-/* ===== Material You 3 WebUI bridge =====
-   旧组件仍有大量 VS Code 深色硬编码色值。这里用全局 token 统一覆盖主要 WebUI 面板、弹窗、菜单和输入控件。 */
-#app .app-layout,
-#app .baklava-editor-wrapper,
-#app .baklava-editor,
-#app .editor-page,
-#app .project-settings-page,
-#app .preferences-root {
-  background: var(--vn-window-backdrop, var(--md-sys-color-background)) !important;
+/* Theme defaults for editor forms and legacy dialogs. Authored previews supply their own styles. */
+#app :is(.modal-content, .dialog-content, .window-popup, .file-explorer, .new-project-modal,
+  .project-preferences-modal, .character-manager-modal, .expression-manager-modal,
+  .scene-manager-modal, .welcome-card, .resource-picker-modal, .project-popup) {
+  background-color: var(--vn-surface);
+  border-color: var(--vn-border-strong);
+  color: var(--vn-text);
+  box-shadow: var(--vn-shadow-2);
 }
 
-#app .app-header,
-#app .app-toolbar,
-#app .app-console,
-#app .console-panel,
-#app .panel,
-#app .project-panel,
-#app .inspector-panel,
-#app .hierarchy-panel,
-#app .modal-content,
-#app .dialog-content,
-#app .window-popup,
-#app .file-explorer,
-#app .new-project-modal,
-#app .project-preferences-modal,
-#app .character-manager-modal,
-#app .expression-manager-modal,
-#app .scene-manager-modal,
-#app .welcome-card,
-#app .resource-picker-modal,
-#app .project-popup {
-  background: var(--md-sys-color-surface-container) !important;
-  border-color: var(--md-sys-color-outline-variant) !important;
-  color: var(--md-sys-color-on-surface) !important;
+#app :where(
+  input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]),
+  select, textarea, .native-free-select, .native-free-select__value, .search-input, .path-input, .form-control
+):where(:not([data-vn-scope="stage"], [data-vn-scope="stage"] *, .stage-canvas, .stage-canvas *)) {
+  background-color: var(--vn-control-bg);
+  border-color: var(--vn-border);
+  border-radius: var(--vn-radius-sm);
+  color: var(--vn-text);
 }
 
-#app .app-toolbar,
-#app .popup-header,
-#app .panel-header,
-#app .modal-header,
-#app .dialog-header,
-#app .file-explorer-header,
-#app .console-header,
-#app .menu-dropdown,
-#app .dropdown-menu,
-#app .context-menu,
-#app .visunovia-node-context-menu {
-  background: var(--md-sys-color-surface-container-high) !important;
-  border-color: var(--md-sys-color-outline-variant) !important;
-  box-shadow: var(--md-sys-elevation-2) !important;
+#app :where(
+  input:not([type="checkbox"], [type="radio"], [type="color"], [type="range"]),
+  select, textarea, .native-free-select
+):focus:where(:not([data-vn-scope="stage"], [data-vn-scope="stage"] *, .stage-canvas, .stage-canvas *)) {
+  border-color: var(--vn-focus-ring, var(--vn-accent));
 }
 
-#app .app-footer,
-#app .status-bar {
-  background: var(--md-sys-color-primary) !important;
-  color: var(--md-sys-color-on-primary) !important;
-  -webkit-text-fill-color: var(--md-sys-color-on-primary) !important;
+body :where(button, a[href], input, textarea, select, [tabindex]):focus-visible:where(
+  :not([data-vn-scope="stage"], [data-vn-scope="stage"] *, .stage-canvas, .stage-canvas *)
+) {
+  outline: 1px solid var(--vn-focus-ring, var(--vn-accent));
+  outline-offset: 1px;
 }
 
-#app .status-bar *,
-#app .app-footer * {
-  color: var(--md-sys-color-on-primary) !important;
-  -webkit-text-fill-color: var(--md-sys-color-on-primary) !important;
+#app :is(.btn-primary, .btn-confirm, .accent-btn, .primary-button, .save-button):where(
+  :not([data-vn-scope="stage"], [data-vn-scope="stage"] *, .stage-canvas, .stage-canvas *)
+) {
+  background: var(--vn-accent);
+  color: var(--vn-accent-text, var(--md-sys-color-on-primary));
 }
 
-#app .toolbar-button,
-#app .menu-item,
-#app .menu-dropdown-item,
-#app .popup-close-btn,
-#app .modal-close-btn,
-#app .file-item,
-#app .tree-node,
-#app .list-item,
-#app .tab,
-#app .scene-tab,
-#app .visunovia-node-context-item {
-  color: var(--md-sys-color-on-surface-variant) !important;
-  border-radius: var(--md-sys-shape-corner-small) !important;
+#app :is(.btn-primary, .btn-confirm, .accent-btn, .primary-button, .save-button):hover:not(:disabled):where(
+  :not([data-vn-scope="stage"], [data-vn-scope="stage"] *, .stage-canvas, .stage-canvas *)
+) {
+  background: var(--vn-accent-hover);
 }
 
-#app .toolbar-button:hover:not(:disabled),
-#app .menu-item:hover,
-#app .menu-item.active,
-#app .menu-dropdown-item:hover:not(.disabled),
-#app .popup-close-btn:hover,
-#app .modal-close-btn:hover,
-#app .file-item:hover,
-#app .tree-node:hover,
-#app .list-item:hover,
-#app .tab:hover,
-#app .scene-tab:hover,
-#app .visunovia-node-context-item:hover {
-  background: var(--md-sys-color-secondary-container) !important;
-  color: var(--md-sys-color-on-surface) !important;
-  -webkit-text-fill-color: var(--md-sys-color-on-surface) !important;
+#app :is(.menu-divider, .toolbar-divider) {
+  background: var(--vn-border);
+  border-color: var(--vn-border);
 }
 
-#app .active,
-#app .selected,
-#app .tab.active,
-#app .scene-tab.active,
-#app .file-item.selected,
-#app .tree-node.selected,
-#app .list-item.selected {
-  border-color: var(--md-sys-color-primary) !important;
-}
-
-#app input,
-#app select,
-#app textarea,
-#app .native-free-select,
-#app .native-free-select__value,
-#app .search-input,
-#app .path-input,
-#app .form-control {
-  background: var(--md-sys-color-surface-container-high) !important;
-  border-color: var(--md-sys-color-outline) !important;
-  border-radius: var(--md-sys-shape-corner-small) !important;
-  color: var(--md-sys-color-on-surface) !important;
-  -webkit-text-fill-color: var(--md-sys-color-on-surface) !important;
-}
-
-#app input:focus,
-#app select:focus,
-#app textarea:focus,
-#app .native-free-select:focus-within,
-#app .form-control:focus {
-  border-color: var(--md-sys-color-primary) !important;
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--md-sys-color-primary) 28%, transparent) !important;
-}
-
-#app button:not(.toolbar-button):not(.menu-item):not(.menu-dropdown-item):not(.popup-close-btn):not(.modal-close-btn),
-#app .btn,
-#app .btn-primary,
-#app .btn-confirm,
-#app .accent-btn {
-  border-radius: 999px !important;
-}
-
-#app .btn-primary,
-#app .btn-confirm,
-#app .accent-btn,
-#app .primary-button,
-#app .save-button {
-  background: var(--md-sys-color-primary) !important;
-  color: var(--md-sys-color-on-primary) !important;
-  -webkit-text-fill-color: var(--md-sys-color-on-primary) !important;
-}
-
-#app .btn-cancel,
-#app .secondary-button,
-#app .cancel-button {
-  background: var(--md-sys-color-secondary-container) !important;
-  color: var(--md-sys-color-on-surface) !important;
-  -webkit-text-fill-color: var(--md-sys-color-on-surface) !important;
-}
-
-:root[data-theme-style="windows-11"] #app .app-header,
-:root[data-theme-style="windows-11"] #app .app-toolbar,
-:root[data-theme-style="windows-11"] #app .project-popup,
-:root[data-theme-style="windows-11"] #app .modal-content,
-:root[data-theme-style="windows-11"] #app .dialog-content,
-:root[data-theme-style="windows-11"] #app .wm-window,
-:root[data-theme-style="windows-11"] #app .preferences-container,
-:root[data-theme-style="windows-11"] #app .preferences-root .setting-row {
-  background: color-mix(in srgb, var(--md-sys-color-surface-container) 88%, var(--md-sys-color-primary-container)) !important;
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  backdrop-filter: blur(18px) saturate(1.25);
-}
-
-:root[data-theme-style="windows-11"] #app .app-header {
-  z-index: 10001 !important;
-  overflow: visible !important;
-}
-
-:root[data-theme-style="windows-11"] #app .app-toolbar {
-  z-index: 100 !important;
-}
-
-:root[data-theme-style="windows-11"] #app .menu-dropdown {
-  z-index: 3200 !important;
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  backdrop-filter: blur(18px) saturate(1.25);
-}
-
-:root[data-theme-style="windows-10"] #app .app-header,
-:root[data-theme-style="windows-10"] #app .app-toolbar,
-:root[data-theme-style="windows-10"] #app .project-popup,
-:root[data-theme-style="windows-10"] #app .modal-content,
-:root[data-theme-style="windows-10"] #app .dialog-content,
-:root[data-theme-style="windows-10"] #app .wm-window,
-:root[data-theme-style="windows-10"] #app .preferences-container,
-:root[data-theme-style="windows-10"] #app .preferences-root .setting-row,
-:root[data-theme-style="windows-10"] #app button,
-:root[data-theme-style="windows-10"] #app input,
-:root[data-theme-style="windows-10"] #app select,
-:root[data-theme-style="windows-10"] #app textarea {
-  border-radius: var(--md-sys-shape-corner-small) !important;
-}
-
-:root[data-theme-style="windows-10"] #app .md-filled-button,
-:root[data-theme-style="windows-10"] #app .md-tonal-button,
-:root[data-theme-style="windows-10"] #app .md-outlined-button,
-:root[data-theme-style="windows-10"] #app .btn-primary,
-:root[data-theme-style="windows-10"] #app .btn-confirm,
-:root[data-theme-style="windows-10"] #app .accent-btn,
-:root[data-theme-style="windows-10"] #app .console-toggle-btn {
-  border-radius: 2px !important;
-}
-
-#app .menu-divider,
-#app .toolbar-divider,
-#app .divider {
-  background: var(--md-sys-color-outline-variant) !important;
-  border-color: var(--md-sys-color-outline-variant) !important;
+@media (forced-colors: active) {
+  :root {
+    --vn-border: ButtonBorder;
+    --vn-border-strong: ButtonBorder;
+    --vn-divider: ButtonBorder;
+    --vn-focus-ring: Highlight;
+  }
 }

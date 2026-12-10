@@ -7,8 +7,8 @@
  * 这里在节点拖拽结束后，将被拖拽节点的 position 替换为同值的新对象，触发 Vue 对
  * 连接线端点位置的重新计算，避免拖拽期间每帧重载连接组件造成卡顿。
  */
-export function useFixConnectionRedraw(baklava: any | null) {
-  if (!baklava || baklava.__visunoviaConnectionRedrawFixInstalled) return
+export function useFixConnectionRedraw(baklava: any | null): { destroy(): void } | undefined {
+  if (!baklava || baklava.__visunoviaConnectionRedrawFixInstalled) return undefined
 
   baklava.__visunoviaConnectionRedrawFixInstalled = true
 
@@ -53,8 +53,8 @@ export function useFixConnectionRedraw(baklava: any | null) {
     if (!nodeElement) return null
     const vm = baklava?.viewModel ?? baklava
     const nodes = vm?.displayedGraph?.nodes ?? []
-    const title = nodeElement.querySelector('.__title-label')?.textContent?.trim()
-    return nodes.find((node: any) => node?.title === title) ?? null
+    // 按节点 id（.baklava-node 元素的 id 属性）匹配，避免重名标题误配
+    return nodes.find((node: any) => node?.id === nodeElement.id) ?? null
   }
 
   function onPointerUp() {
@@ -68,4 +68,16 @@ export function useFixConnectionRedraw(baklava: any | null) {
   // Vue 生命周期钩子注册监听器。直接监听 document，可覆盖之后才渲染出的编辑器 DOM。
   document.addEventListener('pointerdown', onNodePointerDown as EventListener, true)
   document.addEventListener('pointerup', onPointerUp)
+
+  return {
+    destroy() {
+      if (frameId !== null) {
+        window.cancelAnimationFrame(frameId)
+        frameId = null
+      }
+      document.removeEventListener('pointerdown', onNodePointerDown as EventListener, true)
+      document.removeEventListener('pointerup', onPointerUp)
+      baklava.__visunoviaConnectionRedrawFixInstalled = false
+    },
+  }
 }

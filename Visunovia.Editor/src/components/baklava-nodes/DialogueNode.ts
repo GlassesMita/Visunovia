@@ -30,8 +30,9 @@ export default defineNode({
   inputs: {
     execIn: createExecInPort(ARROW_SYMBOL),
     speakerSlot: () => new SelectInterface(tSync('dialogue.speakerSlot', 'Speaker Slot'), '', speakerSlotOptions),
+    speakerEmotion: () => new TextInputInterface(tSync('dialogue.speakerEmotion', '表情（差分）'), ''),
     unmanagedCharacter: () => new TextInputInterface(tSync('characterControl.unmanagedCharacter', 'Slot 6 Character Name'), '').setHidden(true),
-    voiceCount: () => new SelectInterface(tSync('dialogue.voiceCount', 'Voice Count'), '1', [0, 1, 2, 3, 4, 5].map(count => ({ value: String(count), text: String(count) }))),
+    voiceCount: () => new SelectInterface(tSync('dialogue.voiceCount', 'Voice Count'), '0', [0, 1, 2, 3, 4, 5].map(count => ({ value: String(count), text: String(count) }))),
     voice1: createVoiceInput(1),
     voice2: createVoiceInput(2),
     voice3: createVoiceInput(3),
@@ -45,10 +46,9 @@ export default defineNode({
     execOut: createExecOutPort(ARROW_SYMBOL),
   },
   onCreate() {
-    Object.values((this as any).inputs || {}).forEach((input: any) => {
-      input.node = this
-      if (!input.port && typeof input.setHidden === 'function') input.setHidden(true)
-    })
+    // 字段可见性由 nodePresentation 统一决定：说话槽位/文本常驻，
+    // 语音、本地化键等收进「高级设置」。这样 voiceCount=0 时不会挂载
+    // 5 个语音选择器（避免无谓的资源目录扫描与 800px 高的卡片）。
     setNodeI18nTitle(this, 'nodes.dialogue', 'Dialogue')
   },
 })

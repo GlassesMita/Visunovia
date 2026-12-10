@@ -1,6 +1,7 @@
 import { defineNode } from '@baklavajs/core'
-import { SelectInterface, TextInputInterface } from '@baklavajs/renderer-vue'
+import { SelectInterface } from '@baklavajs/renderer-vue'
 import { tSync } from '@/services/translationService'
+import { SceneSelectInterface } from '@/components/baklava-interfaces/SceneSelectInterface'
 import {
   ARROW_SYMBOL,
   createExecInPort,
@@ -32,7 +33,7 @@ export default defineNode({
         { value: 'jump_to_scene', text: tSync('endEvent.jumpToScene', 'Jump to Scene') },
       ]
     ),
-    sceneId: () => new TextInputInterface(tSync('endEvent.sceneId', 'Scene ID'), ''),
+    sceneId: () => new SceneSelectInterface(tSync('endEvent.sceneId', 'Scene'), ''),
   },
   onCreate() {
     setNodeI18nTitle(this, 'nodes.end', 'End')

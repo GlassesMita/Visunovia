@@ -15,6 +15,10 @@ test('starts without a project and opens one through the system dialog', async (
   ])
   await fs.writeFile(projectFile, '<?xml version="1.0"?><project><metadata><title>Smoke Recent Project</title></metadata><scenes><scene id="start" /></scenes></project>', 'utf8')
   await fs.writeFile(path.join(projectRoot, 'Scripts', 'Main', 'start.lor'), JSON.stringify({ id: 'start', dialogues: [] }), 'utf8')
+  await fs.writeFile(path.join(projectRoot, 'Assets', 'test.png'), Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==',
+    'base64',
+  ))
   await fs.writeFile(path.join(userData, 'editor-settings.json'), JSON.stringify({
     LastProjectPath: projectFile,
     RecentProjects: [{
@@ -26,8 +30,8 @@ test('starts without a project and opens one through the system dialog', async (
 
   const packedEditor = process.env.VISUNOVIA_PACKED_EDITOR
   const app = await electron.launch(packedEditor
-    ? { executablePath: packedEditor, args: [`--user-data-dir=${userData}`] }
-    : { args: [path.resolve('apps/editor-desktop/main.cjs'), `--user-data-dir=${userData}`] })
+    ? { executablePath: packedEditor, args: [`--user-data-dir=${userData}`], env: { ...process.env, VISUNOVIA_BACKEND_PORT: '32524' } }
+    : { args: [path.resolve('apps/editor-desktop/main.cjs'), `--user-data-dir=${userData}`], env: { ...process.env, VISUNOVIA_BACKEND_PORT: '32524' } })
 
   try {
     const welcomeWindow = await app.firstWindow()
@@ -48,6 +52,35 @@ test('starts without a project and opens one through the system dialog', async (
       throw new Error(`Project open failed: ${await projectError.innerText()}`)
     }
     await expect(window.locator('.fb-window')).toHaveCount(0)
+    await expect.poll(() => window.evaluate(async () => {
+      const base = await globalThis.window.visunoviaDesktop?.getBackendBaseUrl()
+      if (!base) return false
+      const response = await fetch(`${base}/api/resources/file/Assets/test.png`)
+      return response.ok && response.headers.get('content-type') === 'image/png' && (await response.arrayBuffer()).byteLength > 0
+    })).toBe(true)
+  } finally {
+    await app.close()
+    await fs.rm(testRoot, { recursive: true, force: true })
+  }
+})
+
+test('opens preferences in a separate window from welcome', async () => {
+  const testRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'visunovia-electron-mcp-'))
+  const userData = path.join(testRoot, 'user-data')
+  await fs.mkdir(userData, { recursive: true })
+
+  const packedEditor = process.env.VISUNOVIA_PACKED_EDITOR
+  const app = await electron.launch(packedEditor
+    ? { executablePath: packedEditor, args: [`--user-data-dir=${userData}`], env: { ...process.env, VISUNOVIA_BACKEND_PORT: '32525' } }
+    : { args: [path.resolve('apps/editor-desktop/main.cjs'), `--user-data-dir=${userData}`], env: { ...process.env, VISUNOVIA_BACKEND_PORT: '32525' } })
+
+  try {
+    const welcomeWindow = await app.firstWindow()
+    const preferencesWindowPromise = app.waitForEvent('window', { timeout: 10000 })
+    await welcomeWindow.getByRole('button', { name: '设置' }).click()
+    const preferencesWindow = await preferencesWindowPromise
+    await expect(preferencesWindow.locator('.preferences-root')).toBeVisible()
+    await expect(welcomeWindow.locator('.wm-overlay')).toBeVisible()
   } finally {
     await app.close()
     await fs.rm(testRoot, { recursive: true, force: true })

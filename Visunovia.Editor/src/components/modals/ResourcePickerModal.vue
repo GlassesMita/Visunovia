@@ -1,11 +1,25 @@
 <template>
   <Teleport to="body">
-    <div v-if="visible" class="modal-overlay" @click.self="handleCancel">
-      <div class="resource-picker-modal">
+    <div
+      v-if="visible"
+      class="modal-overlay"
+      data-modal-overlay
+      @click.self="handleCancel"
+    >
+      <div
+        ref="dialogRef"
+        class="resource-picker-modal"
+        role="dialog"
+        aria-modal="true"
+        :aria-label="modalTitle"
+        tabindex="-1"
+      >
         <!-- 标题栏 -->
         <div class="modal-header">
           <span class="modal-title">{{ modalTitle }}</span>
-          <button class="modal-close-btn" @click="handleCancel">✕</button>
+          <button type="button" class="modal-close-btn" :aria-label="t('common.close', '关闭')" @click="handleCancel">
+            <X :size="16" aria-hidden="true" />
+          </button>
         </div>
 
         <!-- 文件网格 -->
@@ -13,11 +27,22 @@
           <div v-if="filteredFiles.length === 0" class="empty-hint">
             {{ t('resource.noFiles', '无匹配的资源文件') }}
           </div>
-          <div v-else class="file-grid">
+          <div
+            v-else
+            ref="gridRef"
+            class="file-grid"
+            role="listbox"
+            :aria-label="modalTitle"
+            @keydown="handleGridKeydown"
+          >
             <div
               v-for="file in filteredFiles"
               :key="file.path"
               :class="['file-item', { selected: isSelected(file.path) }]"
+              role="option"
+              :aria-selected="isSelected(file.path)"
+              tabindex="0"
+              :data-path="file.path"
               @click="handleSelect(file.path)"
               @dblclick="handleConfirm(file.path)"
             >
@@ -38,8 +63,8 @@
                 class="file-thumbnail"
                 loading="lazy"
               />
-              <div v-else :class="['file-icon', `icon-${file.ext.slice(1)}`]">
-                {{ getFileIconLetter(file.ext) }}
+              <div v-else class="file-icon">
+                <component :is="getFileIcon(file.ext)" :size="28" aria-hidden="true" />
               </div>
               <span class="file-name" :title="file.name">{{ file.name }}</span>
             </div>
@@ -48,11 +73,12 @@
 
         <!-- 底部按钮 -->
         <div class="modal-footer">
-          <button class="btn btn-cancel" @click="handleCancel">
+          <button class="btn btn-cancel" type="button" @click="handleCancel">
             {{ t('common.cancel', '取消') }}
           </button>
           <button
             class="btn btn-confirm"
+            type="button"
             :disabled="!selectedPath"
             @click="handleConfirm(selectedPath)"
           >
@@ -65,10 +91,12 @@
 </template>
 
 <script setup lang="ts">
-import { ref, computed, watch } from 'vue'
+import { ref, computed, nextTick, onBeforeUnmount, watch } from 'vue'
+import { X } from 'lucide-vue-next'
 import { useLocalization } from '@/composables/useLocalization'
 import { RESOURCE_TYPE_EXTENSIONS, type ResourceType } from '@/stores/useResourceRegistry'
 import { resolveAssetUrl } from '@/utils/assetPaths'
+import { getFileIcon } from '@/utils/fileIcons'
 
 const props = defineProps<{
   visible: boolean
@@ -85,6 +113,9 @@ const emit = defineEmits<{
 
 const { t } = useLocalization()
 const selectedPath = ref('')
+const dialogRef = ref<HTMLElement | null>(null)
+const gridRef = ref<HTMLElement | null>(null)
+let previouslyFocusedElement: HTMLElement | null = null
 
 const BACKGROUND_VIDEO_EXTENSIONS = ['.mp4', '.webm', '.m4v', '.mov', '.ogv']
 const IMAGE_EXTENSIONS = RESOURCE_TYPE_EXTENSIONS.image
@@ -164,7 +195,81 @@ function handleSelect(path: string): void {
   selectedPath.value = selectedPath.value === path ? '' : path
 }
 
+/** 键盘 Enter/Space：直接选中当前项，不做「再次按下取消」的切换语义。 */
+function selectFromKeyboard(path: string): void {
+  selectedPath.value = path
+}
+
+function getFileItems(): HTMLElement[] {
+  return Array.from(gridRef.value?.querySelectorAll<HTMLElement>('.file-item') ?? [])
+}
+
+function focusFileAt(index: number): void {
+  const items = getFileItems()
+  if (items.length === 0) return
+  const wrapped = ((index % items.length) + items.length) % items.length
+  items[wrapped]?.focus()
+}
+
+function handleGridKeydown(event: KeyboardEvent): void {
+  const target = (event.target as HTMLElement | null)?.closest<HTMLElement>('.file-item')
+  if (!target) return
+
+  const items = getFileItems()
+  const index = items.indexOf(target)
+  if (index < 0) return
+
+  switch (event.key) {
+    case 'Enter':
+    case ' ':
+    case 'Spacebar':
+      event.preventDefault()
+      selectFromKeyboard(target.dataset.path || '')
+      break
+    case 'ArrowRight':
+    case 'ArrowDown':
+      event.preventDefault()
+      focusFileAt(index + 1)
+      break
+    case 'ArrowLeft':
+    case 'ArrowUp':
+      event.preventDefault()
+      focusFileAt(index - 1)
+      break
+    case 'Home':
+      event.preventDefault()
+      focusFileAt(0)
+      break
+    case 'End':
+      event.preventDefault()
+      focusFileAt(items.length - 1)
+      break
+    default:
+      break
+  }
+}
+
+function handleWindowKeydown(event: KeyboardEvent): void {
+  if (!props.visible || event.key !== 'Escape') return
+  event.preventDefault()
+  event.stopPropagation()
+  handleCancel()
+}
+
+function focusInitialFile(): void {
+  const selected = gridRef.value?.querySelector<HTMLElement>('.file-item.selected')
+  const first = getFileItems()[0]
+  ;(selected || first || dialogRef.value)?.focus()
+}
+
+function restoreFocus(): void {
+  const target = previouslyFocusedElement
+  previouslyFocusedElement = null
+  if (target && target.isConnected) target.focus()
+}
+
 function handleConfirm(path: string): void {
+  if (!path) return
   emit('confirm', path)
   selectedPath.value = ''
 }
@@ -174,22 +279,22 @@ function handleCancel(): void {
   selectedPath.value = ''
 }
 
-function getFileIconLetter(ext: string): string {
-  const map: Record<string, string> = {
-    '.mp3': '♫', '.wav': '♪', '.ogg': '♬',
-    '.mp4': '▶', '.webm': '▶',
-    '.json': '{', '.xml': '<',
-    '.ttf': 'A', '.otf': 'A', '.woff': 'A',
-    '.txt': 'T',
-  }
-  return map[ext] || '?'
-}
-
-// 打开时重置选中状态
-watch(() => props.visible, (val) => {
+// 打开时重置选中状态、把焦点移入弹窗；关闭后把焦点还给触发按钮。
+watch(() => props.visible, async (val) => {
   if (val) {
     selectedPath.value = props.currentPath || ''
+    previouslyFocusedElement = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    window.addEventListener('keydown', handleWindowKeydown)
+    await nextTick()
+    focusInitialFile()
+  } else {
+    window.removeEventListener('keydown', handleWindowKeydown)
+    restoreFocus()
   }
+})
+
+onBeforeUnmount(() => {
+  window.removeEventListener('keydown', handleWindowKeydown)
 })
 </script>
 
@@ -197,7 +302,7 @@ watch(() => props.visible, (val) => {
 .modal-overlay {
   position: fixed;
   inset: 0;
-  background: rgba(0, 0, 0, 0.6);
+  background: var(--vn-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -209,8 +314,8 @@ watch(() => props.visible, (val) => {
   z-index: 1;
   width: min(920px, 92vw);
   max-height: 86vh;
-  background: #1e1e2e;
-  border-radius: 12px;
+  background: var(--vn-bg);
+  border-radius: 0;
   box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
   display: flex;
   flex-direction: column;
@@ -226,18 +331,18 @@ watch(() => props.visible, (val) => {
 .modal-title {
   font-size: 15px;
   font-weight: 600;
-  color: #e0e0e0;
+  color: var(--vn-text);
 }
 .modal-close-btn {
   background: none;
   border: none;
-  color: #888;
+  color: var(--vn-text-muted);
   font-size: 18px;
   cursor: pointer;
   padding: 4px 8px;
-  border-radius: 4px;
+  border-radius: 0;
 }
-.modal-close-btn:hover { color: #fff; background: rgba(255,255,255,0.1); }
+.modal-close-btn:hover { color: var(--vn-text); background: var(--vn-hover-strong); }
 .modal-body {
   padding: 16px;
   overflow-y: auto;
@@ -251,7 +356,7 @@ watch(() => props.visible, (val) => {
 }
 .file-item {
   border: 2px solid transparent;
-  border-radius: 8px;
+  border-radius: 0;
   padding: 8px;
   cursor: pointer;
   display: flex;
@@ -261,14 +366,15 @@ watch(() => props.visible, (val) => {
   transition: all 0.15s ease;
   background: #2a2a3c;
 }
-.file-item:hover { border-color: #555; background: #333348; }
+.file-item:hover { border-color: var(--vn-border); background: var(--vn-surface); }
+.file-item:focus-visible { outline: 2px solid var(--vn-focus-ring, var(--vn-accent)); outline-offset: 2px; }
 .file-item.selected { border-color: #7c3aed; background: rgba(124, 58, 237, 0.15); }
 .file-thumbnail {
   width: 100%;
   height: 140px;
   object-fit: contain;
-  border-radius: 4px;
-  background: #111;
+  border-radius: 0;
+  background: var(--vn-bg);
 }
 .file-video-thumbnail {
   display: block;
@@ -279,14 +385,13 @@ watch(() => props.visible, (val) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 28px;
-  border-radius: 4px;
+  border-radius: 0;
   background: #222235;
-  color: #888;
+  color: var(--vn-text-muted);
 }
 .file-name {
   font-size: 11px;
-  color: #aaa;
+  color: var(--vn-text-muted);
   text-align: center;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -295,7 +400,7 @@ watch(() => props.visible, (val) => {
 }
 .empty-hint {
   text-align: center;
-  color: #666;
+  color: var(--vn-border);
   padding: 40px 20px;
   font-size: 14px;
 }
@@ -308,16 +413,16 @@ watch(() => props.visible, (val) => {
 }
 .btn {
   padding: 8px 20px;
-  border-radius: 6px;
+  border-radius: 0;
   font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   border: none;
   transition: all 0.15s;
 }
-.btn-cancel { background: #333346; color: #ccc; }
+.btn-cancel { background: #333346; color: var(--vn-text); }
 .btn-cancel:hover { background: #444459; }
-.btn-confirm { background: #7c3aed; color: #fff; }
+.btn-confirm { background: #7c3aed; color: #ffffff; }
 .btn-confirm:hover:not(:disabled) { background: #6d28d9; }
 .btn-confirm:disabled { opacity: 0.4; cursor: not-allowed; }
 </style>

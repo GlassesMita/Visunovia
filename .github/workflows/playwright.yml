@@ -1,27 +1,139 @@
-name: Playwright Tests
+name: Desktop tests and release verification
 on:
   push:
     branches: [ main, master ]
   pull_request:
     branches: [ main, master ]
 jobs:
-  test:
+  desktop:
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+    - uses: actions/checkout@v4
+    - name: Verify critical test files are tracked
+      shell: bash
+      run: |
+        # CI 只跑仓库里已提交的文件；关键测试若没入库，下面的测试会“假绿”。
+        missing=0
+        for file in \
+          tests/core-structure.test.cjs \
+          tests/player-structure.test.cjs \
+          tests/player-expressions.test.cjs \
+          tests/player-release.test.cjs \
+          tests/editor-backend.test.cjs \
+          tests/vnscript-release.test.cjs; do
+          if [[ ! -f "$file" ]]; then
+            echo "::error file=$file::关键测试未入库：$file 不存在（请先 git add 并提交，否则 CI 会漏跑该测试）"
+            missing=1
+          fi
+        done
+        if [[ $missing -ne 0 ]]; then
+          echo "关键测试未入库，终止 CI，避免假绿。"
+          exit 1
+        fi
+        echo "关键测试文件齐全。"
+    - uses: actions/setup-node@v4
+      with:
+        node-version: '24'
+        cache: npm
+        cache-dependency-path: |
+          package-lock.json
+          Visunovia.Editor/package-lock.json
+          Visunovia.Player/package-lock.json
+    - uses: actions/setup-dotnet@v4
+      with:
+        dotnet-version: '10.0.x'
+    - name: Install dependencies and Electron
+      run: |
+        npm ci
+        npm --prefix Visunovia.Editor ci
+        npm --prefix Visunovia.Player ci
+        npm run electron:install
+    - name: Typecheck editor and player (vue-tsc)
+      run: npm run typecheck
+    - name: Install Linux desktop runtime dependencies
+      if: runner.os == 'Linux'
+      run: npx playwright install-deps chromium
+    - name: Install browser used by the web release test
+      run: npx playwright install chromium --only-shell
+    - name: Build script host and test fixture
+      run: |
+        dotnet build apps/script-host/VNScriptHost/VNScriptHost.csproj -c Release
+        dotnet build apps/script-host/samples/WeatherScripts/WeatherScripts.csproj -c Release
+        npm run player:build:script-host
+        npm run desktop:build:script-host
+    - name: Test the self-contained release compiler
+      shell: bash
+      run: |
+        compiler=$(node -p "const path = require('node:path'); const rid = require('./apps/player-desktop/lib/vnscript-release.cjs').currentRid(); path.resolve('build/vnscript-compiler', rid, process.platform === 'win32' ? 'VNScriptHost.exe' : 'VNScriptHost')")
+        VISUNOVIA_SCRIPT_HOST="$compiler" node --test tests/vnscript-release.test.cjs
+    - name: Run engine and backend unit tests
+      run: node --test "tests/*.test.cjs"
+    - name: Build editor and packaged player
+      run: |
+        npm run client:build
+        npm run player:desktop:pack:local
+    - name: Verify packaged player and desktop export (Linux)
+      if: runner.os == 'Linux'
+      run: xvfb-run -a npm run player:verify:packed
+    - name: Verify packaged player and desktop export (Windows and macOS)
+      if: runner.os != 'Linux'
+      run: npm run player:verify:packed
+    - name: Select built Player for GUI tests
+      shell: bash
+      run: |
+        node -e "const { resolvePlayerTemplate } = require('./apps/player-desktop/lib/exportGame.cjs'); console.log('VISUNOVIA_PACKED_PLAYER=' + resolvePlayerTemplate().executable)" >> "$GITHUB_ENV"
+    - name: Run desktop GUI tests
+      shell: bash
+      run: |
+        test_command=(npx playwright test --project=chromium editor-electron editor-menu player-electron player-release-electron player-vnscript-electron player-web scene-switch-smoke)
+        if [[ "$RUNNER_OS" == Linux ]]; then
+          xvfb-run -a "${test_command[@]}"
+        else
+          "${test_command[@]}"
+        fi
+    - uses: actions/upload-artifact@v4
+      if: ${{ !cancelled() }}
+      with:
+        name: playwright-report-${{ matrix.os }}
+        path: playwright-report/
+        retention-days: 30
+  mobile-wrapper:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
     - uses: actions/checkout@v4
     - uses: actions/setup-node@v4
       with:
-        node-version: lts/*
-    - name: Install dependencies
-      run: npm ci
-    - name: Install Playwright Browsers
-      run: npx playwright install --with-deps
-    - name: Run Playwright tests
-      run: npx playwright test
-    - uses: actions/upload-artifact@v4
-      if: ${{ !cancelled() }}
+        node-version: '24'
+    - uses: actions/setup-java@v4
       with:
-        name: playwright-report
-        path: playwright-report/
-        retention-days: 30
+        distribution: temurin
+        java-version: '21'
+    - name: Build and export sample mobile project
+      run: |
+        npm ci
+        npm --prefix Visunovia.Player ci
+        npm run player:client:build
+        node scripts/make-sample-project.cjs "$RUNNER_TEMP/visunovia-sample"
+        node scripts/export-mobile.cjs "$RUNNER_TEMP/visunovia-sample" -o "$RUNNER_TEMP/visunovia-mobile" --app-id com.visunovia.sample
+    - name: Verify native scaffold generation and copied game assets
+      run: |
+        cd "$RUNNER_TEMP/visunovia-mobile"
+        npm install --no-audit --no-fund
+        npm run init:android
+        npm run init:ios
+        test -f android/app/build.gradle
+        test -f ios/App/App.xcodeproj/project.pbxproj
+        test -f android/app/src/main/assets/public/web-project/data.json
+        test -f ios/App/App/public/web-project/data.json
+    - name: Build Android debug APK
+      run: |
+        sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
+        cd "$RUNNER_TEMP/visunovia-mobile/android"
+        bash ./gradlew :app:assembleDebug --no-daemon --console=plain
+        unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -F 'assets/public/web-project/data.json'

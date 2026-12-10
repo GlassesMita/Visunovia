@@ -4,35 +4,37 @@
 
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import ace from 'ace-builds/src-noconflict/ace'
-import 'ace-builds/src-noconflict/mode-csharp'
-import 'ace-builds/src-noconflict/theme-tomorrow_night'
-import 'ace-builds/src-noconflict/ext-language_tools'
+import * as monaco from 'monaco-editor'
 
 const props = defineProps<{ modelValue: string }>()
 const emit = defineEmits<{ 'update:modelValue': [value: string] }>()
 
 const host = ref<HTMLElement | null>(null)
-let editor: ace.Ace.Editor | null = null
+let editor: monaco.editor.IStandaloneCodeEditor | null = null
 let applyingExternalValue = false
 
 onMounted(() => {
   if (!host.value) return
-  editor = ace.edit(host.value)
-  editor.setValue(props.modelValue || '', -1)
-  editor.session.setMode('ace/mode/csharp')
-  editor.setTheme('ace/theme/tomorrow_night')
-  editor.setOptions({
+  editor = monaco.editor.create(host.value, {
+    value: props.modelValue || '',
+    language: 'csharp',
+    theme: 'vs-dark',
     fontFamily: '"Cascadia Code", "Microsoft YaHei UI", "Noto Sans CJK SC", Consolas, monospace',
-    fontSize: '13px',
-    showPrintMargin: false,
+    fontSize: 13,
     tabSize: 4,
-    useSoftTabs: true,
-    wrap: true,
-    enableBasicAutocompletion: true,
-    enableLiveAutocompletion: true,
+    insertSpaces: true,
+    wordWrap: 'on',
+    automaticLayout: true,
+    minimap: { enabled: true },
+    lineNumbersMinChars: 3,
+    scrollBeyondLastLine: false,
+    roundedSelection: false,
+    renderWhitespace: 'selection',
+    suggestOnTriggerCharacters: true,
+    quickSuggestions: true,
+    bracketPairColorization: { enabled: true },
   })
-  editor.session.on('change', () => {
+  editor.onDidChangeModelContent(() => {
     if (!applyingExternalValue) emit('update:modelValue', editor?.getValue() || '')
   })
 })
@@ -40,18 +42,23 @@ onMounted(() => {
 watch(() => props.modelValue, (value) => {
   if (!editor || value === editor.getValue()) return
   applyingExternalValue = true
-  editor.setValue(value || '', -1)
+  editor.setValue(value || '')
   applyingExternalValue = false
 })
 
-onBeforeUnmount(() => editor?.destroy())
+onBeforeUnmount(() => {
+  editor?.getModel()?.dispose()
+  editor?.dispose()
+  editor = null
+})
 </script>
 
 <style scoped>
 .csharp-script-editor {
+  height: 320px;
   min-height: 220px;
   border: 1px solid var(--md-sys-color-outline-variant, #79747e);
-  border-radius: 4px;
+  border-radius: 0;
   overflow: hidden;
 }
 </style>

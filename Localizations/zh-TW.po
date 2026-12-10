@@ -513,7 +513,7 @@ msgstr "版本"
 
 # About Page - Description
 msgid "About.Description"
-msgstr "一款基於 Vue 3 與 ASP.NET Core 的跨平台視覺小說編輯器。透過直覺的節點圖編輯器建立互動式視覺小說，支援多語言功能與即時預覽。"
+msgstr "一款採用 Vue 3、Electron 與內建 Node.js 後端的視覺小說編輯器。透過節點圖建立互動式視覺小說，支援多語言與即時預覽。"
 
 # About Page - License intro
 msgid "About.LicenseIntro"
@@ -524,7 +524,7 @@ msgstr "本專案本身採用 GPL-3.0 授權。版權所有 (c) 2026 Visunovia �
 
 # About Page - Footer
 msgid "About.Footer.BuiltWith"
-msgstr "由 Visunovia 團隊用 ❤️ 打造"
+msgstr "由 Visunovia 團隊開發"
 
 msgid "About.Footer.BuildDate"
 msgstr "建置日期：{0}"
@@ -562,6 +562,12 @@ msgstr "復原"
 
 msgid "menu.redo"
 msgstr "重做"
+
+msgid "menu.selectAllText"
+msgstr "全選文字"
+
+msgid "menu.formatDocument"
+msgstr "格式化文件"
 
 msgid "menu.cut"
 msgstr "剪下"
@@ -997,6 +1003,21 @@ msgstr "請求逾時"
 
 msgid "settings.language.desc"
 msgstr "介面顯示語言"
+
+msgid "settings.uiThemePack"
+msgstr "編輯器佈景主題套件"
+
+msgid "settings.uiThemePack.desc"
+msgstr "舞台預覽的遊戲外觀可在舞台編輯器中設定。"
+
+msgid "settings.importThemePack"
+msgstr "匯入佈景主題套件…"
+
+msgid "settings.exportThemePack"
+msgstr "匯出目前的佈景主題套件"
+
+msgid "settings.deleteThemePack"
+msgstr "刪除佈景主題套件"
 
 msgid "settings.theme.desc"
 msgstr "編輯器配色方案"
@@ -1517,6 +1538,11 @@ msgstr "播放音效"
 msgid "eventTypes.playVoice"
 msgstr "播放語音"
 
+msgid "eventTypes.playMovie"
+msgstr "播放影片"
+
+msgid "eventTypes.stopMovie"
+msgstr "停止影片"
 msgid "eventTypes.changeBackground"
 msgstr "切換背景"
 
@@ -1618,10 +1644,303 @@ msgstr "淡入"
 msgid "eventOptions.out"
 msgstr "淡出"
 
+# Choice Node (N-3)
+msgid "choice.hideUnavailable"
+msgstr "隱藏不可選項"
+
+msgid "choice.timeout"
+msgstr "限時(秒，0=不限)"
+
+msgid "choice.defaultOption"
+msgstr "逾時預設項"
+
+msgid "choice.condition"
+msgstr "可選項條件"
+# Project Check (A-2/A-3)
+msgid "projectCheck.menu"
+msgstr "專案檢查"
+
+msgid "projectCheck.title"
+msgstr "專案檢查"
+
+msgid "projectCheck.description"
+msgstr "靜態檢查所有場景的連線結構與變數使用，不改動任何檔案。"
+
+msgid "projectCheck.close"
+msgstr "關閉"
+
+msgid "projectCheck.run"
+msgstr "重新檢查"
+
+msgid "projectCheck.running"
+msgstr "檢查中…"
+
+msgid "projectCheck.tabIssues"
+msgstr "問題"
+
+msgid "projectCheck.tabVariables"
+msgstr "變數"
+
+msgid "projectCheck.noIssues"
+msgstr "沒有發現結構問題。"
+
+msgid "projectCheck.noVariables"
+msgstr "專案裡還沒有用到變數。"
+
+msgid "projectCheck.variableName"
+msgstr "變數"
+
+msgid "projectCheck.variableWrites"
+msgstr "寫入"
+
+msgid "projectCheck.variableReads"
+msgstr "讀取"
+
+msgid "projectCheck.variablePersistent"
+msgstr "持久"
+
+msgid "projectCheck.persistentYes"
+msgstr "跨周目"
+
+msgid "projectCheck.persistentNo"
+msgstr "本週目"
+
+msgid "script.importFromScene"
+msgstr "從場景匯入"
+
+msgid "script.importEmpty"
+msgstr "目前場景是空的，沒有可匯入的內容"
+
+msgid "script.importFailed"
+msgstr "無法從目前場景產生腳本"
+
+msgid "script.importedWithWarnings"
+msgstr "已匯入為 {name}，有 {n} 處結構無法完整還原，見腳本內註解"
+
+msgid "script.imported"
+msgstr "已從場景 {id} 匯入為 {name}"
+
+msgid "script.confirm"
+msgstr "確認"
+
+msgid "script.cancel"
+msgstr "取消"
+
+msgid "script.confirmDelete"
+msgstr "確認刪除這個腳本"
+
+msgid "localization.menu"
+msgstr "劇本在地化"
+
+msgid "localization.title"
+msgstr "劇本在地化"
+
+msgid "localization.hint"
+msgstr "把每個場景的台詞和選項抽成工作表，譯文寫進 Locales/<語言>.po，播放器切換語言後生效。"
+
+msgid "localization.language"
+msgstr "目標語言"
+
+msgid "localization.scan"
+msgstr "掃描劇本"
+
+msgid "localization.generateKeys"
+msgstr "產生文字鍵"
+
+msgid "localization.export"
+msgstr "匯出工作表"
+
+msgid "localization.import"
+msgstr "匯入工作表"
+
+msgid "localization.summary"
+msgstr "共 {total} 筆 · 缺文字鍵 {missing} · 已翻譯 {translated}"
+
+msgid "localization.columnScene"
+msgstr "場景"
+
+msgid "localization.columnNode"
+msgstr "節點"
+
+msgid "localization.columnKind"
+msgstr "類型"
+
+msgid "localization.columnSource"
+msgstr "原文"
+
+msgid "localization.columnKey"
+msgstr "文字鍵"
+
+msgid "localization.columnTranslated"
+msgstr "譯文"
+
+msgid "localization.kindChoice"
+msgstr "選項 {n}"
+
+msgid "localization.kindDialogue"
+msgstr "台詞"
+
+msgid "localization.noKey"
+msgstr "未設定"
+
+msgid "localization.empty"
+msgstr "還沒有掃描到可翻譯的文字。點「掃描劇本」開始。"
+
+msgid "localization.footer"
+msgstr "匯入的譯文會合併進 Locales/<語言>.po（已存在的項目會被更新，其它項目保留）。"
+
+msgid "localization.scanned"
+msgstr "已掃描 {n} 個場景"
+
+msgid "localization.noMissingKeys"
+msgstr "所有文字都已經有文字鍵了。"
+
+msgid "localization.keysGenerated"
+msgstr "已補上 {n} 個文字鍵（{s} 個場景已儲存）"
+
+msgid "localization.exported"
+msgstr "工作表已匯出，可用 Excel 或文字編輯器填寫譯文。"
+
+msgid "localization.importEmpty"
+msgstr "工作表裡沒有可用的譯文（需要同時有文字鍵和譯文）。"
+
+msgid "localization.imported"
+msgstr "已寫入 {n} 筆譯文到 Locales/{lang}.po"
+
+msgid "localization.importSkipped"
+msgstr "（{n} 筆因缺少文字鍵或譯文被跳過）"
+
+msgid "localization.importFormatIssues"
+msgstr "（{n} 行格式不正確）"
+
+# Script Editor (VNS)
+msgid "panels.script"
+msgstr "劇本"
+
+msgid "script.new"
+msgstr "新建劇本"
+
+msgid "script.refresh"
+msgstr "重新整理"
+
+msgid "script.delete"
+msgstr "刪除"
+
+msgid "script.emptyList"
+msgstr "還沒有場景，點 ＋ 建立一個 .lor"
+
+msgid "script.attachLegacy"
+msgstr "複製到 LOR 場景"
+
+msgid "script.refreshFromBlueprint"
+msgstr "從藍圖更新劇本"
+
+msgid "script.lorConflict"
+msgstr "場景已有更新，草稿已保留。可從藍圖更新劇本。"
+
+msgid "script.lorSourceStale"
+msgstr "藍圖內容已更新，請先從藍圖更新劇本。"
+
+msgid "script.lorProjection"
+msgstr "此藍圖含有無法用 VNS 表達的節點，劇本為唯讀預覽。"
+
+msgid "script.lorSaveBlueprint"
+msgstr "請先儲存藍圖或等場景載入完成。"
+
+msgid "script.lorOpenFailed"
+msgstr "無法開啟關聯的藍圖場景。"
+
+msgid "script.lorFixBeforeSave"
+msgstr "請先修正劇本錯誤，再儲存場景。"
+
+msgid "script.lorRefreshUnsupported"
+msgstr "目前藍圖無法完整轉換為 VNS，已保留劇本文字。"
+
+msgid "script.lorRefreshDraft"
+msgstr "已根據藍圖更新劇本草稿。"
+
+msgid "script.lorCopied"
+msgstr "已複製到場景 {id}"
+
+msgid "script.lorLayoutOnly"
+msgstr "已整理藍圖配置，儲存後套用。"
+
+msgid "script.lorFormatted"
+msgstr "已整理劇本與藍圖配置，儲存後套用。"
+
+
+msgid "script.none"
+msgstr "未開啟腳本"
+
+msgid "script.dirty"
+msgstr "未儲存"
+
+msgid "script.save"
+msgstr "儲存"
+
+msgid "script.saving"
+msgstr "儲存中…"
+
+msgid "script.run"
+msgstr "試跑"
+
+msgid "script.export"
+msgstr "匯出為場景"
+
+msgid "script.exportIdPlaceholder"
+msgstr "新場景 ID"
+
+msgid "script.exportHint"
+msgstr "匯出會新建一個場景；不會修改任何既有的藍圖"
+
+msgid "script.issueSummary"
+msgstr "錯誤 {e} · 警告 {w}"
+
+msgid "script.sceneWriteBusy"
+msgstr "正在載入或儲存場景，請稍後再試。"
+
+msgid "script.sceneGraphDirty"
+msgstr "藍圖有未儲存的變更。請先儲存藍圖，再編輯同一場景的劇本。"
+
+msgid "script.sceneRefreshFailed"
+msgstr "劇本已儲存。請重新開啟場景以重新載入藍圖。"
+
+msgid "script.sceneWriting"
+msgstr "正在儲存場景…"
+
+msgid "script.languageMode"
+msgstr "切換劇本語言模式"
+
+msgid "script.transcript"
+msgstr "試跑結果（自動選第一個可用項）"
+
+msgid "script.stats"
+msgstr "節點 {n} · 台詞 {d} · 選擇 {c} · 標記 {l}"
+
+msgid "script.created"
+msgstr "已新建腳本"
+
+msgid "script.saved"
+msgstr "已儲存"
+
+msgid "script.discardHint"
+msgstr "目前變更尚未儲存，已直接切換（變更仍留在編輯器裡）"
+
+msgid "script.runBlocked"
+msgstr "腳本有錯誤，先修掉再試跑"
+
+msgid "script.exportNeedId"
+msgstr "先填一個新場景 ID"
+
+msgid "script.exported"
+msgstr "已匯出為場景 {id}（原有藍圖未改動）"
+
 # Logic Types
 msgid "logicTypes.setVariable"
 msgstr "設定變數"
 
+msgid "logicTypes.setPersistent"
+msgstr "持久化變數"
 msgid "logicTypes.conditional"
 msgstr "條件判斷"
 
@@ -1774,6 +2093,33 @@ msgstr "新建資料夾"
 
 msgid "FileBrowser.FolderNamePlaceholder"
 msgstr "輸入資料夾名稱"
+msgid "characterManager.expressions"
+msgstr "表情差分"
+
+msgid "characterManager.addExpression"
+msgstr "+ 新增表情"
+
+msgid "characterManager.autoFillExpressions"
+msgstr "依檔名補全"
+
+msgid "characterManager.autoFillHint"
+msgstr "檔名本身就是表情名時，可直接依檔名補全"
+
+msgid "characterManager.noExpressions"
+msgstr "還沒有設定表情。台詞寫成「角色(微笑): …」時，會優先使用這裡設定的立繪；檔名等於表情名時可以不設定。"
+
+msgid "characterManager.expressionName"
+msgstr "表情名"
+
+msgid "characterManager.expressionSpritePlaceholder"
+msgstr "（未指定，依檔名比對）"
+
+msgid "characterManager.removeExpression"
+msgstr "刪除表情"
+
+msgid "dialogue.speakerEmotion"
+msgstr "表情（差分）"
+
 # Character Manager
 msgid "common.refresh"
 msgstr "重新整理"
@@ -1967,3 +2313,328 @@ msgstr "新表情"
 
 msgid "expressionManager.customBezier"
 msgstr "自訂貝塞爾"
+
+#. 插件系统（Plugin Manager / Plugin Registry）
+
+msgid "plugins.menu"
+msgstr "插件管理器"
+
+msgid "plugins.title"
+msgstr "插件管理器"
+
+msgid "plugins.subtitle"
+msgstr "載入外部程式碼（JS / WASM / IL）。所有組件在安裝與啟用前都會經過靜態安全掃描，混淆或危險 API 的組件將被拒絕。"
+
+msgid "plugins.pathPlaceholder"
+msgstr "插件目錄路徑（含 plugin.json）"
+
+msgid "plugins.scan"
+msgstr "掃描"
+
+msgid "plugins.install"
+msgstr "安裝"
+
+msgid "plugins.errorPathRequired"
+msgstr "請填寫插件來源目錄路徑"
+
+msgid "plugins.installedNotice"
+msgstr "已安裝 {id}（預設停用，請手動啟用）"
+
+msgid "plugins.verdictUnknown"
+msgstr "未掃描"
+
+msgid "plugins.verdictAllow"
+msgstr "掃描通過"
+
+msgid "plugins.verdictReject"
+msgstr "掃描拒絕"
+
+msgid "plugins.loading"
+msgstr "正在載入..."
+
+msgid "plugins.empty"
+msgstr "尚未安裝任何插件"
+
+msgid "plugins.enable"
+msgstr "啟用"
+
+msgid "plugins.disable"
+msgstr "停用"
+
+msgid "plugins.uninstall"
+msgstr "解除安裝"
+
+msgid "plugins.confirmUninstall"
+msgstr "確定解除安裝插件 {id}？磁碟檔案將一併刪除。"
+
+msgid "plugins.showReport"
+msgstr "掃描報告"
+
+msgid "plugins.hideReport"
+msgstr "收合報告"
+
+msgid "plugins.noPermissions"
+msgstr "無權限"
+
+msgid "plugins.capabilities"
+msgstr "偵測到能力需求"
+
+msgid "plugins.noFindings"
+msgstr "未發現風險項"
+
+msgid "plugins.commandPlaceholder"
+msgstr "選擇命令"
+
+msgid "plugins.argsPlaceholder"
+msgstr "JSON 參數，如 [1, 2]"
+
+msgid "plugins.run"
+msgstr "執行"
+
+msgid "plugins.auditLog"
+msgstr "稽核日誌"
+
+msgid "plugins.errorArgsArray"
+msgstr "參數必須是 JSON 陣列"
+
+# Inspector / dialogue properties
+msgid "dialogue.speakerSlot"
+msgstr "說話人欄位"
+
+msgid "dialogue.speakerSlot.none"
+msgstr "無說話人"
+
+msgid "dialogue.speakerSlot.all"
+msgstr "全部角色"
+
+msgid "dialogue.voiceCount"
+msgstr "語音數量"
+
+msgid "nodeUI.advanced"
+msgstr "進階設定"
+
+msgid "nodeUI.collapseAdvanced"
+msgstr "收合進階設定"
+
+msgid "nodeUI.duplicateNode"
+msgstr "複製節點"
+
+msgid "nodeUI.openInspector"
+msgstr "在屬性面板中開啟"
+
+msgid "nodeUI.deleteNode"
+msgstr "刪除節點"
+
+msgid "nodeUI.nodeInfo"
+msgstr "節點資訊"
+
+msgid "nodeUI.openInspectorHint"
+msgstr "選取節點後可在右側屬性面板編輯完整參數"
+
+msgid "nodeUI.noNodes"
+msgstr "畫布還是空的"
+
+msgid "nodeUI.autoLayoutDone"
+msgstr "已重新排列節點"
+
+msgid "nodeUI.branchTrue"
+msgstr "條件成立"
+
+msgid "nodeUI.branchFalse"
+msgstr "條件不成立"
+
+msgid "nodeUI.execInput"
+msgstr "執行流輸入"
+
+msgid "nodeUI.execOutput"
+msgstr "執行流輸出"
+
+msgid "nodeUI.characterControlPort"
+msgstr "角色控制連線"
+
+msgid "nodeUI.untypedPort"
+msgstr "未標註類型的埠"
+
+msgid "nodeUI.incompatiblePorts"
+msgstr "埠類型不符：%s 無法連線到 %s"
+
+msgid "nodeUI.changedSlots"
+msgstr "修改 Slot"
+
+msgid "nodeUI.characters"
+msgstr "角色"
+
+msgid "nodeUI.unspecified"
+msgstr "未指定"
+
+msgid "nodeUI.status"
+msgstr "狀態"
+
+msgid "nodeUI.noCharacterChange"
+msgstr "全部角色無修改"
+
+msgid "nodeUI.speakerSlot"
+msgstr "說話 Slot"
+
+msgid "nodeUI.voiceCount"
+msgstr "語音數量"
+
+msgid "nodeUI.none"
+msgstr "無"
+
+msgid "nodeUI.empty"
+msgstr "（空）"
+
+msgid "nodeUI.nodeType"
+msgstr "節點類型"
+
+msgid "nodeUI.inputCount"
+msgstr "輸入欄位"
+
+msgid "nodeUI.outputCount"
+msgstr "輸出埠"
+
+msgid "nodeUI.autoLayout"
+msgstr "自動整理版面"
+
+msgid "nodeUI.nodeLibrary"
+msgstr "節點庫"
+
+msgid "nodeUI.showNodeLibrary"
+msgstr "展開節點庫"
+
+msgid "nodeUI.hideNodeLibrary"
+msgstr "收合節點庫"
+
+msgid "nodeCategories.flow"
+msgstr "流程控制"
+
+msgid "nodeCategories.event"
+msgstr "事件與演出"
+
+msgid "nodeCategories.dialogue"
+msgstr "對話與分支"
+
+msgid "nodeCategories.logic"
+msgstr "邏輯與變數"
+
+msgid "nodeCategories.resources"
+msgstr "資源"
+
+msgid "nodes.customEvent"
+msgstr "自訂事件"
+
+msgid "props.branch"
+msgstr "分支"
+
+msgid "assetSelect.folderMissing"
+msgstr "找不到資源目錄 Assets/%s，請先在專案面板匯入資源"
+
+msgid "assetSelect.loadFailed"
+msgstr "讀取資源列表失敗"
+
+msgid "assetSelect.spriteFolderMissing"
+msgstr "立繪目錄不存在，請先在角色管理員中設定立繪資料夾"
+
+msgid "assetSelect.spriteLoadFailed"
+msgstr "讀取立繪失敗"
+
+msgid "nodeUI.paletteHint"
+msgstr "點擊加入畫布，或拖曳到目標位置"
+
+
+msgid "menu.view.detachSuffix"
+msgstr "（獨立視窗）"
+
+msgid "menu.view.dockAll"
+msgstr "全部併回主視窗"
+
+msgid "Player 界面编辑器"
+msgstr "Player 介面編輯器"
+
+msgid "panels.followingHint"
+msgstr "已跟隨主視窗的場景與選取"
+
+msgid "panels.waitingHint"
+msgstr "正在等待主視窗…"
+
+msgid "panels.pin"
+msgstr "置頂視窗"
+
+msgid "panels.unpin"
+msgstr "取消置頂"
+
+msgid "panels.dockBack"
+msgstr "併回主視窗"
+
+msgid "panels.dockBackShort"
+msgstr "併回"
+
+msgid "panels.missing"
+msgstr "找不到面板"
+
+msgid "nodeUI.addedNode"
+msgstr "已加入節點"
+
+msgid "workspace.views"
+msgstr "編輯工作區"
+
+msgid "workspace.preview"
+msgstr "預覽專案"
+
+msgid "workspace.files"
+msgstr "專案檔案"
+
+msgid "workspace.focus"
+msgstr "專注工作區"
+
+msgid "workspace.restore"
+msgstr "恢復停駐面板"
+
+msgid "menu.exportGame"
+msgstr "匯出桌面遊戲…"
+
+msgid "menu.previewPlayer"
+msgstr "以正式播放器預覽"
+
+msgid "menu.exportWeb"
+msgstr "匯出網頁遊戲…"
+
+msgid "menu.exportMobile"
+msgstr "匯出 Android/iOS 專案…"
+
+msgid "menu.exportRequiresSave"
+msgstr "請先儲存目前場景，再匯出遊戲。"
+
+msgid "menu.exportFinished"
+msgstr "已匯出遊戲"
+
+msgid "menu.sceneManager"
+msgstr "場景管理"
+
+msgid "menu.blueprint"
+msgstr "藍圖"
+
+msgid "menu.resourceBrowser"
+msgstr "資源瀏覽器"
+
+msgid "menu.autoLayout"
+msgstr "自動整理版面"
+
+msgid "menu.stageThemeEditor"
+msgstr "舞台主題編輯器"
+
+msgid "menu.playerInterface"
+msgstr "Player 介面編輯器"
+
+msgid "menu.fullscreen"
+msgstr "全螢幕"
+
+msgid "menu.extensions"
+msgstr "擴充功能"
+
+msgid "menu.extensionManager"
+msgstr "擴充功能管理員（Editor/）"
+
+msgid "shortcuts.newProjectConfirm"
+msgstr "建立新專案？未儲存的變更將會遺失。"

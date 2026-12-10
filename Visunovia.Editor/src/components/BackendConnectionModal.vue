@@ -5,8 +5,8 @@
         <section class="backend-connection-modal" role="alertdialog" aria-live="assertive" aria-modal="false">
           <div class="backend-connection-icon">!</div>
           <div class="backend-connection-content">
-            <h2>后端服务连接异常</h2>
-            <p>前端不会自动退出。正在每 30 秒检查一次后端通讯状态；恢复为 HTTP 2xx 后此提示会自动关闭。</p>
+            <h2>编辑器后端暂时无法连接</h2>
+            <p>系统会继续检查连接，恢复后将自动关闭此提示。</p>
             <div class="backend-connection-meta">
               <span v-if="lastError">错误：{{ lastError }}</span>
               <span v-if="lastCheckedAt">最近检查：{{ formatTime(lastCheckedAt) }}</span>
@@ -59,9 +59,9 @@ function formatTime(value: Date) {
   align-items: center;
   padding: 14px 16px;
   border: 1px solid rgba(248, 113, 113, 0.58);
-  border-radius: 14px;
+  border-radius: 0;
   background: linear-gradient(135deg, rgba(127, 29, 29, 0.98), rgba(30, 41, 59, 0.98));
-  color: #fff;
+  color: var(--vn-text);
   box-shadow: 0 20px 70px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08) inset;
   pointer-events: auto;
 }
@@ -72,9 +72,9 @@ function formatTime(value: Date) {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  border-radius: 999px;
+  border-radius: 0;
   background: #fecaca;
-  color: #7f1d1d;
+  color: var(--vn-danger-soft);
   font-size: 22px;
   font-weight: 900;
 }
@@ -109,9 +109,9 @@ function formatTime(value: Date) {
 
 .backend-connection-actions button {
   border: 0;
-  border-radius: 8px;
+  border-radius: 0;
   padding: 8px 11px;
-  color: #7f1d1d;
+  color: var(--vn-danger-soft);
   background: #fee2e2;
   cursor: pointer;
   font-size: 12px;
@@ -120,16 +120,16 @@ function formatTime(value: Date) {
 }
 
 .backend-connection-actions button:hover {
-  background: #ffffff;
+  background: var(--vn-text);
 }
 
 .backend-connection-actions .secondary {
   color: #f8fafc;
-  background: rgba(255, 255, 255, 0.12);
+  background: var(--vn-hover-strong);
 }
 
 .backend-connection-actions .secondary:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: var(--vn-hover-strong);
 }
 
 .backend-connection-slide-enter-active,

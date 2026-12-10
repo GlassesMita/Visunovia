@@ -1,0 +1,45 @@
+import { test, expect, _electron as electron } from '@playwright/test'
+import { execFile } from 'node:child_process'
+import { promisify } from 'node:util'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+
+const run = promisify(execFile)
+const { exportGame } = require('../apps/player-desktop/lib/exportGame.cjs')
+
+test.skip(({ browserName }) => browserName !== 'chromium' || !process.env.VISUNOVIA_PACKED_PLAYER, '需要当前平台的已打包 Player 模板')
+
+test('独立发行直接打开内置作品，可重试游戏包口令', async () => {
+  test.setTimeout(90_000)
+  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'visunovia-standalone-e2e-'))
+  try {
+    const projectDir = path.join(tmp, 'project')
+    await run(process.execPath, [path.resolve('scripts/make-sample-project.cjs'), projectDir])
+    const outputDir = path.join(tmp, 'game')
+    const playerExecutable = process.env.VISUNOVIA_PACKED_PLAYER!
+    const executableDirectory = path.dirname(playerExecutable)
+    const playerTemplateDir = process.platform === 'darwin' ? path.resolve(executableDirectory, '../..') : executableDirectory
+    const { executablePath } = await exportGame({ projectDir, outputDir, playerTemplateDir, passphrase: 'release-test-password' })
+    const app = await electron.launch({ executablePath, args: [`--user-data-dir=${path.join(tmp, 'user-data')}`] })
+    try {
+      const prompt = await app.firstWindow()
+      await prompt.locator('#password').fill('incorrect-password')
+      const [retry] = await Promise.all([
+        app.waitForEvent('window'),
+        prompt.getByRole('button', { name: '打开游戏' }).click(),
+      ])
+      await expect(retry.locator('label')).toContainText('请检查口令')
+      await retry.locator('#password').fill('release-test-password')
+      const [player] = await Promise.all([
+        app.waitForEvent('window'),
+        retry.getByRole('button', { name: '打开游戏' }).click(),
+      ])
+      await expect(player.getByTestId('game-title')).toHaveText('放学后的方程式')
+    } finally {
+      await app.close()
+    }
+  } finally {
+    await fs.rm(tmp, { recursive: true, force: true })
+  }
+})

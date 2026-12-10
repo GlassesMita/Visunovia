@@ -425,7 +425,7 @@ msgstr "This project itself is licensed under the GPL-3.0 License. Copyright (c)
 
 # About Page - Footer
 msgid "About.Footer.BuiltWith"
-msgstr "Built with ❤️ by the Visunovia Team"
+msgstr "Built by the Visunovia team"
 
 msgid "About.Footer.BuildDate"
 msgstr "Build Date: {0}"
@@ -463,6 +463,12 @@ msgstr "Undo"
 
 msgid "menu.redo"
 msgstr "Redo"
+
+msgid "menu.selectAllText"
+msgstr "Select All Text"
+
+msgid "menu.formatDocument"
+msgstr "Format Document"
 
 msgid "menu.cut"
 msgstr "Cut"
@@ -898,6 +904,21 @@ msgstr "Request Timeout"
 
 msgid "settings.language.desc"
 msgstr "Interface display language"
+
+msgid "settings.uiThemePack"
+msgstr "Editor theme pack"
+
+msgid "settings.uiThemePack.desc"
+msgstr "Set the game's appearance in the Stage Editor."
+
+msgid "settings.importThemePack"
+msgstr "Import theme pack…"
+
+msgid "settings.exportThemePack"
+msgstr "Export current theme pack"
+
+msgid "settings.deleteThemePack"
+msgstr "Delete theme pack"
 
 msgid "settings.theme.desc"
 msgstr "Editor color scheme"
@@ -1337,6 +1358,11 @@ msgstr "Play SFX"
 msgid "eventTypes.playVoice"
 msgstr "Play Voice"
 
+msgid "eventTypes.playMovie"
+msgstr "Play Movie"
+
+msgid "eventTypes.stopMovie"
+msgstr "Stop Movie"
 msgid "eventTypes.changeBackground"
 msgstr "Change Background"
 
@@ -1438,10 +1464,303 @@ msgstr "Fade In"
 msgid "eventOptions.out"
 msgstr "Fade Out"
 
+# Choice Node (N-3)
+msgid "choice.hideUnavailable"
+msgstr "Hide unavailable"
+
+msgid "choice.timeout"
+msgstr "Time limit (sec, 0=off)"
+
+msgid "choice.defaultOption"
+msgstr "Default option"
+
+msgid "choice.condition"
+msgstr "Option condition"
+# Project Check (A-2/A-3)
+msgid "projectCheck.menu"
+msgstr "Project Check"
+
+msgid "projectCheck.title"
+msgstr "Project Check"
+
+msgid "projectCheck.description"
+msgstr "Statically checks graph wiring and variable usage across all scenes. Nothing is modified."
+
+msgid "projectCheck.close"
+msgstr "Close"
+
+msgid "projectCheck.run"
+msgstr "Run Again"
+
+msgid "projectCheck.running"
+msgstr "Checking…"
+
+msgid "projectCheck.tabIssues"
+msgstr "Issues"
+
+msgid "projectCheck.tabVariables"
+msgstr "Variables"
+
+msgid "projectCheck.noIssues"
+msgstr "No structural issues found."
+
+msgid "projectCheck.noVariables"
+msgstr "No variables are used yet."
+
+msgid "projectCheck.variableName"
+msgstr "Variable"
+
+msgid "projectCheck.variableWrites"
+msgstr "Writes"
+
+msgid "projectCheck.variableReads"
+msgstr "Reads"
+
+msgid "projectCheck.variablePersistent"
+msgstr "Scope"
+
+msgid "projectCheck.persistentYes"
+msgstr "Cross-run"
+
+msgid "projectCheck.persistentNo"
+msgstr "This run"
+
+msgid "script.importFromScene"
+msgstr "Import from Scene"
+
+msgid "script.importEmpty"
+msgstr "The current scene is empty — nothing to import"
+
+msgid "script.importFailed"
+msgstr "Could not generate a script from the current scene"
+
+msgid "script.importedWithWarnings"
+msgstr "Imported as {name}; {n} structure(s) could not be fully restored — see comments in the script"
+
+msgid "script.imported"
+msgstr "Imported scene {id} as {name}"
+
+msgid "script.confirm"
+msgstr "Confirm"
+
+msgid "script.cancel"
+msgstr "Cancel"
+
+msgid "script.confirmDelete"
+msgstr "Delete this script"
+
+msgid "localization.menu"
+msgstr "Script Localization"
+
+msgid "localization.title"
+msgstr "Script Localization"
+
+msgid "localization.hint"
+msgstr "Extracts every dialogue line and choice into a worksheet; translations are written to Locales/<lang>.po and used by the player after switching language."
+
+msgid "localization.language"
+msgstr "Target language"
+
+msgid "localization.scan"
+msgstr "Scan scenes"
+
+msgid "localization.generateKeys"
+msgstr "Generate keys"
+
+msgid "localization.export"
+msgstr "Export worksheet"
+
+msgid "localization.import"
+msgstr "Import worksheet"
+
+msgid "localization.summary"
+msgstr "{total} strings · {missing} missing keys · {translated} translated"
+
+msgid "localization.columnScene"
+msgstr "Scene"
+
+msgid "localization.columnNode"
+msgstr "Node"
+
+msgid "localization.columnKind"
+msgstr "Kind"
+
+msgid "localization.columnSource"
+msgstr "Source"
+
+msgid "localization.columnKey"
+msgstr "Text key"
+
+msgid "localization.columnTranslated"
+msgstr "Translation"
+
+msgid "localization.kindChoice"
+msgstr "Choice {n}"
+
+msgid "localization.kindDialogue"
+msgstr "Dialogue"
+
+msgid "localization.noKey"
+msgstr "not set"
+
+msgid "localization.empty"
+msgstr "Nothing translatable found yet. Click "Scan scenes" to start."
+
+msgid "localization.footer"
+msgstr "Imported translations are merged into Locales/<lang>.po (existing entries are updated, others preserved)."
+
+msgid "localization.scanned"
+msgstr "Scanned {n} scene(s)"
+
+msgid "localization.noMissingKeys"
+msgstr "Every string already has a text key."
+
+msgid "localization.keysGenerated"
+msgstr "Added {n} text key(s) and saved {s} scene(s)."
+
+msgid "localization.exported"
+msgstr "Worksheet exported — fill in translations with Excel or a text editor."
+
+msgid "localization.importEmpty"
+msgstr "No usable translations in the worksheet (each row needs both a key and a translation)."
+
+msgid "localization.imported"
+msgstr "Wrote {n} translation(s) to Locales/{lang}.po"
+
+msgid "localization.importSkipped"
+msgstr "({n} row(s) skipped for missing key or translation)"
+
+msgid "localization.importFormatIssues"
+msgstr "({n} row(s) malformed)"
+
+# Script Editor (VNS)
+msgid "panels.script"
+msgstr "Script"
+
+msgid "script.new"
+msgstr "New script"
+
+msgid "script.refresh"
+msgstr "Refresh list"
+
+msgid "script.delete"
+msgstr "Delete"
+
+msgid "script.emptyList"
+msgstr "No scenes yet. Click ＋ to create a .lor file."
+
+msgid "script.attachLegacy"
+msgstr "Copy to LOR scene"
+
+msgid "script.refreshFromBlueprint"
+msgstr "Update script from Blueprint"
+
+msgid "script.lorConflict"
+msgstr "The scene changed. Your draft was kept. Update the script from Blueprint to continue."
+
+msgid "script.lorSourceStale"
+msgstr "Blueprint has changed. Update the script from Blueprint to continue."
+
+msgid "script.lorProjection"
+msgstr "This Blueprint has nodes VNS cannot represent. The script preview is read-only."
+
+msgid "script.lorSaveBlueprint"
+msgstr "Save the Blueprint or wait for the scene to finish loading."
+
+msgid "script.lorOpenFailed"
+msgstr "Could not open the linked Blueprint scene."
+
+msgid "script.lorFixBeforeSave"
+msgstr "Fix script errors before saving the scene."
+
+msgid "script.lorRefreshUnsupported"
+msgstr "This Blueprint cannot be fully converted to VNS. The script was kept."
+
+msgid "script.lorRefreshDraft"
+msgstr "Updated the script draft from Blueprint."
+
+msgid "script.lorCopied"
+msgstr "Copied to scene {id}"
+
+msgid "script.lorLayoutOnly"
+msgstr "Save to apply the Blueprint layout."
+
+msgid "script.lorFormatted"
+msgstr "Save to apply the script formatting and Blueprint layout."
+
+
+msgid "script.none"
+msgstr "No script open"
+
+msgid "script.dirty"
+msgstr "Unsaved"
+
+msgid "script.save"
+msgstr "Save"
+
+msgid "script.saving"
+msgstr "Saving…"
+
+msgid "script.run"
+msgstr "Dry Run"
+
+msgid "script.export"
+msgstr "Export as Scene"
+
+msgid "script.exportIdPlaceholder"
+msgstr "New scene ID"
+
+msgid "script.exportHint"
+msgstr "Export creates a new scene; existing blueprints are never modified"
+
+msgid "script.issueSummary"
+msgstr "{e} errors · {w} warnings"
+
+msgid "script.sceneWriteBusy"
+msgstr "A scene is loading or saving. Try again in a moment."
+
+msgid "script.sceneGraphDirty"
+msgstr "Save the pending blueprint changes before editing the script for this scene."
+
+msgid "script.sceneRefreshFailed"
+msgstr "The script was saved. Reopen the scene to refresh its blueprint."
+
+msgid "script.sceneWriting"
+msgstr "Saving scene…"
+
+msgid "script.languageMode"
+msgstr "Change script language mode"
+
+msgid "script.transcript"
+msgstr "Dry run (auto-picks the first available option)"
+
+msgid "script.stats"
+msgstr "{n} nodes · {d} lines · {c} choices · {l} labels"
+
+msgid "script.created"
+msgstr "Script created"
+
+msgid "script.saved"
+msgstr "Saved"
+
+msgid "script.discardHint"
+msgstr "Unsaved changes were left in the editor after switching"
+
+msgid "script.runBlocked"
+msgstr "Fix script errors before a dry run"
+
+msgid "script.exportNeedId"
+msgstr "Enter a new scene ID first"
+
+msgid "script.exported"
+msgstr "Exported as scene {id} (no existing blueprint was modified)"
+
 # Logic Types
 msgid "logicTypes.setVariable"
 msgstr "Set Variable"
 
+msgid "logicTypes.setPersistent"
+msgstr "Persistent Variable"
 msgid "logicTypes.conditional"
 msgstr "Conditional"
 
@@ -1791,6 +2110,33 @@ msgstr "Product Name (Placeholder)"
 msgid "settings.placeholderProduct.desc"
 msgstr "Default product name for new projects"
 
+msgid "characterManager.expressions"
+msgstr "Expression Variants"
+
+msgid "characterManager.addExpression"
+msgstr "+ Add expression"
+
+msgid "characterManager.autoFillExpressions"
+msgstr "Fill from file names"
+
+msgid "characterManager.autoFillHint"
+msgstr "When file names already are expression names, fill them in one click"
+
+msgid "characterManager.noExpressions"
+msgstr "No expressions configured yet. A line like "Hero(smile): ..." prefers the sprite configured here; when the file name equals the expression name you can skip this."
+
+msgid "characterManager.expressionName"
+msgstr "Expression"
+
+msgid "characterManager.expressionSpritePlaceholder"
+msgstr "(unset — match by file name)"
+
+msgid "characterManager.removeExpression"
+msgstr "Delete expression"
+
+msgid "dialogue.speakerEmotion"
+msgstr "Expression (variant)"
+
 # Character Manager
 msgid "common.refresh"
 msgstr "Refresh"
@@ -1984,3 +2330,328 @@ msgstr "New Expression"
 
 msgid "expressionManager.customBezier"
 msgstr "Custom Bezier"
+
+#. 插件系统（Plugin Manager / Plugin Registry）
+
+msgid "plugins.menu"
+msgstr "Plugin Manager"
+
+msgid "plugins.title"
+msgstr "Plugin Manager"
+
+msgid "plugins.subtitle"
+msgstr "Load external code (JS / WASM / IL). Every assembly is statically security-scanned before install and enable; obfuscated or dangerous-API assemblies are rejected."
+
+msgid "plugins.pathPlaceholder"
+msgstr "Plugin directory path (containing plugin.json)"
+
+msgid "plugins.scan"
+msgstr "Scan"
+
+msgid "plugins.install"
+msgstr "Install"
+
+msgid "plugins.errorPathRequired"
+msgstr "Please provide the plugin source directory"
+
+msgid "plugins.installedNotice"
+msgstr "Installed {id} (disabled by default, enable it manually)"
+
+msgid "plugins.verdictUnknown"
+msgstr "Not scanned"
+
+msgid "plugins.verdictAllow"
+msgstr "Scan passed"
+
+msgid "plugins.verdictReject"
+msgstr "Scan rejected"
+
+msgid "plugins.loading"
+msgstr "Loading..."
+
+msgid "plugins.empty"
+msgstr "No plugins installed yet"
+
+msgid "plugins.enable"
+msgstr "Enable"
+
+msgid "plugins.disable"
+msgstr "Disable"
+
+msgid "plugins.uninstall"
+msgstr "Uninstall"
+
+msgid "plugins.confirmUninstall"
+msgstr "Uninstall plugin {id}? Files on disk will be removed."
+
+msgid "plugins.showReport"
+msgstr "Scan report"
+
+msgid "plugins.hideReport"
+msgstr "Hide report"
+
+msgid "plugins.noPermissions"
+msgstr "No permissions"
+
+msgid "plugins.capabilities"
+msgstr "Detected capability requests"
+
+msgid "plugins.noFindings"
+msgstr "No findings"
+
+msgid "plugins.commandPlaceholder"
+msgstr "Select command"
+
+msgid "plugins.argsPlaceholder"
+msgstr "JSON args, e.g. [1, 2]"
+
+msgid "plugins.run"
+msgstr "Run"
+
+msgid "plugins.auditLog"
+msgstr "Audit log"
+
+msgid "plugins.errorArgsArray"
+msgstr "Args must be a JSON array"
+
+# Inspector / dialogue properties
+msgid "dialogue.speakerSlot"
+msgstr "Speaker Slot"
+
+msgid "dialogue.speakerSlot.none"
+msgstr "No Speaker"
+
+msgid "dialogue.speakerSlot.all"
+msgstr "All Characters"
+
+msgid "dialogue.voiceCount"
+msgstr "Voice Count"
+
+msgid "nodeUI.advanced"
+msgstr "Advanced"
+
+msgid "nodeUI.collapseAdvanced"
+msgstr "Collapse advanced"
+
+msgid "nodeUI.duplicateNode"
+msgstr "Duplicate node"
+
+msgid "nodeUI.openInspector"
+msgstr "Open in Inspector"
+
+msgid "nodeUI.deleteNode"
+msgstr "Delete node"
+
+msgid "nodeUI.nodeInfo"
+msgstr "Node info"
+
+msgid "nodeUI.openInspectorHint"
+msgstr "Select a node to edit all parameters in the Inspector"
+
+msgid "nodeUI.noNodes"
+msgstr "Canvas is empty"
+
+msgid "nodeUI.autoLayoutDone"
+msgstr "Relayout complete"
+
+msgid "nodeUI.branchTrue"
+msgstr "True"
+
+msgid "nodeUI.branchFalse"
+msgstr "False"
+
+msgid "nodeUI.execInput"
+msgstr "Execution input"
+
+msgid "nodeUI.execOutput"
+msgstr "Execution output"
+
+msgid "nodeUI.characterControlPort"
+msgstr "Character control link"
+
+msgid "nodeUI.untypedPort"
+msgstr "Untyped port"
+
+msgid "nodeUI.incompatiblePorts"
+msgstr "Incompatible ports: cannot connect %s to %s"
+
+msgid "nodeUI.changedSlots"
+msgstr "Modified slots"
+
+msgid "nodeUI.characters"
+msgstr "Characters"
+
+msgid "nodeUI.unspecified"
+msgstr "Unspecified"
+
+msgid "nodeUI.status"
+msgstr "Status"
+
+msgid "nodeUI.noCharacterChange"
+msgstr "No character changes"
+
+msgid "nodeUI.speakerSlot"
+msgstr "Speaker slot"
+
+msgid "nodeUI.voiceCount"
+msgstr "Voice count"
+
+msgid "nodeUI.none"
+msgstr "None"
+
+msgid "nodeUI.empty"
+msgstr "(empty)"
+
+msgid "nodeUI.nodeType"
+msgstr "Node type"
+
+msgid "nodeUI.inputCount"
+msgstr "Input fields"
+
+msgid "nodeUI.outputCount"
+msgstr "Output ports"
+
+msgid "nodeUI.autoLayout"
+msgstr "Auto layout"
+
+msgid "nodeUI.nodeLibrary"
+msgstr "Node library"
+
+msgid "nodeUI.showNodeLibrary"
+msgstr "Show node library"
+
+msgid "nodeUI.hideNodeLibrary"
+msgstr "Hide node library"
+
+msgid "nodeCategories.flow"
+msgstr "Flow control"
+
+msgid "nodeCategories.event"
+msgstr "Events & staging"
+
+msgid "nodeCategories.dialogue"
+msgstr "Dialogue & branching"
+
+msgid "nodeCategories.logic"
+msgstr "Logic & variables"
+
+msgid "nodeCategories.resources"
+msgstr "Resources"
+
+msgid "nodes.customEvent"
+msgstr "Custom event"
+
+msgid "props.branch"
+msgstr "Branch"
+
+msgid "assetSelect.folderMissing"
+msgstr "Asset folder Assets/%s not found. Import assets in the Project panel first."
+
+msgid "assetSelect.loadFailed"
+msgstr "Failed to load assets"
+
+msgid "assetSelect.spriteFolderMissing"
+msgstr "Sprite folder not found. Set it in the Character Manager first."
+
+msgid "assetSelect.spriteLoadFailed"
+msgstr "Failed to load sprite"
+
+msgid "nodeUI.paletteHint"
+msgstr "Click to add to the canvas, or drag it where you want it"
+
+
+msgid "menu.view.detachSuffix"
+msgstr " (Separate Window)"
+
+msgid "menu.view.dockAll"
+msgstr "Dock All Panels"
+
+msgid "Player 界面编辑器"
+msgstr "Player Interface Editor"
+
+msgid "panels.followingHint"
+msgstr "Following the main window scene and selection"
+
+msgid "panels.waitingHint"
+msgstr "Waiting for the main window…"
+
+msgid "panels.pin"
+msgstr "Pin window on top"
+
+msgid "panels.unpin"
+msgstr "Unpin window"
+
+msgid "panels.dockBack"
+msgstr "Dock into Main Window"
+
+msgid "panels.dockBackShort"
+msgstr "Dock"
+
+msgid "panels.missing"
+msgstr "Panel not found"
+
+msgid "nodeUI.addedNode"
+msgstr "Node added"
+
+msgid "workspace.views"
+msgstr "Editor workspaces"
+
+msgid "workspace.preview"
+msgstr "Preview Project"
+
+msgid "workspace.files"
+msgstr "Project Files"
+
+msgid "workspace.focus"
+msgstr "Focus Workspace"
+
+msgid "workspace.restore"
+msgstr "Restore Docks"
+
+msgid "menu.exportGame"
+msgstr "Export Desktop Game…"
+
+msgid "menu.previewPlayer"
+msgstr "Playtest in Player"
+
+msgid "menu.exportWeb"
+msgstr "Export Web Game…"
+
+msgid "menu.exportMobile"
+msgstr "Export Android/iOS Project…"
+
+msgid "menu.exportRequiresSave"
+msgstr "Save the current scene before exporting the game."
+
+msgid "menu.exportFinished"
+msgstr "Game exported to"
+
+msgid "menu.sceneManager"
+msgstr "Scene Manager"
+
+msgid "menu.blueprint"
+msgstr "Blueprint"
+
+msgid "menu.resourceBrowser"
+msgstr "Resource Browser"
+
+msgid "menu.autoLayout"
+msgstr "Auto Arrange Layout"
+
+msgid "menu.stageThemeEditor"
+msgstr "Stage Theme Editor"
+
+msgid "menu.playerInterface"
+msgstr "Player Interface Editor"
+
+msgid "menu.fullscreen"
+msgstr "Fullscreen"
+
+msgid "menu.extensions"
+msgstr "Extensions"
+
+msgid "menu.extensionManager"
+msgstr "Extension Manager (Editor/)"
+
+msgid "shortcuts.newProjectConfirm"
+msgstr "Create new project? Unsaved changes will be lost."

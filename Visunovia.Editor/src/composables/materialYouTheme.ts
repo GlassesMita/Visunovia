@@ -1,5 +1,6 @@
 import { computed, ref } from 'vue'
 import { settingsApi } from '@/api'
+import { applyThemePacks, syncEditorPackForMode } from '@/theme'
 
 export type ThemeMode = 'light' | 'dark' | 'system'
 export type ResolvedThemeMode = 'light' | 'dark'
@@ -40,7 +41,7 @@ const SETTINGS_STORAGE_KEY = 'visunovia-settings'
 const DEFAULT_THEME: ThemeMode = 'dark'
 const DEFAULT_THEME_STYLE: ThemeStyle = 'material-you'
 const DEFAULT_PALETTE: MaterialYouPalette = 'blue'
-const DEFAULT_SEED_COLOR = '#6750a4'
+const DEFAULT_SEED_COLOR = '#2b5b84'
 
 export const themeStyleOptions: ThemeStyleOption[] = [
   { value: 'material-you', label: 'Material You 3', description: 'Dynamic color, large rounded surfaces, soft elevation.' },
@@ -181,168 +182,101 @@ function onColor(hex: string) {
   return relativeLuminance(hex) > 0.45 ? '#111318' : '#ffffff'
 }
 
-function setCssVars(vars: Record<string, string>) {
+function setCssVars(vars: Record<string, string | undefined>) {
   const root = document.documentElement
-  Object.entries(vars).forEach(([key, value]) => root.style.setProperty(key, value))
+  Object.entries(vars).forEach(([key, value]) => { if (typeof value === 'string') root.style.setProperty(key, value) })
 }
 
 function createPalette(seedColor: string, mode: ResolvedThemeMode) {
+  // 专业工程软件配色（VS Code / Unity 风格）：低饱和中性灰 + 明确的 1px 边框层级。
+  // seedColor/palette 参数保留以兼容既有调用，但不再参与配色生成。
+  void seedColor
   if (mode === 'light') {
-    const primary = mix(seedColor, '#000000', 0.12)
-    const secondary = mix(seedColor, '#5f5b71', 0.66)
-    const tertiary = mix(seedColor, '#7d5260', 0.58)
     return {
-      '--md-sys-color-primary': primary,
-      '--md-sys-color-on-primary': onColor(primary),
-      '--md-sys-color-primary-container': mix(seedColor, '#ffffff', 0.78),
-      '--md-sys-color-on-primary-container': mix(seedColor, '#000000', 0.68),
-      '--md-sys-color-secondary': secondary,
-      '--md-sys-color-on-secondary': onColor(secondary),
-      '--md-sys-color-secondary-container': mix(secondary, '#ffffff', 0.78),
-      '--md-sys-color-tertiary': tertiary,
-      '--md-sys-color-on-tertiary': onColor(tertiary),
-      '--md-sys-color-background': '#fffbff',
-      '--md-sys-color-on-background': '#1c1b1f',
-      '--md-sys-color-surface': '#fffbff',
-      '--md-sys-color-surface-dim': '#ded8e1',
-      '--md-sys-color-surface-bright': '#fffbff',
+      '--md-sys-color-primary': '#005a9e',
+      '--md-sys-color-on-primary': '#ffffff',
+      '--md-sys-color-primary-container': '#cfe4f7',
+      '--md-sys-color-on-primary-container': '#0f2a3d',
+      '--md-sys-color-secondary': '#4d4d4d',
+      '--md-sys-color-on-secondary': '#ffffff',
+      '--md-sys-color-secondary-container': '#e4e4e4',
+      '--md-sys-color-tertiary': '#4d6550',
+      '--md-sys-color-on-tertiary': '#ffffff',
+      '--md-sys-color-background': '#f3f3f3',
+      '--md-sys-color-on-background': '#1f1f1f',
+      '--md-sys-color-surface': '#ffffff',
+      '--md-sys-color-surface-dim': '#e0e0e0',
+      '--md-sys-color-surface-bright': '#ffffff',
       '--md-sys-color-surface-container-lowest': '#ffffff',
-      '--md-sys-color-surface-container-low': '#f7f2fa',
-      '--md-sys-color-surface-container': '#f3edf7',
-      '--md-sys-color-surface-container-high': '#ece6f0',
-      '--md-sys-color-surface-container-highest': '#e6e0e9',
-      '--md-sys-color-on-surface': '#1c1b1f',
-      '--md-sys-color-on-surface-variant': '#49454f',
-      '--md-sys-color-outline': '#79747e',
-      '--md-sys-color-outline-variant': '#cac4d0',
-      '--md-sys-color-error': '#ba1a1a',
+      '--md-sys-color-surface-container-low': '#f8f8f8',
+      '--md-sys-color-surface-container': '#f3f3f3',
+      '--md-sys-color-surface-container-high': '#eaeaea',
+      '--md-sys-color-surface-container-highest': '#e0e0e0',
+      '--md-sys-color-on-surface': '#1f1f1f',
+      '--md-sys-color-on-surface-variant': '#616161',
+      '--md-sys-color-outline': '#909090',
+      '--md-sys-color-outline-variant': '#d4d4d4',
+      '--md-sys-color-error': '#e51400',
       '--md-sys-color-on-error': '#ffffff',
-      '--md-sys-color-error-container': '#ffdad6',
-      '--md-sys-color-on-error-container': '#410002',
+      '--md-sys-color-error-container': '#fde0dc',
+      '--md-sys-color-on-error-container': '#5a0000',
     }
   }
 
-  const primary = mix(seedColor, '#ffffff', 0.52)
-  const secondary = mix(seedColor, '#cac4d0', 0.68)
-  const tertiary = mix(seedColor, '#efb8c8', 0.62)
   return {
-    '--md-sys-color-primary': primary,
-    '--md-sys-color-on-primary': '#1d192b',
-    '--md-sys-color-primary-container': mix(seedColor, '#000000', 0.46),
-    '--md-sys-color-on-primary-container': mix(seedColor, '#ffffff', 0.82),
-    '--md-sys-color-secondary': secondary,
-    '--md-sys-color-on-secondary': '#332d41',
-    '--md-sys-color-secondary-container': mix(secondary, '#000000', 0.58),
-    '--md-sys-color-tertiary': tertiary,
-    '--md-sys-color-on-tertiary': '#492532',
-    '--md-sys-color-background': '#141218',
-    '--md-sys-color-on-background': '#e6e0e9',
-    '--md-sys-color-surface': '#141218',
-    '--md-sys-color-surface-dim': '#141218',
-    '--md-sys-color-surface-bright': '#3b383e',
-    '--md-sys-color-surface-container-lowest': '#0f0d13',
-    '--md-sys-color-surface-container-low': '#1d1b20',
-    '--md-sys-color-surface-container': '#211f26',
-    '--md-sys-color-surface-container-high': '#2b2930',
-    '--md-sys-color-surface-container-highest': '#36343b',
-    '--md-sys-color-on-surface': '#e6e0e9',
-    '--md-sys-color-on-surface-variant': '#cac4d0',
-    '--md-sys-color-outline': '#938f99',
-    '--md-sys-color-outline-variant': '#49454f',
-    '--md-sys-color-error': '#ffb4ab',
-    '--md-sys-color-on-error': '#690005',
-    '--md-sys-color-error-container': '#93000a',
-    '--md-sys-color-on-error-container': '#ffdad6',
+    '--md-sys-color-primary': '#2b5b84',
+    '--md-sys-color-on-primary': '#ffffff',
+    '--md-sys-color-primary-container': '#1a2f44',
+    '--md-sys-color-on-primary-container': '#f0f6fc',
+    '--md-sys-color-secondary': '#4d4d4d',
+    '--md-sys-color-on-secondary': '#e4e7ec',
+    '--md-sys-color-secondary-container': '#282c33',
+    '--md-sys-color-tertiary': '#5ec296',
+    '--md-sys-color-on-tertiary': '#0e1f18',
+    '--md-sys-color-background': '#111214',
+    '--md-sys-color-on-background': '#e4e7ec',
+    '--md-sys-color-surface': '#1f2227',
+    '--md-sys-color-surface-dim': '#0d0e10',
+    '--md-sys-color-surface-bright': '#282c33',
+    '--md-sys-color-surface-container-lowest': '#0d0e10',
+    '--md-sys-color-surface-container-low': '#16181c',
+    '--md-sys-color-surface-container': '#1b1d21',
+    '--md-sys-color-surface-container-high': '#1f2227',
+    '--md-sys-color-surface-container-highest': '#282c33',
+    '--md-sys-color-on-surface': '#e4e7ec',
+    '--md-sys-color-on-surface-variant': '#969eaa',
+    '--md-sys-color-outline': '#3d434e',
+    '--md-sys-color-outline-variant': '#292d34',
+    '--md-sys-color-error': '#e05d5d',
+    '--md-sys-color-on-error': '#ffffff',
+    '--md-sys-color-error-container': '#431e22',
+    '--md-sys-color-on-error-container': '#ffe4e4',
   }
 }
 
 function createStyleVars(style: ThemeStyle, mode: ResolvedThemeMode, seedColor: string) {
-  const accent = mode === 'light' ? mix(seedColor, '#000000', 0.08) : mix(seedColor, '#ffffff', 0.48)
-
-  if (style === 'windows-11') {
-    return mode === 'light'
-      ? {
-          '--md-sys-color-background': '#f3f3f3',
-          '--md-sys-color-surface': '#fbfbfb',
-          '--md-sys-color-surface-container-lowest': '#ffffff',
-          '--md-sys-color-surface-container-low': '#f9f9f9',
-          '--md-sys-color-surface-container': '#f6f6f6',
-          '--md-sys-color-surface-container-high': '#ffffff',
-          '--md-sys-color-surface-container-highest': '#f1f1f1',
-          '--md-sys-color-outline-variant': '#e5e5e5',
-          '--md-sys-color-primary': accent,
-          '--md-sys-shape-corner-small': '6px',
-          '--md-sys-shape-corner-medium': '8px',
-          '--md-sys-shape-corner-large': '12px',
-          '--md-sys-shape-corner-extra-large': '16px',
-          '--md-sys-elevation-1': '0 1px 2px rgba(0, 0, 0, 0.08), 0 8px 24px rgba(0, 0, 0, 0.08)',
-          '--md-sys-elevation-2': '0 4px 8px rgba(0, 0, 0, 0.10), 0 16px 40px rgba(0, 0, 0, 0.12)',
-        }
-      : {
-          '--md-sys-color-background': '#202020',
-          '--md-sys-color-surface': '#202020',
-          '--md-sys-color-surface-container-lowest': '#171717',
-          '--md-sys-color-surface-container-low': '#242424',
-          '--md-sys-color-surface-container': '#2b2b2b',
-          '--md-sys-color-surface-container-high': '#303030',
-          '--md-sys-color-surface-container-highest': '#383838',
-          '--md-sys-color-outline-variant': '#3f3f3f',
-          '--md-sys-color-primary': accent,
-          '--md-sys-shape-corner-small': '6px',
-          '--md-sys-shape-corner-medium': '8px',
-          '--md-sys-shape-corner-large': '12px',
-          '--md-sys-shape-corner-extra-large': '16px',
-          '--md-sys-elevation-1': '0 1px 2px rgba(0, 0, 0, 0.30), 0 8px 24px rgba(0, 0, 0, 0.24)',
-          '--md-sys-elevation-2': '0 4px 8px rgba(0, 0, 0, 0.32), 0 16px 40px rgba(0, 0, 0, 0.28)',
-        }
+  // 旧主题设置沿用直角和细描边，随后由编辑器主题包应用自己的变量。
+  void style
+  const accent = mode === 'light' ? '#005a9e' : '#3794ff'
+  return {
+    '--md-sys-color-primary': accent,
+    '--md-sys-shape-corner-small': '0',
+    '--md-sys-shape-corner-medium': '0',
+    '--md-sys-shape-corner-large': '0',
+    '--md-sys-shape-corner-extra-large': '0',
+    '--md-sys-elevation-1': '0 1px 2px rgba(0, 0, 0, 0.18)',
+    '--md-sys-elevation-2': '0 2px 8px rgba(0, 0, 0, 0.24)',
   }
-
-  if (style === 'windows-10') {
-    return mode === 'light'
-      ? {
-          '--md-sys-color-background': '#f0f0f0',
-          '--md-sys-color-surface': '#ffffff',
-          '--md-sys-color-surface-container-lowest': '#ffffff',
-          '--md-sys-color-surface-container-low': '#fafafa',
-          '--md-sys-color-surface-container': '#f4f4f4',
-          '--md-sys-color-surface-container-high': '#ffffff',
-          '--md-sys-color-surface-container-highest': '#e9e9e9',
-          '--md-sys-color-outline-variant': '#d6d6d6',
-          '--md-sys-color-primary': accent,
-          '--md-sys-shape-corner-small': '2px',
-          '--md-sys-shape-corner-medium': '2px',
-          '--md-sys-shape-corner-large': '4px',
-          '--md-sys-shape-corner-extra-large': '4px',
-          '--md-sys-elevation-1': '0 1px 3px rgba(0, 0, 0, 0.18)',
-          '--md-sys-elevation-2': '0 4px 12px rgba(0, 0, 0, 0.22)',
-        }
-      : {
-          '--md-sys-color-background': '#171717',
-          '--md-sys-color-surface': '#1f1f1f',
-          '--md-sys-color-surface-container-lowest': '#111111',
-          '--md-sys-color-surface-container-low': '#1c1c1c',
-          '--md-sys-color-surface-container': '#242424',
-          '--md-sys-color-surface-container-high': '#2c2c2c',
-          '--md-sys-color-surface-container-highest': '#333333',
-          '--md-sys-color-outline-variant': '#404040',
-          '--md-sys-color-primary': accent,
-          '--md-sys-shape-corner-small': '2px',
-          '--md-sys-shape-corner-medium': '2px',
-          '--md-sys-shape-corner-large': '4px',
-          '--md-sys-shape-corner-extra-large': '4px',
-          '--md-sys-elevation-1': '0 1px 3px rgba(0, 0, 0, 0.34)',
-          '--md-sys-elevation-2': '0 4px 12px rgba(0, 0, 0, 0.38)',
-        }
-  }
-
-  return {}
 }
 
 function syncSystemThemeListener() {
   if (!mediaQuery) return
   const update = () => {
     systemTheme.value = mediaQuery.matches ? 'dark' : 'light'
-    if (currentTheme.value === 'system') applyTheme(currentTheme.value, currentSeedColor.value, currentPalette.value, currentThemeStyle.value)
+    if (currentTheme.value === 'system') {
+      applyTheme(currentTheme.value, currentSeedColor.value, currentPalette.value, currentThemeStyle.value)
+      void syncEditorPackForMode(systemTheme.value, false)
+    }
   }
   mediaQuery.removeEventListener?.('change', update)
   mediaQuery.addEventListener?.('change', update)
@@ -368,6 +302,8 @@ export function applyTheme(
   currentPalette.value = normalizedPalette
 
   const resolved = normalizedTheme === 'system' ? systemTheme.value : normalizedTheme
+  // 暴露解析后的主题模式，供需要按亮/暗切换的组件样式（如端口配色）使用
+  document.documentElement.dataset.vnThemeMode = resolved
   const vars = {
     ...createPalette(normalizedSeed, resolved),
     ...createStyleVars(normalizedThemeStyle, resolved, normalizedSeed),
@@ -393,6 +329,10 @@ export function applyTheme(
   document.documentElement.dataset.themeStyle = normalizedThemeStyle
   document.documentElement.dataset.materialYou = 'true'
   document.documentElement.style.colorScheme = resolved
+
+  // 主题包是最终裁判：上面的兼容变量（--md-sys-* 与旧 --vn-* 别名）只是为了
+  // 老组件不至于掉色，真正的配色以当前 UI 主题包为准，所以最后再应用一次。
+  applyThemePacks()
 }
 
 export async function loadTheme() {
@@ -428,6 +368,11 @@ export async function setTheme(settings: Partial<MaterialYouThemeSettings>, pers
 
   applyTheme(nextSettings.theme, nextSettings.seedColor, nextSettings.palette, nextSettings.themeStyle)
   writeLocalTheme(nextSettings)
+
+  if (settings.theme) {
+    const targetMode = nextSettings.theme === 'system' ? systemTheme.value : nextSettings.theme
+    await syncEditorPackForMode(targetMode, persist)
+  }
 
   if (!persist) return
 

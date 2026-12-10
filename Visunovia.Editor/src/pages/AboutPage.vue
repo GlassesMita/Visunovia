@@ -100,8 +100,8 @@ const techStack = [
   { name: 'TypeScript', version: '5.x' },
   { name: 'Pinia', version: '2.x' },
   { name: 'Vue Router', version: '4.x' },
-  { name: 'Vite', version: '5.x' },
-  { name: 'Electron', version: '43.x' },
+  { name: 'Vite', version: '8.x' },
+  { name: 'Electron', version: '45.x' },
   { name: 'BaklavaJS', version: '2.x' },
   { name: 'PixiJS', version: '8.x' },
 ]
@@ -192,7 +192,7 @@ const licenses = [
   place-items: center;
   width: 68px;
   height: 68px;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--md-sys-color-primary);
   color: var(--md-sys-color-on-primary);
   font-size: 34px;
@@ -222,7 +222,7 @@ p {
 .license-item {
   padding: 14px;
   border: 1px solid var(--vn-border);
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--vn-surface);
 }
 

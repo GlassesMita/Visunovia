@@ -11,7 +11,9 @@
             <h2 id="character-manager-title">{{ t('characterManager.title', 'Character Manager') }}</h2>
             <p>{{ t('characterManager.descriptionPrefix', 'Reads folders under the current project') }} <code>Assets/Characters</code> {{ t('characterManager.descriptionSuffix', 'as characters, and uses the first image in Avatars as the default avatar.') }}</p>
           </div>
-          <button class="icon-button" type="button" :aria-label="t('characterManager.closeAria', 'Close character manager')" @click="uiStore.closeCharacterManager()">✕</button>
+          <button class="icon-button" type="button" :aria-label="t('characterManager.closeAria', 'Close character manager')" @click="uiStore.closeCharacterManager()">
+            <X :size="16" aria-hidden="true" />
+          </button>
         </header>
 
         <div class="character-manager-toolbar">
@@ -30,13 +32,13 @@
         <div v-if="loadError" class="manager-message error-message">{{ loadError }}</div>
 
         <div v-if="characterStore.characters.length === 0" class="empty-characters">
-          <div class="empty-icon">👥</div>
+          <Users class="empty-icon" :size="32" aria-hidden="true" />
           <strong>{{ t('characterManager.emptyTitle', 'No character folders found') }}</strong>
           <span>{{ t('characterManager.emptyDescription', 'Make sure the current project contains Assets/Characters/<CharacterID> folders.') }}</span>
         </div>
 
         <div v-else-if="filteredCharacters.length === 0" class="empty-characters">
-          <div class="empty-icon">🔎</div>
+          <Search class="empty-icon" :size="32" aria-hidden="true" />
           <strong>{{ t('characterManager.noMatchTitle', 'No matching characters') }}</strong>
           <span>{{ t('characterManager.noMatchDescription', 'Try another name or note keyword.') }}</span>
         </div>
@@ -55,7 +57,7 @@
                     @input="updateCharacter(character.id, { color: ($event.target as HTMLInputElement).value })"
                   />
                 </label>
-                <button v-if="character.avatar" class="avatar-clear" type="button" :title="t('characterManager.removeAvatarTitle', 'Remove avatar')" @click="updateCharacter(character.id, { avatar: '' })">×</button>
+                <button v-if="character.avatar" class="avatar-clear" type="button" :aria-label="t('characterManager.removeAvatarTitle', 'Remove avatar')" @click="updateCharacter(character.id, { avatar: '' })"><X :size="14" aria-hidden="true" /></button>
               </div>
             </div>
 
@@ -95,6 +97,42 @@
                   <input type="number" min="0" max="100" step="1" :value="character.spriteAnchorY" @input="updateCharacter(character.id, { spriteAnchorY: normalizePercentInput(($event.target as HTMLInputElement).value, character.spriteAnchorY) })" />
                 </label>
               </div>
+              <div class="expression-editor">
+                <div class="expression-header">
+                  <strong>{{ t('characterManager.expressions', '表情差分') }}</strong>
+                  <button type="button" class="expression-add" @click="addExpression(character)">
+                    {{ t('characterManager.addExpression', '+ 添加表情') }}
+                  </button>
+                  <button type="button" class="expression-add" :title="t('characterManager.autoFillHint', '文件名本身就是表情名时，可直接按文件名补全')" @click="autoFillExpressions(character)">
+                    {{ t('characterManager.autoFillExpressions', '按文件名补全') }}
+                  </button>
+                </div>
+                <div v-if="expressionEntries(character).length === 0" class="expression-empty">
+                  {{ t('characterManager.noExpressions', '还没有配置表情。台词写成「角色(微笑): …」时，会优先用这里配置的立绘；文件名等于表情名时可以不配置。') }}
+                </div>
+                <div
+                  v-for="entry in expressionEntries(character)"
+                  :key="entry.name"
+                  class="expression-row"
+                >
+                  <input
+                    class="expression-name"
+                    type="text"
+                    :value="entry.name"
+                    :placeholder="t('characterManager.expressionName', '表情名')"
+                    @change="renameExpression(character, entry.name, ($event.target as HTMLInputElement).value)"
+                  />
+                  <select
+                    class="expression-sprite"
+                    :value="entry.sprite"
+                    @change="setExpressionSprite(character, entry.name, ($event.target as HTMLSelectElement).value)"
+                  >
+                    <option value="">{{ t('characterManager.expressionSpritePlaceholder', '（未指定，按文件名匹配）') }}</option>
+                    <option v-for="sprite in character.sprites" :key="sprite" :value="sprite">{{ spriteBaseName(sprite) }}</option>
+                  </select>
+                  <button type="button" class="expression-remove" :aria-label="t('characterManager.removeExpression', '删除表情')" @click="removeExpression(character, entry.name)"><X :size="14" aria-hidden="true" /></button>
+                </div>
+              </div>
               <textarea
                 class="character-note-input"
                 :value="character.note"
@@ -110,10 +148,12 @@
           <section class="avatar-modal">
             <header class="avatar-modal-header">
               <strong>{{ t('characterManager.chooseAvatar', 'Choose Avatar') }}: {{ avatarPickerCharacter ? characterLabel(avatarPickerCharacter) : '' }}</strong>
-              <button class="icon-button" type="button" @click="closeAvatarPicker">✕</button>
+              <button class="icon-button" type="button" :aria-label="t('common.close', 'Close')" @click="closeAvatarPicker">
+                <X :size="16" aria-hidden="true" />
+              </button>
             </header>
             <div v-if="avatarFiles.length === 0" class="empty-characters compact-empty">
-              <div class="empty-icon">🖼️</div>
+              <Image class="empty-icon" :size="28" aria-hidden="true" />
               <strong>{{ t('characterManager.noAvatarImagesTitle', 'No images in Avatars folder') }}</strong>
               <span>{{ formatAvatarPath('characterManager.noAvatarImagesDescription', 'Place avatar images in Assets/Characters/{name}/Avatars.', avatarPickerCharacter?.name || '') }}</span>
             </div>
@@ -137,11 +177,13 @@
 </template>
 
 <script setup lang="ts">
+import { Image, Search, Users, X } from 'lucide-vue-next'
 import { computed, onMounted, ref } from 'vue'
 import { useCharacterStore, type CharacterProfile } from '@/stores/useCharacterStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { getEntries, type DirEntry } from '@/api/fileBrowser'
 import { resolveAssetUrl } from '@/utils/assetPaths'
+import { joinProjectPath } from '@/utils/paths'
 import { useLocalization } from '@/composables/useLocalization'
 
 const characterStore = useCharacterStore()
@@ -168,6 +210,70 @@ async function updateCharacter(id: string, updates: Partial<CharacterProfile>) {
   } catch (error: any) {
     loadError.value = error?.message || t('characterManager.saveFailed', 'Failed to save character configuration')
   }
+}
+
+// ---------------------------------------------------------------------------
+// 表情差分：表情名 → 立绘
+// ---------------------------------------------------------------------------
+function spriteBaseName(path: string) {
+  const file = String(path || '').split(/[\\/]/).pop() || ''
+  return file.replace(/\.[^.]+$/, '')
+}
+
+function expressionEntries(character: CharacterProfile) {
+  return Object.entries(character.expressions || {}).map(([name, sprite]) => ({ name, sprite }))
+}
+
+function nextExpressionName(character: CharacterProfile, base = '新表情') {
+  const existing = new Set(Object.keys(character.expressions || {}))
+  if (!existing.has(base)) return base
+  let index = 2
+  while (existing.has(`${base}${index}`)) index += 1
+  return `${base}${index}`
+}
+
+function addExpression(character: CharacterProfile) {
+  const name = nextExpressionName(character)
+  void updateCharacter(character.id, {
+    expressions: { ...(character.expressions || {}), [name]: '' },
+  })
+}
+
+function renameExpression(character: CharacterProfile, oldName: string, rawName: string) {
+  const newName = String(rawName || '').trim()
+  if (!newName || newName === oldName) return
+  const next: Record<string, string> = {}
+  for (const [name, sprite] of Object.entries(character.expressions || {})) {
+    if (name === oldName) next[newName] = sprite
+    else if (name !== newName) next[name] = sprite
+  }
+  void updateCharacter(character.id, { expressions: next })
+}
+
+function setExpressionSprite(character: CharacterProfile, name: string, sprite: string) {
+  void updateCharacter(character.id, {
+    expressions: { ...(character.expressions || {}), [name]: sprite },
+  })
+}
+
+function removeExpression(character: CharacterProfile, name: string) {
+  const next = { ...(character.expressions || {}) }
+  delete next[name]
+  void updateCharacter(character.id, { expressions: next })
+}
+
+/** 文件名即表情名：一次性把还没配置的立绘按文件名补成表情 */
+function autoFillExpressions(character: CharacterProfile) {
+  const next = { ...(character.expressions || {}) }
+  const usedSprites = new Set(Object.values(next).filter(Boolean))
+  let added = 0
+  for (const sprite of character.sprites || []) {
+    const name = spriteBaseName(sprite)
+    if (!name || next[name] || usedSprites.has(sprite)) continue
+    next[name] = sprite
+    added += 1
+  }
+  if (added > 0) void updateCharacter(character.id, { expressions: next })
 }
 
 async function refreshCharacters() {
@@ -255,17 +361,13 @@ function isImageFile(name: string) {
   return IMAGE_EXTENSIONS.includes(name.slice(dotIndex).toLowerCase())
 }
 
-function joinPath(...parts: string[]) {
-  return parts.filter(Boolean).join('\\').replace(/[\\/]+/g, '\\')
-}
-
 async function openAvatarPicker(character: CharacterProfile) {
   avatarPickerCharacter.value = character
   avatarPickerVisible.value = true
   avatarFiles.value = []
 
   try {
-    const result = await getEntries(joinPath(character.spriteFolder, 'Avatars'))
+    const result = await getEntries(joinProjectPath(character.spriteFolder, 'Avatars'))
     avatarFiles.value = result.entries
       .filter(entry => !entry.isDirectory && isImageFile(entry.name))
       .sort((a, b) => a.name.localeCompare(b.name, 'zh-CN'))
@@ -295,7 +397,7 @@ function closeAvatarPicker() {
   z-index: 30000;
   display: flex;
   justify-content: flex-end;
-  background: rgba(0, 0, 0, 0.42);
+  background: var(--vn-scrim);
   backdrop-filter: blur(2px);
 }
 
@@ -304,10 +406,10 @@ function closeAvatarPicker() {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: #1f1f23;
-  border-left: 1px solid #3e3e42;
+  background: var(--vn-surface);
+  border-left: 1px solid var(--vn-border);
   box-shadow: -14px 0 34px rgba(0, 0, 0, 0.34);
-  color: #f0f0f0;
+  color: var(--vn-text);
 }
 
 .character-manager-header {
@@ -315,7 +417,7 @@ function closeAvatarPicker() {
   justify-content: space-between;
   gap: 18px;
   padding: 22px 24px 18px;
-  border-bottom: 1px solid #34343a;
+  border-bottom: 1px solid var(--vn-surface);
   background: linear-gradient(135deg, #252d3a 0%, #202024 70%);
 }
 
@@ -332,17 +434,19 @@ function closeAvatarPicker() {
 }
 
 .icon-button {
+  display: inline-grid;
+  place-items: center;
   width: 30px;
   height: 30px;
   border: 0;
-  border-radius: 6px;
-  color: #d4d4d4;
-  background: rgba(255, 255, 255, 0.08);
+  border-radius: 0;
+  color: var(--vn-text);
+  background: var(--vn-hover-strong);
   cursor: pointer;
 }
 
 .icon-button:hover {
-  background: rgba(255, 255, 255, 0.14);
+  background: var(--vn-hover-strong);
 }
 
 .character-manager-toolbar {
@@ -351,36 +455,36 @@ function closeAvatarPicker() {
   justify-content: space-between;
   gap: 10px;
   padding: 14px 18px;
-  border-bottom: 1px solid #34343a;
+  border-bottom: 1px solid var(--vn-surface);
 }
 
 .character-search-input {
   flex: 1;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid #4a4a52;
-  border-radius: 6px;
-  color: #eeeeee;
-  background: #1e1e22;
+  border: 1px solid var(--vn-border-strong);
+  border-radius: 0;
+  color: var(--vn-text);
+  background: var(--vn-bg);
   outline: none;
   font-size: 12px;
 }
 
 .character-search-input:focus {
-  border-color: #0e639c;
+  border-color: var(--vn-accent);
 }
 
 .primary-button {
   border: 0;
-  border-radius: 6px;
+  border-radius: 0;
   cursor: pointer;
   font-size: 12px;
 }
 
 .primary-button {
   padding: 8px 12px;
-  color: #ffffff;
-  background: #0e639c;
+  color: var(--md-sys-color-on-primary);
+  background: var(--vn-accent);
 }
 
 .primary-button:hover {
@@ -395,12 +499,12 @@ function closeAvatarPicker() {
 .manager-message {
   margin: 12px 18px 0;
   padding: 8px 10px;
-  border-radius: 6px;
+  border-radius: 0;
   font-size: 12px;
 }
 
 .error-message {
-  color: #ffb4b4;
+  color: var(--vn-danger);
   background: rgba(244, 71, 71, 0.14);
   border: 1px solid rgba(244, 71, 71, 0.26);
 }
@@ -418,13 +522,13 @@ function closeAvatarPicker() {
   align-items: center;
   gap: 8px;
   border: 1px dashed #47474f;
-  border-radius: 10px;
-  color: #aaa;
+  border-radius: 0;
+  color: var(--vn-text-muted);
   text-align: center;
 }
 
 .empty-icon {
-  font-size: 42px;
+  color: var(--vn-text-muted);
 }
 
 .character-list {
@@ -442,7 +546,7 @@ function closeAvatarPicker() {
   align-items: center;
   padding: 12px;
   border: 1px solid #3b3b42;
-  border-radius: 10px;
+  border-radius: 0;
   background: #28282d;
 }
 
@@ -460,10 +564,10 @@ function closeAvatarPicker() {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 50%;
+  border-radius: 0;
   background-position: center;
   background-size: cover;
-  color: #fff;
+  color: var(--vn-text);
   font-weight: 700;
   box-shadow: inset 0 0 0 2px rgba(255, 255, 255, 0.22);
   cursor: pointer;
@@ -487,18 +591,20 @@ function closeAvatarPicker() {
   position: relative;
   width: 18px;
   height: 18px;
-  border-radius: 50%;
+  border-radius: 0;
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.35);
   cursor: pointer;
 }
 
 .avatar-clear {
+  display: inline-grid;
+  place-items: center;
   width: 18px;
   height: 18px;
   padding: 0;
   border: 0;
-  border-radius: 50%;
-  color: #ffb4b4;
+  border-radius: 0;
+  color: var(--vn-danger);
   background: rgba(244, 71, 71, 0.16);
   cursor: pointer;
   line-height: 18px;
@@ -516,10 +622,10 @@ function closeAvatarPicker() {
 .character-note-input {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid #4a4a52;
-  border-radius: 6px;
-  color: #eeeeee;
-  background: #1e1e22;
+  border: 1px solid var(--vn-border-strong);
+  border-radius: 0;
+  color: var(--vn-text);
+  background: var(--vn-bg);
   outline: none;
 }
 
@@ -544,7 +650,7 @@ function closeAvatarPicker() {
 
 .character-name-input:focus,
 .character-affiliation-input:focus {
-  border-color: #0e639c;
+  border-color: var(--vn-accent);
 }
 
 .character-folder-input {
@@ -566,28 +672,101 @@ function closeAvatarPicker() {
   align-items: end;
 }
 
+/* 表情差分：表情名 → 立绘 */
+.expression-editor {
+  display: grid;
+  gap: 6px;
+  padding: 8px;
+  border: 1px solid #3a4150;
+  border-radius: 0;
+  background: var(--vn-hover);
+}
+
+.expression-header {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  color: var(--vn-text);
+  font-size: 12px;
+}
+
+.expression-header strong {
+  margin-right: auto;
+}
+
+.expression-add {
+  padding: 2px 8px;
+  font-size: 12px;
+  color: #d7dae0;
+  background: #2b3140;
+  border: 1px solid var(--vn-surface-muted);
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.expression-add:hover {
+  background: #343b4d;
+}
+
+.expression-empty {
+  font-size: 12px;
+  line-height: 1.5;
+  color: #8b93a1;
+}
+
+.expression-row {
+  display: grid;
+  grid-template-columns: 140px 1fr 26px;
+  gap: 6px;
+  align-items: center;
+}
+
+.expression-name,
+.expression-sprite {
+  min-width: 0;
+  padding: 4px 6px;
+  color: #e4e6eb;
+  background: #232833;
+  border: 1px solid var(--vn-surface-muted);
+  border-radius: 0;
+}
+
+.expression-remove {
+  padding: 2px 0;
+  color: #ff8f8f;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  cursor: pointer;
+}
+
+.expression-remove:hover {
+  background: rgba(255, 120, 120, 0.15);
+}
+
 .sprite-anchor-editor label {
   display: grid;
   gap: 4px;
-  color: #cfcfcf;
+  color: var(--vn-text);
   font-size: 11px;
 }
 
 .sprite-anchor-editor input {
   width: 100%;
   box-sizing: border-box;
-  border: 1px solid #4a4a52;
-  border-radius: 6px;
+  border: 1px solid var(--vn-border-strong);
+  border-radius: 0;
   padding: 6px 8px;
-  color: #f0f0f0;
-  background: #25252b;
+  color: var(--vn-text);
+  background: var(--vn-surface);
 }
 
 .sprite-anchor-preview {
   position: relative;
   height: 54px;
   border: 1px dashed #5b6472;
-  border-radius: 8px;
+  border-radius: 0;
   background: linear-gradient(135deg, rgba(96, 165, 250, 0.12), rgba(168, 85, 247, 0.1));
   cursor: crosshair;
 }
@@ -596,9 +775,9 @@ function closeAvatarPicker() {
   position: absolute;
   width: 12px;
   height: 12px;
-  border: 2px solid #fff;
-  border-radius: 999px;
-  background: #60a5fa;
+  border: 2px solid var(--vn-text);
+  border-radius: 0;
+  background: var(--vn-accent);
   box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.42);
   transform: translate(-50%, -50%);
 }
@@ -612,7 +791,7 @@ function closeAvatarPicker() {
 }
 
 .character-note-input:focus {
-  border-color: #0e639c;
+  border-color: var(--vn-accent);
 }
 
 .avatar-modal-overlay {
@@ -622,7 +801,7 @@ function closeAvatarPicker() {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.52);
+  background: var(--vn-scrim);
 }
 
 .avatar-modal {
@@ -631,7 +810,7 @@ function closeAvatarPicker() {
   display: flex;
   flex-direction: column;
   border: 1px solid #45454c;
-  border-radius: 12px;
+  border-radius: 0;
   background: #252529;
   box-shadow: 0 18px 46px rgba(0, 0, 0, 0.42);
   overflow: hidden;
@@ -660,15 +839,15 @@ function closeAvatarPicker() {
   gap: 6px;
   padding: 8px;
   border: 1px solid #3f3f46;
-  border-radius: 8px;
+  border-radius: 0;
   color: #d8d8d8;
-  background: #1f1f23;
+  background: var(--vn-surface);
   cursor: pointer;
 }
 
 .avatar-grid-item:hover,
 .avatar-grid-item.selected {
-  border-color: #0e639c;
+  border-color: var(--vn-accent);
   background: #263545;
 }
 
@@ -676,7 +855,7 @@ function closeAvatarPicker() {
   width: 100%;
   aspect-ratio: 1;
   object-fit: cover;
-  border-radius: 6px;
+  border-radius: 0;
   background: #151515;
 }
 

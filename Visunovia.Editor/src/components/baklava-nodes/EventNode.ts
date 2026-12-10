@@ -19,6 +19,9 @@ export const NODE_COLOR = '#FF9800'
 
 function getAssetKind(subType: EventType, propName: string): AssetSelectKind {
   if (subType === EventType.ChangeBackground || propName === 'imagePath') return 'background'
+  // V-1：视频与背景共用 Backgrounds 目录（该目录已支持 .mp4/.webm），
+  // 不新增一套目录与打包规则，避免资源被打包器漏掉。
+  if (subType === EventType.PlayMovie || propName === 'moviePath') return 'background'
   if (subType === EventType.PlayBGM || subType === EventType.PlayMod || propName === 'bgmPath' || propName === 'modPath') return 'bgm'
   if (subType === EventType.PlayVoice || propName === 'voicePath') return 'voice'
   return 'sfx'

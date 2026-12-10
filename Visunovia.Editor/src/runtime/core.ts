@@ -1,7 +1,14 @@
 /**
- * 运行时本地化接口 stub
- * 为 PreviewPopup 的 sceneRuntime 提供本地化查找能力
+ * 编辑器运行时适配层。
+ *
+ * 真正的场景图规范化/解释器在 Visunovia.Core（编辑器与播放器共用）。
+ * 这里只保留编辑器预览需要的两件事：
+ *   1. 本地化查找（PreviewPopup 的 sceneRuntime）
+ *   2. 把 Core 的规范图投影成预览组件使用的 nextNodeUuids 形状
+ *
+ * 对照 Unity：这是 UnityEditor 里的预览工具，不应再复制一份引擎逻辑。
  */
+import { normalizeSceneGraph } from '@core'
 
 export interface CoreRTLocalization {
   setLanguage(lang: string): void
@@ -48,39 +55,13 @@ export function normalizeRuntimeSceneGraph(input: unknown): {
   nodes: RuntimeGraphNode[]
   connections: RuntimeGraphConnection[]
 } {
-  const graph = input && typeof input === 'object' ? input as Record<string, unknown> : {}
-  const rawConnections = Array.isArray(graph.connections)
-    ? graph.connections
-    : Array.isArray(graph.edges) ? graph.edges : []
-  const connections = rawConnections.map((connection, index) => normalizeConnection(connection, index)).filter(Boolean) as RuntimeGraphConnection[]
-  const rawNodes = Array.isArray(graph.nodes) ? graph.nodes : []
-  const nodes = rawNodes.map((node) => {
-    const source = node && typeof node === 'object' ? node as Record<string, unknown> : {}
-    const id = String(source.id || source.uuid || '')
-    return {
-      id,
-      type: String(source.type || source.nodeType || 'UnknownNode'),
-      data: source.data && typeof source.data === 'object'
-        ? source.data as Record<string, unknown>
-        : source.properties && typeof source.properties === 'object' ? source.properties as Record<string, unknown> : {},
-      nextNodeUuids: connections.filter(connection => connection.from.nodeId === id).map(connection => connection.to.nodeId),
-    }
-  }).filter(node => node.id)
-
-  return { nodes, connections }
-}
-
-function normalizeConnection(value: unknown, index: number): RuntimeGraphConnection | null {
-  if (!value || typeof value !== 'object') return null
-  const connection = value as Record<string, any>
-  const from = connection.from || { nodeId: connection.source || connection.sourceNodeUuid, port: connection.sourcePort }
-  const to = connection.to || { nodeId: connection.target || connection.targetNodeUuid, port: connection.targetPort }
-  const fromNodeId = String(from?.nodeId || '')
-  const toNodeId = String(to?.nodeId || '')
-  if (!fromNodeId || !toNodeId) return null
-  return {
-    id: String(connection.id || connection.uuid || `connection-${index}`),
-    from: { nodeId: fromNodeId, port: String(from?.port || from?.name || 'execOut') },
-    to: { nodeId: toNodeId, port: String(to?.port || to?.name || 'execIn') },
-  }
+  const source = input && typeof input === 'object' ? input as Record<string, unknown> : {}
+  const graph = normalizeSceneGraph(input, String(source.id || 'preview'))
+  const nodes = graph.nodes.map((node) => ({
+    id: node.id,
+    type: node.type,
+    data: node.data,
+    nextNodeUuids: (graph.outgoing.get(node.id) || []).map((edge) => edge.to.nodeId),
+  }))
+  return { nodes, connections: graph.connections }
 }

@@ -17,27 +17,35 @@ export const useLocalizationStore = defineStore('localization', () => {
   const isLoading = ref(false)
   const isReady = ref(false)
   const error = ref<string | null>(null)
+  // 同一个渲染进程里 App.vue 与面板窗口页面可能同时触发 initialize()：
+  // 复用同一个 in-flight Promise，避免重复请求语言包
+  let initializePromise: Promise<void> | null = null
 
   async function initialize() {
     if (isReady.value) return
+    if (initializePromise) return initializePromise
 
-    isLoading.value = true
-    error.value = null
+    initializePromise = (async () => {
+      isLoading.value = true
+      error.value = null
 
-    try {
-      // 并行加载语言列表和翻译
-      await Promise.all([
-        fetchAvailableLanguages(),
-        translationService.initTranslations(),
-      ])
-      currentLanguage.value = translationService.getCurrentLanguage()
-      isReady.value = true
-    } catch (err: any) {
-      console.error('[LocalizationStore] Initialization failed:', err)
-      error.value = err.message || 'Failed to initialize localization'
-    } finally {
-      isLoading.value = false
-    }
+      try {
+        // 并行加载语言列表和翻译
+        await Promise.all([
+          fetchAvailableLanguages(),
+          translationService.initTranslations(),
+        ])
+        currentLanguage.value = translationService.getCurrentLanguage()
+        isReady.value = true
+      } catch (err: any) {
+        console.error('[LocalizationStore] Initialization failed:', err)
+        error.value = err.message || 'Failed to initialize localization'
+      } finally {
+        isLoading.value = false
+      }
+    })().finally(() => { initializePromise = null })
+
+    return initializePromise
   }
 
   /** 从后端获取可用语言列表 */

@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { AlertTriangle, Check, FolderOpen, MousePointer2, X } from 'lucide-vue-next'
 import { ref, computed, watch } from 'vue'
 import { useLorImport } from '@/composables/useLorImport'
 import { useLocalization } from '@/composables/useLocalization'
@@ -205,11 +206,11 @@ watch(() => props.visible, (newVal) => {
 
 <template>
   <Teleport to="body">
-    <div v-if="visible" class="dialog-overlay" @click.self="handleClose">
-      <div class="dialog-container">
+    <div v-if="visible" class="dialog-overlay" data-modal-overlay @click.self="handleClose">
+      <div class="dialog-container" role="dialog" aria-modal="true" aria-labelledby="lor-import-title">
         <div class="dialog-header">
-          <h2>{{ t('lorImport.title', 'Import Lor/LRC to Blueprint') }}</h2>
-          <button class="close-btn" @click="handleClose">×</button>
+          <h2 id="lor-import-title">{{ t('lorImport.title', 'Import Lor/LRC to Blueprint') }}</h2>
+          <button class="close-btn" type="button" :aria-label="t('common.close', 'Close')" @click="handleClose"><X :size="16" aria-hidden="true" /></button>
         </div>
         
         <div class="dialog-body">
@@ -266,13 +267,13 @@ watch(() => props.visible, (newVal) => {
 
             <!-- 无场景提示 -->
             <div v-else-if="selectedProjectPath && !isLoading" class="empty-hint">
-              <span class="hint-icon">📂</span>
+              <FolderOpen :size="18" aria-hidden="true" />
               <span>{{ t('lorImport.noLorFiles', 'No .lor files found in this project') }}</span>
             </div>
 
             <!-- 等待选择 -->
             <div v-else-if="!selectedProjectPath" class="empty-hint">
-              <span class="hint-icon">👆</span>
+              <MousePointer2 :size="18" aria-hidden="true" />
               <span>{{ t('lorImport.selectProjectHint', 'Click Browse to select a project folder or .tlor file') }}</span>
             </div>
           </div>
@@ -400,13 +401,13 @@ watch(() => props.visible, (newVal) => {
           
           <!-- 错误提示 -->
           <div v-if="hasError" class="error-message">
-            <span class="error-icon">⚠</span>
+            <AlertTriangle :size="16" aria-hidden="true" />
             <span>{{ lorImport.importError.value }}</span>
           </div>
           
           <!-- 成功提示 -->
           <div v-if="hasSuccess" class="success-message">
-            <span class="success-icon">✓</span>
+            <Check :size="16" aria-hidden="true" />
             <span>{{ t('lorImport.importSuccess', 'Import successful!') }}</span>
           </div>
         </div>
@@ -437,7 +438,7 @@ watch(() => props.visible, (newVal) => {
   left: 0;
   right: 0;
   bottom: 0;
-  background: rgba(0, 0, 0, 0.5);
+  background: var(--vn-scrim);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -445,8 +446,8 @@ watch(() => props.visible, (newVal) => {
 }
 
 .dialog-container {
-  background: #1e1e1e;
-  border-radius: 8px;
+  background: var(--vn-bg);
+  border-radius: 0;
   width: 520px;
   max-height: 80vh;
   display: flex;
@@ -459,20 +460,19 @@ watch(() => props.visible, (newVal) => {
   justify-content: space-between;
   align-items: center;
   padding: 16px 20px;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--vn-surface);
 }
 
 .dialog-header h2 {
   margin: 0;
   font-size: 16px;
-  color: #fff;
+  color: var(--vn-text);
 }
 
 .close-btn {
   background: none;
   border: none;
-  color: #888;
-  font-size: 24px;
+  color: var(--vn-text-muted);
   cursor: pointer;
   padding: 0;
   width: 32px;
@@ -480,12 +480,12 @@ watch(() => props.visible, (newVal) => {
   display: flex;
   align-items: center;
   justify-content: center;
-  border-radius: 4px;
+  border-radius: 0;
 }
 
 .close-btn:hover {
-  background: #333;
-  color: #fff;
+  background: var(--vn-surface);
+  color: var(--vn-text);
 }
 
 .dialog-body {
@@ -503,22 +503,22 @@ watch(() => props.visible, (newVal) => {
 .tab-header button {
   flex: 1;
   padding: 10px;
-  background: #2a2a2a;
-  border: 1px solid #444;
-  color: #aaa;
-  border-radius: 4px;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-border);
+  color: var(--vn-text-muted);
+  border-radius: 0;
   cursor: pointer;
   transition: all 0.2s;
 }
 
 .tab-header button.active {
-  background: #333;
-  border-color: #666;
-  color: #fff;
+  background: var(--vn-surface);
+  border-color: var(--vn-border);
+  color: var(--vn-text);
 }
 
 .tab-header button:hover:not(.active) {
-  background: #333;
+  background: var(--vn-surface);
 }
 
 .form-group {
@@ -528,7 +528,7 @@ watch(() => props.visible, (newVal) => {
 .form-group label {
   display: block;
   margin-bottom: 6px;
-  color: #aaa;
+  color: var(--vn-text-muted);
   font-size: 13px;
 }
 
@@ -537,10 +537,10 @@ watch(() => props.visible, (newVal) => {
 .form-group select {
   width: 100%;
   padding: 10px;
-  background: #2a2a2a;
-  border: 1px solid #444;
-  border-radius: 4px;
-  color: #fff;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-border);
+  border-radius: 0;
+  color: var(--vn-text);
   font-size: 14px;
   box-sizing: border-box;
 }
@@ -549,7 +549,7 @@ watch(() => props.visible, (newVal) => {
 .form-group textarea:focus,
 .form-group select:focus {
   outline: none;
-  border-color: #666;
+  border-color: var(--vn-border);
 }
 
 .form-group textarea {
@@ -562,8 +562,8 @@ watch(() => props.visible, (newVal) => {
 }
 
 .form-group select option {
-  background: #2a2a2a;
-  color: #fff;
+  background: var(--vn-surface);
+  color: var(--vn-text);
 }
 
 .input-with-btn {
@@ -577,17 +577,17 @@ watch(() => props.visible, (newVal) => {
 
 .browse-btn {
   padding: 10px 16px;
-  background: #3c3c3c;
-  border: 1px solid #555;
-  color: #ccc;
-  border-radius: 4px;
+  background: var(--vn-control-bg);
+  border: 1px solid var(--vn-border);
+  color: var(--vn-text);
+  border-radius: 0;
   cursor: pointer;
   font-size: 13px;
   white-space: nowrap;
 }
 
 .browse-btn:hover:not(:disabled) {
-  background: #505050;
+  background: var(--vn-border-strong);
 }
 
 .browse-btn:disabled {
@@ -608,29 +608,25 @@ watch(() => props.visible, (newVal) => {
   align-items: center;
   gap: 8px;
   padding: 16px;
-  background: #2a2a2a;
-  border-radius: 4px;
-  color: #888;
+  background: var(--vn-surface);
+  border-radius: 0;
+  color: var(--vn-text-muted);
   font-size: 13px;
-}
-
-.hint-icon {
-  font-size: 20px;
 }
 
 .preview-btn {
   padding: 8px 16px;
-  background: #2a2a2a;
-  border: 1px solid #444;
-  color: #aaa;
-  border-radius: 4px;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-border);
+  color: var(--vn-text-muted);
+  border-radius: 0;
   cursor: pointer;
   font-size: 13px;
 }
 
 .preview-btn:hover:not(:disabled) {
-  background: #333;
-  color: #fff;
+  background: var(--vn-surface);
+  color: var(--vn-text);
 }
 
 .preview-btn:disabled {
@@ -639,15 +635,15 @@ watch(() => props.visible, (newVal) => {
 }
 
 .preview-result {
-  background: #2a2a2a;
-  border-radius: 4px;
+  background: var(--vn-surface);
+  border-radius: 0;
   padding: 12px;
   margin-top: 16px;
 }
 
 .preview-result h4 {
   margin: 0 0 12px 0;
-  color: #fff;
+  color: var(--vn-text);
   font-size: 14px;
 }
 
@@ -664,7 +660,7 @@ watch(() => props.visible, (newVal) => {
 
 .stat .label {
   font-size: 11px;
-  color: #888;
+  color: var(--vn-text-muted);
 }
 
 .stat .value {
@@ -675,7 +671,7 @@ watch(() => props.visible, (newVal) => {
 
 .node-types h5 {
   margin: 0 0 8px 0;
-  color: #aaa;
+  color: var(--vn-text-muted);
   font-size: 12px;
 }
 
@@ -683,7 +679,7 @@ watch(() => props.visible, (newVal) => {
   display: flex;
   justify-content: space-between;
   padding: 4px 0;
-  border-bottom: 1px solid #333;
+  border-bottom: 1px solid var(--vn-surface);
 }
 
 .node-type-item:last-child {
@@ -691,7 +687,7 @@ watch(() => props.visible, (newVal) => {
 }
 
 .node-type-item .type {
-  color: #ccc;
+  color: var(--vn-text);
   font-size: 12px;
 }
 
@@ -704,14 +700,14 @@ watch(() => props.visible, (newVal) => {
 .validation-errors {
   background: #3a2a2a;
   border: 1px solid #663333;
-  border-radius: 4px;
+  border-radius: 0;
   padding: 12px;
   margin-top: 16px;
 }
 
 .validation-errors h4 {
   margin: 0 0 8px 0;
-  color: #ff8888;
+  color: var(--vn-danger);
   font-size: 13px;
 }
 
@@ -732,15 +728,11 @@ watch(() => props.visible, (newVal) => {
   gap: 8px;
   background: #3a2a2a;
   border: 1px solid #663333;
-  border-radius: 4px;
+  border-radius: 0;
   padding: 12px;
   margin-top: 16px;
-  color: #ff8888;
+  color: var(--vn-danger);
   font-size: 13px;
-}
-
-.error-icon {
-  font-size: 16px;
 }
 
 .success-message {
@@ -749,15 +741,11 @@ watch(() => props.visible, (newVal) => {
   gap: 8px;
   background: #2a3a2a;
   border: 1px solid #336633;
-  border-radius: 4px;
+  border-radius: 0;
   padding: 12px;
   margin-top: 16px;
   color: #88ff88;
   font-size: 13px;
-}
-
-.success-icon {
-  font-size: 16px;
 }
 
 .dialog-footer {
@@ -765,33 +753,33 @@ watch(() => props.visible, (newVal) => {
   justify-content: flex-end;
   gap: 12px;
   padding: 16px 20px;
-  border-top: 1px solid #333;
+  border-top: 1px solid var(--vn-surface);
 }
 
 .cancel-btn,
 .import-btn {
   padding: 10px 20px;
-  border-radius: 4px;
+  border-radius: 0;
   cursor: pointer;
   font-size: 14px;
   transition: all 0.2s;
 }
 
 .cancel-btn {
-  background: #2a2a2a;
-  border: 1px solid #444;
-  color: #aaa;
+  background: var(--vn-surface);
+  border: 1px solid var(--vn-border);
+  color: var(--vn-text-muted);
 }
 
 .cancel-btn:hover:not(:disabled) {
-  background: #333;
-  color: #fff;
+  background: var(--vn-surface);
+  color: var(--vn-text);
 }
 
 .import-btn {
   background: #2196f3;
   border: 1px solid #1976d2;
-  color: #fff;
+  color: #ffffff;
 }
 
 .import-btn:hover:not(:disabled) {
@@ -803,4 +791,3 @@ watch(() => props.visible, (newVal) => {
   cursor: not-allowed;
 }
 </style>
-

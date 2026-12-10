@@ -103,13 +103,13 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: center;
   padding: 24px;
-  background: rgba(0, 0, 0, 0.58);
+  background: var(--vn-scrim);
 }
 
 .extension-interference-modal {
   width: min(520px, 100%);
   border: 1px solid var(--vn-border-strong);
-  border-radius: 16px;
+  border-radius: 0;
   padding: 24px;
   background: var(--vn-surface);
   color: var(--vn-text);
@@ -130,7 +130,7 @@ onBeforeUnmount(() => {
 
 .extension-interference-details {
   margin-top: 16px;
-  border-radius: 10px;
+  border-radius: 0;
   padding: 10px 12px;
   background: var(--vn-surface-muted);
   color: var(--vn-text-muted);
@@ -146,7 +146,7 @@ onBeforeUnmount(() => {
 
 .extension-interference-modal button {
   border: 1px solid var(--vn-border-strong);
-  border-radius: 8px;
+  border-radius: 0;
   padding: 8px 14px;
   background: var(--vn-control-bg);
   color: var(--vn-text);
@@ -156,6 +156,6 @@ onBeforeUnmount(() => {
 .extension-interference-modal button.primary {
   border-color: var(--vn-accent);
   background: var(--vn-accent);
-  color: #ffffff;
+  color: var(--md-sys-color-on-primary);
 }
 </style>

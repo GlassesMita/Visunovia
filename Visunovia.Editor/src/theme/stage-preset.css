@@ -1,0 +1,92 @@
+/* Shared by the project player and the stage editor preview. */
+.player-stage,
+.vn-stage,
+.vn-background {
+  background-color: var(--vn-stage-background);
+}
+
+.player-stage,
+.vn-stage {
+  color: var(--vn-dialogue-text, var(--vn-stage-text));
+  font-family: var(--vn-stage-font);
+}
+
+.vn-dialogue,
+.vn-dialogue-window {
+  background: color-mix(in srgb, var(--vn-dialogue-background, var(--vn-stage-dialogue-bg)) var(--vn-dialogue-opacity, 100%), transparent);
+  color: var(--vn-dialogue-text, var(--vn-stage-text));
+  border: 1px solid var(--vn-stage-dialogue-border);
+  border-radius: var(--vn-dialogue-radius, var(--vn-stage-dialogue-radius));
+  box-shadow: var(--vn-stage-shadow);
+}
+
+.vn-dialogue .speaker,
+.vn-namebox {
+  background: var(--vn-stage-name);
+  color: var(--vn-stage-name-text);
+  border-block-start: 1px solid var(--vn-dialogue-accent, var(--vn-stage-dialogue-accent));
+  border-radius: var(--vn-dialogue-radius, var(--vn-stage-dialogue-radius));
+}
+
+.vn-dialogue-text {
+  font-size: var(--vn-stage-font-size);
+}
+
+.vn-choice,
+.vn-button,
+.vn-menu-button {
+  background-color: var(--vn-stage-choice-bg);
+  color: var(--vn-stage-choice-text);
+  border: 1px solid var(--vn-stage-choice-border);
+  border-radius: var(--vn-dialogue-radius, var(--vn-stage-dialogue-radius));
+}
+
+:is(.vn-choice, .vn-button, .vn-menu-button, .vn-quick-button):not(:disabled):is(:hover, :focus-visible),
+.vn-quick-button.active {
+  background-color: var(--vn-stage-choice-hover);
+  color: var(--vn-stage-choice-text);
+  border-color: var(--vn-stage-choice-border);
+}
+
+:is(.vn-choice, .vn-button, .vn-menu-button, .vn-quick-button):focus-visible {
+  outline: 2px solid var(--vn-dialogue-accent, var(--vn-stage-dialogue-accent));
+  outline-offset: 2px;
+}
+
+.vn-input-prompt {
+  background: var(--vn-dialogue-background, var(--vn-stage-dialogue-bg));
+  color: var(--vn-dialogue-text, var(--vn-stage-text));
+}
+
+.vn-quick-menu {
+  flex-wrap: wrap;
+  background-color: var(--vn-stage-hud-bg);
+  color: var(--vn-stage-hud-text);
+  border-radius: var(--vn-dialogue-radius, var(--vn-stage-dialogue-radius));
+}
+
+.vn-quick-button {
+  color: inherit;
+  border-radius: inherit;
+}
+
+.vn-quick-button:disabled {
+  opacity: 0.5;
+}
+
+.vn-choice-timer,
+.vn-history-speaker {
+  color: var(--vn-dialogue-accent, var(--vn-stage-dialogue-accent));
+}
+
+.vn-screen {
+  background-color: var(--vn-stage-history-bg);
+}
+
+.vn-history-entry {
+  border-radius: var(--vn-dialogue-radius, var(--vn-stage-dialogue-radius));
+}
+
+.vn-title-background {
+  background-image: linear-gradient(135deg, var(--vn-stage-backdrop), var(--vn-stage-background));
+}
