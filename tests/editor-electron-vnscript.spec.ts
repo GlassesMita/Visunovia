@@ -147,14 +147,20 @@ test('VNScript panel: compile, inspect, and surface diagnostics', async () => {
     mark('restored')
 
     // 在 Monaco 里敲一行 → Ctrl+S：保存到磁盘并自动编译
+    // macOS 的 cursorBottom 绑定是 Cmd+Down，不是 Ctrl+End（后者在 mac 上不移动光标，
+    // 会让插入点停在文首，格式化后视口回到顶部，断言看不到文末内容）。
+    const cursorBottom = process.platform === 'darwin' ? 'Meta+ArrowDown' : 'Control+End'
     await panel.locator('.vnscript-editor .view-lines').click({ position: { x: 40, y: 30 } })
-    await editor.keyboard.press('Control+End')
+    await editor.keyboard.press(cursorBottom)
     await editor.keyboard.insertText('\n// panel-save\npublic static class MenuFormatCheck{public static int Value=7;}')
     await expect(panel.locator('.dirty')).toBeVisible({ timeout: 10000 })
     await editor.locator('.menu-item').filter({ hasText: '编辑' }).click()
     await editor.getByText('格式化文档', { exact: true }).click()
-    await expect(panel.locator('.vnscript-editor .view-lines')).toContainText('Value = 7;')
-    await editor.keyboard.press('Control+s')
+    await expect(panel.locator('.vnscript-status')).toContainText(/已格式化代码|代码格式已符合规范/)
+    // 菜单可能仍保留遮罩，先关闭再用工具栏按钮保存；保存后从磁盘断言格式化结果，
+    // 不依赖 Monaco 只渲染视口内行的可见文本。
+    await editor.keyboard.press('Escape')
+    await panel.getByRole('button', { name: '保存并编译', exact: true }).click()
     await expect(panel.locator('.dirty')).toHaveCount(0, { timeout: 30000 })
     mark('saved')
     await expect(panel.locator('.vnscript-status')).toContainText('编译通过', { timeout: 60000 })

@@ -116,7 +116,7 @@ jobs:
           node -e '
             const fs = require("node:fs");
             const report = JSON.parse(fs.readFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, "utf8"));
-            const clean = (s) => String(s || "").replace(/\r?\n/g, " ").slice(0, 400);
+            const clean = (s) => String(s || "").replace(/\r?\n/g, " ").slice(0, 4000);
             const walk = (suite) => {
               for (const spec of suite.specs || []) {
                 for (const test of spec.tests || []) {
