@@ -72,7 +72,19 @@ jobs:
         compiler=$(node -p "const path = require('node:path'); const rid = require('./apps/player-desktop/lib/vnscript-release.cjs').currentRid(); path.resolve('build/vnscript-compiler', rid, process.platform === 'win32' ? 'VNScriptHost.exe' : 'VNScriptHost')")
         VISUNOVIA_SCRIPT_HOST="$compiler" node --test tests/vnscript-release.test.cjs
     - name: Run engine and backend unit tests
-      run: node --test "tests/*.test.cjs"
+      shell: bash
+      run: |
+        set +e
+        node --test --test-concurrency=1 "tests/*.test.cjs" 2>&1 | tee "$RUNNER_TEMP/node-tests.log"
+        status=${PIPESTATUS[0]}
+        if [ "$status" -ne 0 ]; then
+          # 把失败用例名变成 GitHub annotation，便于在无法下载日志时定位。
+          grep -E '^✖|^not ok' "$RUNNER_TEMP/node-tests.log" | head -60 | while IFS= read -r line; do
+            echo "::error title=Node test failed::$line"
+          done
+          echo "::error title=Unit tests failed::见本 step 日志与 annotations"
+        fi
+        exit "$status"
     - name: Build editor and packaged player
       run: |
         npm run client:build
@@ -133,7 +145,17 @@ jobs:
         test -f ios/App/App/public/web-project/data.json
     - name: Build Android debug APK
       run: |
-        sdkmanager --install 'platforms;android-36' 'build-tools;35.0.0'
+        # ubuntu-latest 预装 Android SDK，但 sdkmanager 不一定在 PATH 上。
+        SDKMANAGER="${ANDROID_HOME:-$ANDROID_SDK_ROOT}/cmdline-tools/latest/bin/sdkmanager"
+        if [ ! -x "$SDKMANAGER" ]; then
+          SDKMANAGER="$(command -v sdkmanager || true)"
+        fi
+        if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+          echo "::error::sdkmanager not found (ANDROID_HOME=$ANDROID_HOME ANDROID_SDK_ROOT=$ANDROID_SDK_ROOT)"
+          exit 1
+        fi
+        yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
+        "$SDKMANAGER" --install 'platforms;android-36' 'build-tools;35.0.0'
         cd "$RUNNER_TEMP/visunovia-mobile/android"
         bash ./gradlew :app:assembleDebug --no-daemon --console=plain
         unzip -l app/build/outputs/apk/debug/app-debug.apk | grep -F 'assets/public/web-project/data.json'

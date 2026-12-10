@@ -6,11 +6,18 @@ const path = require('node:path')
 const { VnScriptError } = require('./host.cjs')
 
 async function assertProjectPath(projectRoot, target) {
-  const relative = path.relative(projectRoot, target)
+  // CI 的 Windows 临时目录可能以 8.3 短名（RUNNER~1）返回，而 realpath 是长名；
+  // 直接 path.relative 会把同一个目录判成「工程外」。两边都先 realpath 再比较，
+  // 同时保留对链接的拒绝：链接到工程外时 realpath 会落到工程外。
+  let root = projectRoot
+  let resolved = target
+  try { root = await fsp.realpath(projectRoot) } catch { /* 工程不存在时保留原值，由后续 lstat 报错 */ }
+  try { resolved = await fsp.realpath(target) } catch { /* target 可能尚不存在（stage 前校验） */ }
+  const relative = path.relative(root, resolved)
   if (relative === '..' || relative.startsWith(`..${path.sep}`) || path.isAbsolute(relative)) {
     throw new VnScriptError('VNSCRIPT_INVALID_PATH', '脚本文件不在当前工程内', 400)
   }
-  let current = projectRoot
+  let current = root
   for (const part of relative.split(path.sep).filter(Boolean)) {
     current = path.join(current, part)
     try {
