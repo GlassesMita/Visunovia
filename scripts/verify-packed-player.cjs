@@ -17,7 +17,11 @@ const repoRoot = path.resolve(__dirname, '..')
 function runPlayer(executable, args) {
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
-  const result = spawnSync(executable, args, { encoding: 'utf8', timeout: 120000, windowsHide: true, env })
+  // Linux CI（Ubuntu 24.04）默认禁止非特权 user namespace，Electron 的 setuid
+  // sandbox 在无显示/无 setuid 的 runner 上会直接启动失败；验证脚本只做无头检查，
+  // 关闭 Chromium sandbox 并禁用 GPU 即可，不影响播放器本体。
+  const finalArgs = process.platform === 'linux' ? ['--no-sandbox', '--disable-gpu', ...args] : args
+  const result = spawnSync(executable, finalArgs, { encoding: 'utf8', timeout: 120000, windowsHide: true, env })
   let report = null
   try {
     report = JSON.parse(result.stdout || '{}')
@@ -72,6 +76,9 @@ async function main() {
       console.log(`[Verify] ${name}: ${ok ? '通过' : '失败'} (exit=${status})${stderr ? `\n  stderr: ${stderr.slice(0, 400)}` : ''}`)
       if (!ok) {
         failures += 1
+        // GitHub Actions annotation：CI 里即使拿不到完整日志，也能看到失败项与原因。
+        const reason = report?.error || report?.walkthroughError || (stderr || '').split('\n').find(line => line.trim()) || `exit=${status}`
+        console.log(`::error title=Packed player ${name} failed::${String(reason).slice(0, 500)}`)
         console.log(JSON.stringify(report ?? { stdout: '(no json)' }, null, 2).slice(0, 2000))
       }
     }
@@ -87,6 +94,8 @@ async function main() {
 }
 
 main().catch((error) => {
-  console.error(`[Verify] ${error.message}`)
+  const message = error instanceof Error ? error.message : String(error)
+  console.error(`[Verify] ${message}`)
+  console.log(`::error title=Packed player verification crashed::${message.slice(0, 500)}`)
   process.exitCode = 1
 })
