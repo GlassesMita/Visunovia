@@ -149,7 +149,7 @@ test('bundle 目录优先 bundle/，其次 build/<rid>/', async () => {
   const project = await createProject({ withBundle: false })
   try {
     assert.strictEqual(resolveBundleDir(project.root), null)
-    const built = path.join(project.root, 'VNScripts', 'build', 'win-x64')
+    const built = path.join(project.root, 'VNScripts', 'build', currentRid())
     await fs.mkdir(built, { recursive: true })
     await fs.writeFile(path.join(built, 'x.dll'), 'dll', 'utf8')
     assert.strictEqual(resolveBundleDir(project.root), built)

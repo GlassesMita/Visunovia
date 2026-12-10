@@ -29,7 +29,11 @@ function resolveScriptPath(projectPath, relativePath) {
   const root = vnscriptRoot(projectPath)
   const text = String(relativePath || '').trim()
   if (!text) throw new VnScriptError('VNSCRIPT_INVALID_PATH', '缺少脚本路径', 400)
-  if (path.isAbsolute(text)) throw new VnScriptError('VNSCRIPT_INVALID_PATH', '不允许绝对路径', 400)
+  // 跨平台工程可能携带 Windows 盘符路径；POSIX 上 path.isAbsolute('C:/x') 为 false，
+  // 会被误当成工程内相对路径。这里显式拒绝盘符路径。
+  if (path.isAbsolute(text) || /^[A-Za-z]:[\\/]/.test(text)) {
+    throw new VnScriptError('VNSCRIPT_INVALID_PATH', '不允许绝对路径', 400)
+  }
 
   const absolute = path.resolve(root, text)
   const relative = path.relative(root, absolute)
@@ -587,6 +591,12 @@ class VnScriptService {
     const file = scriptFileFor(root, id)
     await assertProjectPath(root, file)
     await fsp.mkdir(path.dirname(file), { recursive: true })
+    // 文件系统大小写语义不一致：Windows/mac 上 Fog.vnscript 会撞名，Linux 上不会。
+    // 脚本 id 按不区分大小写处理，避免同一工程在不同平台出现两份脚本。
+    const existingNames = await fsp.readdir(path.dirname(file)).catch(() => [])
+    if (existingNames.some((name) => name.toLowerCase() === path.basename(file).toLowerCase())) {
+      throw new VnScriptError('VNSCRIPT_SCRIPT_EXISTS', `脚本 ${id} 已存在`, 409)
+    }
     const body = typeof content === 'string' && content.length > 0 ? content : defaultScriptTemplate(id)
     try {
       await fsp.writeFile(file, body, { encoding: 'utf8', flag: 'wx' })

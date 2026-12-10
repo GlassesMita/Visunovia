@@ -1047,6 +1047,9 @@ function getCustomEventScriptReference(nodeId) {
 
 async function resolveCustomEventScriptReference(scriptRef, projectRoot) {
   const normalizedRef = String(scriptRef).replace(/\\/g, '/')
+    // 历史工程/Windows 工程常把目录写成小写；Linux 文件系统区分大小写，
+    // 这里把固定前缀规范化，避免同一场景在 Windows 能存、Linux 报 500。
+    .replace(/^assets\/customscripts\//i, 'Assets/CustomScripts/')
   const scriptPath = path.resolve(projectRoot, normalizedRef)
   const scriptsRoot = path.resolve(projectRoot, 'Assets', 'CustomScripts')
   if (!isPathInsideDirectory(scriptPath, scriptsRoot)) throw new Error('Custom event script path must be inside Assets/CustomScripts')
@@ -1858,7 +1861,11 @@ async function readLegacyVnsSource(projectRoot, scriptPath) {
   try {
     const source = resolveScriptPathForProject(projectRoot, scriptPath)
     const realPath = await fs.realpath(source.absolute)
-    if (!isPathInsideDirectory(realPath, scriptRootForProject(projectRoot))) return null
+    // P2：macOS 的 /var 与 Windows 8.3 短名会让 projectRoot 与 realpath 的文本不同；
+    // 边界比较必须两边都取 realpath，否则合法脚本会被判成工程外。
+    const root = scriptRootForProject(projectRoot)
+    const realRoot = await fs.realpath(root).catch(() => root)
+    if (!isPathInsideDirectory(realPath, realRoot)) return null
     const stat = await fs.stat(realPath)
     if (!stat.isFile() || stat.size > maxScriptBytes) return null
     return await fs.readFile(realPath, 'utf8')
@@ -2496,6 +2503,11 @@ function resolveScriptPathForProject(projectPath, rawPath) {
   if (!raw) throw new Error('脚本路径不能为空')
   if (raw.includes('\x00')) throw new Error('路径包含空字节')
   const normalized = raw.replace(/\\/g, '/')
+  // POSIX 上 path.isAbsolute('C:/x') 为 false；显式拒绝盘符路径，避免跨平台工程
+  // 在 Linux/macOS 被当成工程内相对路径。
+  if (path.isAbsolute(normalized) || /^[A-Za-z]:\//.test(normalized)) {
+    throw new Error('脚本路径必须位于 Assets/Scripts 内')
+  }
   const prefix = 'Assets/Scripts/'
   const relative = normalized.startsWith(prefix) ? normalized.slice(prefix.length) : normalized
   if (!relative || relative.split('/').some((segment) => segment === '..' || segment === '.')) {
