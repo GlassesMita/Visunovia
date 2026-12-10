@@ -13,7 +13,7 @@ jobs:
         os: [ubuntu-latest, windows-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     steps:
-    - uses: actions/checkout@v4
+    - uses: actions/checkout@v7
     - name: Verify critical test files are tracked
       shell: bash
       run: |
@@ -36,7 +36,7 @@ jobs:
           exit 1
         fi
         echo "关键测试文件齐全。"
-    - uses: actions/setup-node@v4
+    - uses: actions/setup-node@v7
       with:
         node-version: '24'
         cache: npm
@@ -44,7 +44,7 @@ jobs:
           package-lock.json
           Visunovia.Editor/package-lock.json
           Visunovia.Player/package-lock.json
-    - uses: actions/setup-dotnet@v4
+    - uses: actions/setup-dotnet@v6
       with:
         dotnet-version: '10.0.x'
     - name: Install dependencies and Electron
@@ -134,7 +134,7 @@ jobs:
           echo "::error title=GUI tests failed::见上方逐条 annotation 与 playwright-report artifact"
         fi
         exit "$status"
-    - uses: actions/upload-artifact@v4
+    - uses: actions/upload-artifact@v7
       if: ${{ !cancelled() }}
       with:
         name: playwright-report-${{ matrix.os }}
@@ -144,8 +144,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-    - uses: actions/checkout@v4
-    - uses: actions/setup-node@v4
+    - uses: actions/checkout@v7
+    - uses: actions/setup-node@v7
       with:
         node-version: '24'
     - uses: actions/setup-java@v6

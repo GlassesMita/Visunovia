@@ -83,7 +83,13 @@ async function main() {
       }
     }
   } finally {
-    fs.rmSync(workRoot, { recursive: true, force: true })
+    // Windows 上 Electron/导出的独立播放器可能还没完全释放临时目录句柄，
+    // fs.rm 偶发 EPERM。清理失败不应改变验证结论，只重试并降级为警告。
+    try {
+      fs.rmSync(workRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 })
+    } catch (error) {
+      console.warn(`[Verify] 清理临时目录失败（不影响验证结果）：${error.message}`)
+    }
   }
 
   if (failures > 0) {
