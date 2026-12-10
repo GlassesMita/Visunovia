@@ -102,12 +102,38 @@ jobs:
     - name: Run desktop GUI tests
       shell: bash
       run: |
-        test_command=(npx playwright test --project=chromium editor-electron editor-menu player-electron player-release-electron player-vnscript-electron player-web scene-switch-smoke)
+        set +e
+        export PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/playwright-report.json"
+        test_command=(npx playwright test --project=chromium --reporter=line,json,html editor-electron editor-menu player-electron player-release-electron player-vnscript-electron player-web scene-switch-smoke)
         if [[ "$RUNNER_OS" == Linux ]]; then
           xvfb-run -a "${test_command[@]}"
         else
           "${test_command[@]}"
         fi
+        status=$?
+        if [[ "$status" -ne 0 && -f "$PLAYWRIGHT_JSON_OUTPUT_NAME" ]]; then
+          # 日志下载常被网络策略拦截，把失败用例逐条变成 annotation。
+          node -e '
+            const fs = require("node:fs");
+            const report = JSON.parse(fs.readFileSync(process.env.PLAYWRIGHT_JSON_OUTPUT_NAME, "utf8"));
+            const clean = (s) => String(s || "").replace(/\r?\n/g, " ").slice(0, 400);
+            const walk = (suite) => {
+              for (const spec of suite.specs || []) {
+                for (const test of spec.tests || []) {
+                  for (const result of test.results || []) {
+                    if (result.status === "passed" || result.status === "skipped") continue;
+                    const title = `${spec.file} › ${spec.title}`;
+                    console.log(`::error title=GUI test failed::${clean(title)} — ${clean(result.error?.message || result.status)}`);
+                  }
+                }
+              }
+              for (const child of suite.suites || []) walk(child);
+            };
+            for (const suite of report.suites || []) walk(suite);
+          '
+          echo "::error title=GUI tests failed::见上方逐条 annotation 与 playwright-report artifact"
+        fi
+        exit "$status"
     - uses: actions/upload-artifact@v4
       if: ${{ !cancelled() }}
       with:

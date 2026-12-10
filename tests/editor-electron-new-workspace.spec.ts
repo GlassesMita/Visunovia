@@ -82,6 +82,13 @@ test('新工程的蓝图、剧本和两种播放器读取同一份 LOR 场景配
       'base64',
     ))
     const sceneConfig = { background, bgm: { path: '', volume: 67, loop: false } }
+    // 蓝图原点会随场景配置持久化（P1-3），用于跨会话还原画布位置。
+    const expectSceneConfig = (saved: { sceneConfig: Record<string, unknown> }) => {
+      expect(typeof saved.sceneConfig.blueprintOriginY).toBe('number')
+      const rest = { ...saved.sceneConfig }
+      delete rest.blueprintOriginY
+      expect(rest).toEqual(sceneConfig)
+    }
     const startGraph = await request<Record<string, unknown>>(editor, 'GET', '/scenegraphs/start')
     await request(editor, 'PUT', '/scenegraphs/start', { ...startGraph, sceneConfig })
 
@@ -112,7 +119,7 @@ test('新工程的蓝图、剧本和两种播放器读取同一份 LOR 场景配
       return graph.nodes.find((node: { type: string }) => node.type === 'EndNode')?.data.eventType
     }).toBe('return_to_menu')
     const blueprintSaved = JSON.parse(await fs.readFile(startFile, 'utf8'))
-    expect(blueprintSaved.sceneConfig).toEqual(sceneConfig)
+    expectSceneConfig(blueprintSaved)
     await expect(fs.stat(sidecar)).rejects.toMatchObject({ code: 'ENOENT' })
 
     await scriptTab.click()
@@ -125,7 +132,7 @@ test('新工程的蓝图、剧本和两种播放器读取同一份 LOR 场景配
     await expect(script.locator('.script-dirty')).toHaveCount(0)
     const scriptSaved = JSON.parse(await fs.readFile(startFile, 'utf8'))
     expect(scriptSaved.vns.source).toBe(text)
-    expect(scriptSaved.sceneConfig).toEqual(sceneConfig)
+    expectSceneConfig(scriptSaved)
     await expect(fs.stat(sidecar)).rejects.toMatchObject({ code: 'ENOENT' })
     await expect(fs.stat(startFile + '.prev')).resolves.toBeDefined()
     const projectPanel = editor.locator('.dock-bottom .project-panel')
@@ -153,7 +160,7 @@ test('新工程的蓝图、剧本和两种播放器读取同一份 LOR 场景配
         directoryPlayer.readScene('start'),
         packagedPlayer.readScene('start'),
       ])
-      expect(fromFolder.sceneConfig).toEqual(sceneConfig)
+      expectSceneConfig(fromFolder)
       expect(fromPackage.sceneConfig).toEqual(fromFolder.sceneConfig)
       expect(fromPackage.nodes).toEqual(fromFolder.nodes)
       expect(fromPackage.nodes).toContainEqual(expect.objectContaining({
