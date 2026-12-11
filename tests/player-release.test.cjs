@@ -24,19 +24,36 @@ async function sample(t) {
   return { temp, projectDir }
 }
 
-test('发行目录包含可定位的独立游戏与有效游戏包，拒绝覆盖或把发行物写回工程', { skip: process.platform === 'darwin' }, async (t) => {
-  const { temp, projectDir } = await sample(t)
-  const outputDir = path.join(temp, 'game')
+async function mockPlayerTemplate(temp) {
   const playerTemplateDir = path.join(temp, 'player')
-  await fs.mkdir(path.join(playerTemplateDir, 'resources'), { recursive: true })
-  const templateRunner = process.platform === 'win32' ? 'VisunoviaPlayer.exe' : 'visunovia-player'
-  const templateExecutable = path.join(playerTemplateDir, templateRunner)
-  if (process.platform === 'win32') await fs.copyFile(process.execPath, templateExecutable)
-  else await fs.writeFile(templateExecutable, 'template')
-  await fs.writeFile(path.join(playerTemplateDir, 'resources/app.asar'), 'template')
+  const bundle = path.join(playerTemplateDir, 'VisunoviaPlayer.app', 'Contents')
+  const resources = process.platform === 'darwin' ? path.join(bundle, 'Resources') : path.join(playerTemplateDir, 'resources')
+  const executable = process.platform === 'darwin' ? path.join(bundle, 'MacOS', 'VisunoviaPlayer')
+    : path.join(playerTemplateDir, process.platform === 'win32' ? 'VisunoviaPlayer.exe' : 'visunovia-player')
+  await Promise.all([fs.mkdir(resources, { recursive: true }), fs.mkdir(path.dirname(executable), { recursive: true })])
+  await Promise.all([
+    fs.writeFile(path.join(resources, 'app.asar'), 'template'),
+    process.platform === 'win32' ? fs.copyFile(process.execPath, executable) : fs.writeFile(executable, 'template'),
+  ])
+  return { playerTemplateDir, resources }
+}
 
-  const options = { projectDir, playerTemplateDir }
+test('默认桌面发行拒绝无效 ASAR，不会静默降级为旧版单包或留下输出', async (t) => {
+  const { temp, projectDir } = await sample(t)
+  const { playerTemplateDir } = await mockPlayerTemplate(temp)
+  const outputDir = path.join(temp, 'game')
+  await assert.rejects(exportGame({ projectDir, playerTemplateDir, outputDir }), { code: 'EPLAYER_TEMPLATE_ASAR' })
+  await assert.rejects(fs.stat(outputDir), { code: 'ENOENT' })
+})
+
+test('显式兼容发行保留可定位的旧版单包，拒绝覆盖或把发行物写回工程', { skip: process.platform === 'darwin' }, async (t) => {
+  const { temp, projectDir } = await sample(t)
+  const { playerTemplateDir } = await mockPlayerTemplate(temp)
+  const outputDir = path.join(temp, 'game')
+  const options = { projectDir, playerTemplateDir, legacyV1: true }
   const result = await exportGame({ ...options, outputDir })
+  assert.equal(result.sharded, false)
+  assert.equal(path.basename(result.packagePath), GAME_PACKAGE)
   assert.equal(path.basename(result.executablePath, process.platform === 'win32' ? '.exe' : ''), result.title)
   const executable = await fs.stat(result.executablePath)
   assert.ok(executable.isFile())
@@ -78,25 +95,18 @@ test('网页发行保留 Player 界面数据，并要求模板包含独立脚本
 
 test('发行旧版主题脚本时拒绝缺少兼容沙箱的播放器模板', async (t) => {
   const { temp, projectDir } = await sample(t)
-  const templateDir = path.join(temp, 'player')
-  const bundle = path.join(templateDir, 'VisunoviaPlayer.app', 'Contents')
-  const resources = process.platform === 'darwin' ? path.join(bundle, 'Resources') : path.join(templateDir, 'resources')
+  const { playerTemplateDir, resources } = await mockPlayerTemplate(temp)
   const rendererDir = path.join(resources, 'www_player_build')
-  const executable = process.platform === 'darwin' ? path.join(bundle, 'MacOS', 'VisunoviaPlayer')
-    : path.join(templateDir, process.platform === 'win32' ? 'VisunoviaPlayer.exe' : 'visunovia-player')
   await fs.mkdir(rendererDir, { recursive: true })
-  await fs.mkdir(path.dirname(executable), { recursive: true })
   await Promise.all([
     fs.writeFile(path.join(projectDir, 'UI', 'Theme', 'dialogue.js'), 'visunoviaUI.setThemeClass("night")'),
-    process.platform === 'win32' ? fs.copyFile(process.execPath, executable) : fs.writeFile(executable, 'template'),
-    fs.writeFile(path.join(resources, 'app.asar'), 'template'),
     fs.writeFile(path.join(rendererDir, 'index.html'), '<html><head><title>Player</title></head></html>'),
     fs.writeFile(path.join(rendererDir, 'player-interface-sandbox.html'), '<html></html>'),
   ])
 
   const desktop = path.join(temp, 'desktop')
   const web = path.join(temp, 'website')
-  await assert.rejects(exportGame({ projectDir, outputDir: desktop, playerTemplateDir: templateDir }), { code: 'EPLAYER_TEMPLATE_THEME_SANDBOX_MISSING' })
+  await assert.rejects(exportGame({ projectDir, outputDir: desktop, playerTemplateDir, legacyV1: true }), { code: 'EPLAYER_TEMPLATE_THEME_SANDBOX_MISSING' })
   await assert.rejects(exportWeb({ projectDir, outputDir: web, rendererDir }), { code: 'EWEB_TEMPLATE_INTERFACE_MISSING' })
   await assert.rejects(fs.stat(desktop), { code: 'ENOENT' })
   await assert.rejects(fs.stat(web), { code: 'ENOENT' })

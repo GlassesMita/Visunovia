@@ -8,6 +8,7 @@ const path = require('node:path')
 const crypto = require('node:crypto')
 const { Readable } = require('node:stream')
 const { loadPackage, PackageError, buildManifest, scanSceneIds } = require('./vnpkg.cjs')
+const { openShardedHandle } = require('./shardedStore.cjs')
 const { translationsFromPo } = require('./po.cjs')
 const { PLAYER_INTERFACE_FILE, MAX_PLAYER_INTERFACE_BYTES, parsePlayerInterface, readPlayerInterfaceFile } = require('./playerInterface.cjs')
 const { MAIN_SCENE_DIRECTORY, collectSceneFiles, isCanonicalLorScene, isSceneFilename } = require('./projectScenes.cjs')
@@ -20,6 +21,8 @@ const CONTENT_TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json; charset=utf-8',
   '.png': 'image/png',
+  '.apng': 'image/apng',
+  '.avif': 'image/avif',
   '.jpg': 'image/jpeg',
   '.jpeg': 'image/jpeg',
   '.gif': 'image/gif',
@@ -41,6 +44,14 @@ const CONTENT_TYPES = {
   '.m4v': 'video/x-m4v',
   '.mov': 'video/quicktime',
   '.ogv': 'video/ogg',
+  '.avi': 'video/x-msvideo',
+  '.mkv': 'video/x-matroska',
+  '.otf': 'font/otf',
+  '.ttf': 'font/ttf',
+  '.ttc': 'font/collection',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+  '.eot': 'application/vnd.ms-fontobject',
 }
 
 function contentTypeFor(relativePath) {
@@ -79,11 +90,12 @@ function sanitizeSceneGraph(graph, sceneId) {
 }
 
 class PackageSource {
-  constructor(reader, { savesDir, passphrase } = {}) {
+  constructor(reader, { savesDir, passphrase, shardVersion = null } = {}) {
     this.kind = 'package'
     this.reader = reader
     this.manifest = reader.manifest
     this.packageId = reader.packageId
+    this.shardVersion = shardVersion
     this.savesDir = savesDir
     this.passphrase = passphrase
   }
@@ -345,9 +357,60 @@ function sanitizePackageId(packageId) {
   return `pkg-${digest}`
 }
 
-async function openSource({ packagePath, projectPath, passphrase = null, savesRoot = null }) {
+async function openSource({
+  packagePath,
+  projectPath,
+  passphrase = null,
+  savesRoot = null,
+  privateKeyDer = null,
+  publisherPublicKeyRaw = null,
+  requireSignature = false,
+  expectedSha256 = null,
+  shardedDir = null,
+  metaKey32 = null,
+  expectedMetaSha256 = null,
+  transformBuffer = null,
+  expectedPackageId = null,
+  expectedShardVersion = null,
+  openEmbeddedSource = null,
+}) {
+  if (openEmbeddedSource) return openEmbeddedSource({ passphrase, savesRoot })
+  if (shardedDir && metaKey32) {
+    const { handle, meta } = await openShardedHandle({
+      directory: shardedDir,
+      metaKey32,
+      publisherPublicKeyRaw,
+      expectedMetaSha256,
+      expectedShardVersion,
+      ...(transformBuffer ? { transformBuffer } : {}),
+    })
+    const reader = await loadPackage({
+      packagePath: packagePath || path.join(shardedDir, 'meta.idx'),
+      passphrase,
+      privateKeyDer,
+      publisherPublicKeyRaw,
+      requireSignature,
+      customHandle: handle,
+    })
+    const packageId = reader.packageId
+    if (packageId !== meta.packageId || packageId !== reader.manifest.packageId
+      || (expectedPackageId !== null && packageId !== expectedPackageId)) {
+      await reader.close()
+      throw new PackageError('分片索引、清单和发行绑定的作品标识不匹配', 'EBINDING')
+    }
+    const safeId = sanitizePackageId(packageId)
+    const savesDir = savesRoot ? path.join(savesRoot, safeId) : path.join(path.resolve(shardedDir), 'Saves')
+    return new PackageSource(reader, { savesDir, shardVersion: meta.v })
+  }
   if (packagePath) {
-    const reader = await loadPackage({ packagePath, passphrase })
+    const reader = await loadPackage({
+      packagePath,
+      passphrase,
+      privateKeyDer,
+      publisherPublicKeyRaw,
+      requireSignature,
+      expectedSha256,
+    })
     const packageId = reader.packageId
     const safeId = sanitizePackageId(packageId)
     const savesDir = savesRoot ? path.join(savesRoot, safeId) : path.join(path.dirname(path.resolve(packagePath)), 'Saves')

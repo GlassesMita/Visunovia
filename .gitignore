@@ -31,6 +31,8 @@ playwright/.auth/
 .env.*.local
 _Visunovia/
 _Visunovia_backup/
+**/Settings/Editor/ReleaseKeys.json
+**/Settings/Editor/ReleaseKeys.json.*.tmp
 
 # Tool caches and temporary files
 .cache/

@@ -4,8 +4,8 @@
 // - 内容以 AES-256-GCM 逐文件加密（每文件独立 nonce + AAD 绑定路径，防换位/重排），
 //   文件名与目录结构同样在加密的 entries 表中，落盘后整包为高熵密文。
 // - 内容密钥 CEK 用「Player 内嵌 X25519 私钥 × 包内临时公钥」的 ECDH 信封封装
-//   （HKDF-SHA256 派生 KEK 后 AES-256-GCM 包裹），打包端只需公钥：
-//   因此密文只能被 Player（私钥持有者）解开，打包工具自身也无法解密已产出的包。
+//   （HKDF-SHA256 派生 KEK 后 AES-256-GCM 包裹）。独立发行每次生成新的接收密钥，
+//   离线播放器仍持有本版解密能力。通用 v1 工具使用共享的兼容密钥。
 // - 可选口令层：scrypt(N=2^15, r=8, p=1) 内存困难 KDF，作为发布者自愿追加的第二道信封。
 // - 校验值 VERIFY = HMAC(cek, ...) 使错误密钥/口令快速失败；GCM 标签提供完整性，
 //   头部也被作为 AAD 纳入认证，任何头部篡改都会导致解封失败。
@@ -27,7 +27,6 @@ const zlib = require('node:zlib')
 const { Readable, Transform } = require('node:stream')
 const { pipeline } = require('node:stream/promises')
 const { MediaRangeCache } = require('./mediaRangeCache.cjs')
-const { PRIVATE_KEY_DER, PUBLIC_KEY_RAW } = require('./keys.cjs')
 // 程序集静态安全扫描（与编辑器插件系统共用同一套扫描器）：
 // 加密容器是理想的恶意载体（杀软无法透视密文），因此打包与加载两个时点
 // 都要解出明文重扫，混淆/危险 API 的程序集一律拒绝。
@@ -41,9 +40,15 @@ const { customScriptCandidates, isVnScriptRef, scriptRefBase } = require('./scri
 
 const MAGIC = Buffer.from('VNP1', 'ascii')
 const FORMAT_VERSION = 1
+const FORMAT_VERSION_V2 = 2
 const FLAG_PASSPHRASE = 1
+const FLAG_SIGNED = 2
+const FLAG_CHUNKED_MEDIA = 4
 const HEADER_FIXED_SIZE = 70
 const GCM_TAG_LENGTH = 16
+const ED25519_SIGNATURE_LENGTH = 64
+const ED25519_SPKI_PREFIX = Buffer.from('302a300506032b6570032100', 'hex')
+const MEDIA_CHUNK_BYTES = 128 * 1024
 // 信封明文恒为 cek(32)+entriesKey(32)+verify(32)=96，加 tag 恒 112
 const ENVELOPE_EXPECTED_LENGTH = 96 + GCM_TAG_LENGTH
 // PKG-2：所有来自（可伪造的）entries 表/头部的长度字段的上限
@@ -52,6 +57,10 @@ const MAX_PLAINTEXT_BYTES = 512 * 1024 * 1024 // 解压后 ≤512MB
 const MAX_ENTRIES_BYTES = 64 * 1024 * 1024 // entries 表 ≤64MB
 const SCRYPT_PARAMS = { N: 2 ** 15, r: 8, p: 1, maxmem: 256 * 1024 * 1024 }
 const COMPRESSIBLE_EXTENSIONS = new Set(['.json', '.lor', '.css', '.js', '.mjs', '.html', '.svg', '.txt', '.po', '.xml', '.resona', '.actelia', '.tlor', '.md'])
+const MEDIA_EXTENSIONS = new Set(['.mp3', '.wav', '.ogg', '.oga', '.flac', '.m4a', '.aac', '.opus', '.weba', '.mp4', '.webm', '.m4v', '.mov', '.ogv', '.avi', '.mkv'])
+const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const PNG_STRIP_CHUNKS = new Set(['tEXt', 'iTXt', 'zTXt', 'eXIf'])
+const EDITOR_ONLY_NODE_KEYS = new Set(['position', 'measured', 'selected', 'dragging', 'editorNotes', 'comment'])
 
 // Editor/ 是 Unity 风格的编辑器专用目录：属于 EditorRuntime，不进 Player 包体。
 const EXCLUDED_DIRECTORIES = new Set(['settings', 'saves', 'editor', 'obj', 'bin', '.git', 'node_modules'])
@@ -218,7 +227,14 @@ function deriveKek(sharedSecret, salt, passphrase) {
   const envelopeKey = hkdf(sharedSecret, Buffer.from('VNPKG/v1/cek', 'utf8'), 32, salt)
   if (!passphrase) return envelopeKey
   const stretched = crypto.scryptSync(String(passphrase), Buffer.concat([salt, Buffer.from([FLAG_PASSPHRASE])]), 32, SCRYPT_PARAMS)
-  return hkdf(Buffer.concat([envelopeKey, stretched]), Buffer.from('VNPKG/v1/pass-wrap', 'utf8'), 32, salt)
+  const combined = Buffer.concat([envelopeKey, stretched])
+  try {
+    return hkdf(combined, Buffer.from('VNPKG/v1/pass-wrap', 'utf8'), 32, salt)
+  } finally {
+    combined.fill(0)
+    stretched.fill(0)
+    envelopeKey.fill(0)
+  }
 }
 
 // BUG-PKGID-1：packageId 同时是存档目录名（savesRoot/<packageId>）。
@@ -403,7 +419,204 @@ function scanSceneIds(projectDir) {
   }
 }
 
-async function writePackageFiles({ files, outputPath, manifest, headerPrefix, envelope, contentKey, entriesKey, verify }) {
+function deriveChunkNonce(baseNonce, chunkIndex) {
+  const nonce = Buffer.from(baseNonce)
+  const last = (nonce.readUInt32BE(8) ^ (chunkIndex >>> 0)) >>> 0
+  nonce.writeUInt32BE(last, 8)
+  return nonce
+}
+
+function sanitizeLorForRelease(rawText) {
+  let doc
+  try {
+    doc = JSON.parse(rawText)
+  } catch {
+    return Buffer.from(rawText, 'utf8')
+  }
+  if (!doc || typeof doc !== 'object' || Array.isArray(doc)) return Buffer.from(rawText, 'utf8')
+  const cleaned = { ...doc }
+  // 发行包不携带可读 VNS 原始剧本源与编辑器画布辅助字段，仅保留 Player 运行所需图数据
+  delete cleaned.vns
+  if (Array.isArray(cleaned.nodes)) {
+    cleaned.nodes = cleaned.nodes.map((node) => {
+      if (!node || typeof node !== 'object' || Array.isArray(node)) return node
+      const next = {}
+      for (const [key, value] of Object.entries(node)) {
+        if (!EDITOR_ONLY_NODE_KEYS.has(key)) next[key] = value
+      }
+      return next
+    })
+  }
+  return Buffer.from(JSON.stringify(cleaned), 'utf8')
+}
+
+function sanitizeCharactersManifestForRelease(rawText) {
+  let parsed
+  try {
+    parsed = JSON.parse(rawText)
+  } catch {
+    return Buffer.from(rawText, 'utf8')
+  }
+  if (!parsed || !Array.isArray(parsed.characters)) return Buffer.from(rawText, 'utf8')
+  const cleaned = {
+    ...parsed,
+    characters: parsed.characters.map((entry) => {
+      if (!entry || typeof entry !== 'object') return entry
+      const next = { ...entry }
+      delete next.note
+      return next
+    }),
+  }
+  return Buffer.from(JSON.stringify(cleaned), 'utf8')
+}
+
+function stripPngMetadataChunks(buffer) {
+  if (!Buffer.isBuffer(buffer) || buffer.length < 33 || !buffer.subarray(0, 8).equals(PNG_SIGNATURE)) {
+    return buffer
+  }
+  const chunks = [PNG_SIGNATURE]
+  let offset = 8
+  let modified = false
+  while (offset + 12 <= buffer.length) {
+    const length = buffer.readUInt32BE(offset)
+    const end = offset + 12 + length
+    if (end > buffer.length) return buffer
+    const type = buffer.subarray(offset + 4, offset + 8).toString('ascii')
+    if (PNG_STRIP_CHUNKS.has(type)) {
+      modified = true
+    } else {
+      chunks.push(buffer.subarray(offset, end))
+    }
+    offset = end
+    if (type === 'IEND') break
+  }
+  return modified ? Buffer.concat(chunks) : buffer
+}
+
+function collectReferencedAssetPaths(value, sink) {
+  if (typeof value === 'string') {
+    const matches = value.match(/(?:Assets|UI)\/[A-Za-z0-9_\-./\u4e00-\u9fff% ()+@]+/g)
+    if (matches) {
+      for (const raw of matches) {
+        const cleaned = raw.replace(/['"),;]+$/, '')
+        try {
+          sink.add(normalizeEntryPath(decodeURIComponent(cleaned)))
+        } catch {
+          try { sink.add(normalizeEntryPath(cleaned)) } catch { /* ignore */ }
+        }
+      }
+    }
+    return
+  }
+  if (Array.isArray(value)) {
+    for (const item of value) collectReferencedAssetPaths(item, sink)
+    return
+  }
+  if (value && typeof value === 'object') {
+    for (const entry of Object.values(value)) collectReferencedAssetPaths(entry, sink)
+  }
+}
+
+function collectCssUrlPaths(cssText, cssRelativePath, sink) {
+  const cssDir = path.posix.dirname(cssRelativePath)
+  const re = /url\(\s*['"]?([^'")]+)['"]?\s*\)/gi
+  let m
+  while ((m = re.exec(cssText)) !== null) {
+    const raw = m[1].trim()
+    if (!raw || /^(data:|https?:|blob:|#)/i.test(raw)) continue
+    const stripped = raw.split(/[?#]/)[0].replace(/^\/api\/player\/asset\//i, '').replace(/^\/+/, '')
+    const candidates = [
+      stripped,
+      path.posix.normalize(path.posix.join(cssDir, stripped)),
+      path.posix.normalize(path.posix.join('UI', stripped)),
+    ]
+    for (const candidate of candidates) {
+      try {
+        sink.add(normalizeEntryPath(decodeURIComponent(candidate)))
+      } catch {
+        try { sink.add(normalizeEntryPath(candidate)) } catch { /* ignore */ }
+      }
+    }
+  }
+}
+
+async function pruneUnusedProjectFiles(files, manifest, playerInterface) {
+  const referenced = new Set()
+  collectReferencedAssetPaths(manifest, referenced)
+  if (playerInterface) collectReferencedAssetPaths(playerInterface, referenced)
+  for (const file of files) {
+    const lower = file.relativePath.toLowerCase()
+    if (lower.startsWith('scripts/main/') && lower.endsWith('.lor')
+      || lower === 'assets/characters/manifest.resona'
+      || lower.startsWith('ui/theme/')
+      || lower.startsWith('locales/')
+      || lower === 'project.tlor') {
+      const text = file.data ? file.data.toString('utf8') : await fsp.readFile(file.absolutePath, 'utf8')
+      collectReferencedAssetPaths(text, referenced)
+      if (lower.endsWith('.css')) collectCssUrlPaths(text, file.relativePath, referenced)
+    }
+  }
+  const kept = []
+  const pruned = []
+  for (const file of files) {
+    const p = file.relativePath
+    const lower = p.toLowerCase()
+    // 工程说明已编译进 manifest，剧本已转换为场景图。原稿、制作工程和旧包不交付。
+    if (lower === 'project.tlor' || /\.(?:vns|vnpkg|psd|psb|kra|xcf|blend|aep|prproj|pdb|(?:[cm]?js|css)\.map)$/i.test(p)) {
+      pruned.push(p)
+      continue
+    }
+    const isPrunableAsset = (lower.startsWith('assets/') && lower !== 'assets/characters/manifest.resona' && !lower.startsWith('assets/customscripts/'))
+      || (lower.startsWith('ui/') && !lower.startsWith('ui/theme/') && !/^ui\/images\/icon\.(ico|icns|png)$/i.test(p))
+    if (!isPrunableAsset || referenced.has(p)) {
+      kept.push(file)
+    } else {
+      pruned.push(p)
+    }
+  }
+  return { files: kept, pruned }
+}
+
+async function readFileBytesForPack(file) {
+  const raw = file.data ? Buffer.from(file.data) : await fsp.readFile(file.absolutePath)
+  const lower = file.relativePath.toLowerCase()
+  if (lower.startsWith('scripts/main/') && lower.endsWith('.lor')) {
+    return sanitizeLorForRelease(raw.toString('utf8'))
+  }
+  if (lower === 'assets/characters/manifest.resona') {
+    return sanitizeCharactersManifestForRelease(raw.toString('utf8'))
+  }
+  if (lower.endsWith('.png')) {
+    return stripPngMetadataChunks(raw)
+  }
+  return raw
+}
+
+async function writeChunkedMediaEntry({ fileKey, baseNonce, relativePath, sourceBuffer, payloadPath }) {
+  const rawSize = sourceBuffer.length
+  if (rawSize > MAX_ENTRY_BYTES - GCM_TAG_LENGTH) {
+    throw new PackageError(`文件超过 VNPKG 单条目上限：${relativePath}`, 'EENTRYTOOLARGE')
+  }
+  const chunkCount = Math.max(1, Math.ceil(rawSize / MEDIA_CHUNK_BYTES))
+  const handle = await fsp.open(payloadPath, 'a')
+  let encryptedBytes = 0
+  try {
+    for (let index = 0; index < chunkCount; index += 1) {
+      const start = index * MEDIA_CHUNK_BYTES
+      const slice = sourceBuffer.subarray(start, Math.min(rawSize, start + MEDIA_CHUNK_BYTES))
+      const nonce = deriveChunkNonce(baseNonce, index)
+      const aad = Buffer.from(`VNPKG/v2/c:${relativePath}:${index}`, 'utf8')
+      const blob = encryptBlob(fileKey, nonce, slice, aad)
+      await handle.write(blob)
+      encryptedBytes += blob.length
+    }
+  } finally {
+    await handle.close()
+  }
+  return { encryptedBytes, rawSize, chunkSize: MEDIA_CHUNK_BYTES }
+}
+
+async function writePackageFiles({ files, outputPath, manifest, headerPrefix, envelope, contentKey, entriesKey, verify, signingPrivateKeyDer = null, chunkedMedia = false }) {
   const outputDirectory = path.dirname(path.resolve(outputPath))
   await fsp.mkdir(outputDirectory, { recursive: true })
   const workspace = await fsp.mkdtemp(path.join(outputDirectory, '.vnpkg-'))
@@ -414,10 +627,35 @@ async function writePackageFiles({ files, outputPath, manifest, headerPrefix, en
   try {
     for (const file of files) {
       const nonce = crypto.randomBytes(12)
-      const cipher = crypto.createCipheriv('aes-256-gcm', deriveFileKey(contentKey, entriesKey, file.relativePath), nonce)
+      const ext = path.extname(file.relativePath).toLowerCase()
+      const compressed = COMPRESSIBLE_EXTENSIONS.has(ext)
+      const useChunkedMedia = Boolean(chunkedMedia && !compressed && MEDIA_EXTENSIONS.has(ext))
+      const fileKey = deriveFileKey(contentKey, entriesKey, file.relativePath)
+
+      if (useChunkedMedia) {
+        const plainBytes = await readFileBytesForPack(file)
+        const { encryptedBytes, rawSize, chunkSize } = await writeChunkedMediaEntry({
+          fileKey,
+          baseNonce: nonce,
+          relativePath: file.relativePath,
+          sourceBuffer: plainBytes,
+          payloadPath,
+        })
+        entryRecords.push({ p: file.relativePath, n: nonce.toString('base64'), o: String(offset), s: encryptedBytes, z: 0, u: rawSize, c: chunkSize })
+        offset += encryptedBytes
+        continue
+      }
+
+      const cipher = crypto.createCipheriv('aes-256-gcm', fileKey, nonce)
       cipher.setAAD(Buffer.from(`VNPKG/v1/f:${file.relativePath}`, 'utf8'))
-      const source = file.data ? Readable.from([file.data]) : fs.createReadStream(file.absolutePath)
-      const compressed = COMPRESSIBLE_EXTENSIONS.has(path.extname(file.relativePath).toLowerCase())
+      const needsTransform = !file.data && (
+        (file.relativePath.toLowerCase().startsWith('scripts/main/') && ext === '.lor')
+        || file.relativePath.toLowerCase() === 'assets/characters/manifest.resona'
+        || ext === '.png'
+      )
+      const source = file.data
+        ? Readable.from([file.data])
+        : (needsTransform ? Readable.from([await readFileBytesForPack(file)]) : fs.createReadStream(file.absolutePath))
       let rawSize = 0
       const count = new Transform({
         transform(chunk, _encoding, done) {
@@ -440,7 +678,13 @@ async function writePackageFiles({ files, outputPath, manifest, headerPrefix, en
     if (ciphertext.length > MAX_ENTRIES_BYTES) throw new PackageError('文件清单超过 VNPKG 容量上限', 'EENTRIESTOOLARGE')
     const directorySize = Buffer.alloc(4)
     directorySize.writeUInt32LE(ciphertext.length)
-    const header = Buffer.concat([headerPrefix, envelope, directoryNonce, directorySize, ciphertext])
+    const headerCore = Buffer.concat([headerPrefix, envelope, directoryNonce, directorySize, ciphertext])
+    let signature = Buffer.alloc(0)
+    if (signingPrivateKeyDer) {
+      const signingKey = crypto.createPrivateKey({ key: signingPrivateKeyDer, format: 'der', type: 'pkcs8' })
+      signature = crypto.sign(null, headerCore, signingKey)
+    }
+    const header = signature.length > 0 ? Buffer.concat([headerCore, signature]) : headerCore
     await fsp.writeFile(stagedPackage, header)
     await pipeline(fs.createReadStream(payloadPath), fs.createWriteStream(stagedPackage, { flags: 'a' }))
     await fsp.rename(stagedPackage, outputPath)
@@ -450,7 +694,18 @@ async function writePackageFiles({ files, outputPath, manifest, headerPrefix, en
   }
 }
 
-async function packProject({ projectDir, outputPath, passphrase = null, manifest: manifestOverride = null, rid }) {
+async function packProject({
+  projectDir,
+  outputPath,
+  passphrase = null,
+  manifest: manifestOverride = null,
+  rid,
+  formatVersion = null,
+  recipientPublicKeyRaw = null,
+  signingPrivateKeyDer = null,
+  chunkedMedia = false,
+  pruneUnusedAssets = false,
+}) {
   const root = path.resolve(projectDir)
   if (!(await fsp.stat(path.join(root, 'Project.tlor')).then(() => true).catch(() => false))) {
     throw new PackageError(`目标目录不是 Visunovia 项目（缺少 Project.tlor）: ${root}`)
@@ -460,7 +715,7 @@ async function packProject({ projectDir, outputPath, passphrase = null, manifest
   let manifest = buildManifest(root, sceneIds)
   const projectEntryScene = manifest.entryScene
   const resolvedOutput = path.resolve(outputPath)
-  const files = (await collectProjectFiles(root)).filter((file) => file.absolutePath !== resolvedOutput)
+  let files = (await collectProjectFiles(root)).filter((file) => file.absolutePath !== resolvedOutput)
   const playerInterface = await readPlayerInterfaceFile(root)
   const embeddedManifestIndex = files.findIndex((file) => file.relativePath === 'manifest.json')
   if (embeddedManifestIndex >= 0) {
@@ -486,8 +741,6 @@ async function packProject({ projectDir, outputPath, passphrase = null, manifest
   // SEC-4：打包时扫描全部可执行内容（主题 JS / CustomScripts / 场景内联脚本 /
   // scriptRef 指向的真实脚本文件）。
   const fileIndex = new Map(files.map((file) => [file.relativePath, file]))
-  // 同一个脚本可能被多个节点引用（也可能已被上面的 CustomScripts 循环扫过），
-  // 只扫一次以免重复解密/读取。
   const scannedScripts = new Set()
   const scanScriptOnce = async (entryPath, target) => {
     if (scannedScripts.has(entryPath)) return
@@ -516,8 +769,6 @@ async function packProject({ projectDir, outputPath, passphrase = null, manifest
           }
           continue
         }
-        // 扫描全部真实存在的候选（不 break）：运行时会挑第一个存在的，
-        // 但「哪个先存在」取决于包内文件，全部扫描才是 fail-closed。
         for (const candidate of customScriptCandidates(scriptRef, nodeId)) {
           let normalized
           try {
@@ -532,6 +783,12 @@ async function packProject({ projectDir, outputPath, passphrase = null, manifest
       }
     }
   }
+  let prunedAssets = []
+  if (pruneUnusedAssets) {
+    const prunedResult = await pruneUnusedProjectFiles(files, manifest, playerInterface)
+    files = prunedResult.files
+    prunedAssets = prunedResult.pruned
+  }
   files.unshift({ relativePath: 'manifest.json', data: Buffer.from(JSON.stringify(manifest, null, 2), 'utf8') })
   if (playerInterface) {
     const data = Buffer.from(serializePlayerInterface(playerInterface), 'utf8')
@@ -539,23 +796,27 @@ async function packProject({ projectDir, outputPath, passphrase = null, manifest
   }
   files.push(...vnscriptFiles)
 
+  const resolvedVersion = formatVersion ?? ((recipientPublicKeyRaw || signingPrivateKeyDer || chunkedMedia) ? FORMAT_VERSION_V2 : FORMAT_VERSION)
   const contentKey = crypto.randomBytes(32)
   const entriesKey = crypto.randomBytes(32)
   const verify = crypto.createHmac('sha256', contentKey).update('VNPKG/v1/verify').digest()
   const scryptSalt = crypto.randomBytes(16)
   const ephemeral = crypto.generateKeyPairSync('x25519')
   const ephemeralPublicRaw = ephemeral.publicKey.export({ type: 'spki', format: 'der' }).subarray(12)
+  const targetPublicKeyRaw = recipientPublicKeyRaw || require('./keys.cjs').PUBLIC_KEY_RAW
   const recipientPublic = crypto.createPublicKey({
-    key: Buffer.concat([Buffer.from('302a300506032b656e032100', 'hex'), PUBLIC_KEY_RAW]),
+    key: Buffer.concat([Buffer.from('302a300506032b656e032100', 'hex'), targetPublicKeyRaw]),
     format: 'der',
     type: 'spki',
   })
   const sharedSecret = crypto.diffieHellman({ privateKey: ephemeral.privateKey, publicKey: recipientPublic })
 
-  const headerFlags = passphrase ? FLAG_PASSPHRASE : 0
+  let headerFlags = passphrase ? FLAG_PASSPHRASE : 0
+  if (resolvedVersion >= FORMAT_VERSION_V2 && signingPrivateKeyDer) headerFlags |= FLAG_SIGNED
+  if (resolvedVersion >= FORMAT_VERSION_V2 && chunkedMedia) headerFlags |= FLAG_CHUNKED_MEDIA
   const headerPrefix = Buffer.alloc(HEADER_FIXED_SIZE)
   MAGIC.copy(headerPrefix, 0)
-  headerPrefix[4] = FORMAT_VERSION
+  headerPrefix[4] = resolvedVersion
   headerPrefix[5] = headerFlags
   ephemeralPublicRaw.copy(headerPrefix, 6)
   scryptSalt.copy(headerPrefix, 38)
@@ -565,12 +826,32 @@ async function packProject({ projectDir, outputPath, passphrase = null, manifest
   envelopeNonce.copy(headerPrefix, 54)
   // 信封明文恒为 cek(32)+entriesKey(32)+verify(32)=96，密文长度可先写进头部参与 AAD
   headerPrefix.writeUInt32LE(96 + GCM_TAG_LENGTH, 66)
-  const envelope = encryptBlob(kek, envelopeNonce, Buffer.concat([contentKey, entriesKey, verify]), headerPrefix)
-
-  const written = await writePackageFiles({ files, outputPath: resolvedOutput, manifest, headerPrefix, envelope, contentKey, entriesKey, verify })
+  const envelopePlain = Buffer.concat([contentKey, entriesKey, verify])
+  let written
+  try {
+    const envelope = encryptBlob(kek, envelopeNonce, envelopePlain, headerPrefix)
+    written = await writePackageFiles({
+      files,
+      outputPath: resolvedOutput,
+      manifest,
+      headerPrefix,
+      envelope,
+      contentKey,
+      entriesKey,
+      verify,
+      signingPrivateKeyDer: resolvedVersion >= FORMAT_VERSION_V2 ? signingPrivateKeyDer : null,
+      chunkedMedia: resolvedVersion >= FORMAT_VERSION_V2 && Boolean(chunkedMedia),
+    })
+  } finally {
+    for (const key of [sharedSecret, kek, envelopePlain, contentKey, entriesKey]) key.fill(0)
+  }
   return {
     outputPath: resolvedOutput,
     packageId: manifest.packageId,
+    formatVersion: resolvedVersion,
+    signed: Boolean(resolvedVersion >= FORMAT_VERSION_V2 && signingPrivateKeyDer),
+    chunkedMedia: Boolean(resolvedVersion >= FORMAT_VERSION_V2 && chunkedMedia),
+    prunedAssets,
     ...written,
     requiresScriptHost: scriptRefs.size > 0,
     manifest,
@@ -578,6 +859,8 @@ async function packProject({ projectDir, outputPath, passphrase = null, manifest
 }
 
 class VnpkgReader {
+  #material
+
   constructor(filePath, handle, payloadOffset, entries, keyMaterial, { fileSize = Number.POSITIVE_INFINITY } = {}) {
     this.filePath = filePath
     this.handle = handle
@@ -586,7 +869,7 @@ class VnpkgReader {
     this.payloadOffset = payloadOffset
     this.fileSize = fileSize
     this.entryMap = new Map(entries.entries.map((entry) => [entry.p, entry]))
-    this._material = keyMaterial
+    this.#material = keyMaterial
     this._mediaCache = new MediaRangeCache((name, filename) => this._decryptMediaToFile(name, filename))
   }
 
@@ -613,7 +896,8 @@ class VnpkgReader {
       throw new PackageError(`条目偏移字段非法: ${normalized}`, 'EBADENTRY')
     }
     const blobStart = this.payloadOffset + entryOffset
-    const blobLength = Number(entry.s) + GCM_TAG_LENGTH
+    const isChunked = Number(entry.c) > 0
+    const blobLength = isChunked ? Number(entry.s) : Number(entry.s) + GCM_TAG_LENGTH
     // PKG-2：长度字段来自（可伪造的）entries 表，必须先对账文件大小
     if (!Number.isSafeInteger(blobLength) || blobLength < GCM_TAG_LENGTH || blobLength > MAX_ENTRY_BYTES) {
       throw new PackageError(`条目长度字段非法: ${normalized}`, 'EBADENTRY')
@@ -621,13 +905,58 @@ class VnpkgReader {
     if (blobStart < this.payloadOffset || blobStart + blobLength > this.fileSize) {
       throw new PackageError(`条目长度超出文件范围: ${normalized}`, 'ETRUNCATED')
     }
-    return { blobStart, blobLength }
+    return { blobStart, blobLength, isChunked }
+  }
+
+  _chunkLayout(normalized, entry, blobStart, blobLength) {
+    const chunkSize = Number(entry.c)
+    const rawSize = Number(entry.u)
+    if (!Number.isInteger(chunkSize) || chunkSize < 1024 || chunkSize > 16 * 1024 * 1024
+      || !Number.isSafeInteger(rawSize) || rawSize < 0) {
+      throw new PackageError(`分块条目元数据非法: ${normalized}`, 'EBADENTRY')
+    }
+    const chunkCount = Math.max(1, Math.ceil(rawSize / chunkSize))
+    const expectedEncrypted = rawSize + chunkCount * GCM_TAG_LENGTH
+    if (blobLength !== expectedEncrypted) {
+      throw new PackageError(`分块条目长度与声明不符: ${normalized}`, 'EBADENTRY')
+    }
+    return { chunkSize, rawSize, chunkCount, blobStart }
+  }
+
+  async _decryptMediaChunk(normalized, entry, layout, chunkIndex, fileKey, baseNonce) {
+    const plainStart = chunkIndex * layout.chunkSize
+    const plainLen = Math.min(layout.chunkSize, Math.max(0, layout.rawSize - plainStart))
+    const encStart = layout.blobStart + chunkIndex * (layout.chunkSize + GCM_TAG_LENGTH)
+    const encLen = plainLen + GCM_TAG_LENGTH
+    const blob = Buffer.alloc(encLen)
+    const { bytesRead } = await this.handle.read(blob, 0, encLen, encStart)
+    if (bytesRead !== encLen) throw new PackageError(`包数据被截断: ${normalized}`, 'ETRUNCATED')
+    const nonce = deriveChunkNonce(baseNonce, chunkIndex)
+    const aad = Buffer.from(`VNPKG/v2/c:${normalized}:${chunkIndex}`, 'utf8')
+    try {
+      return decryptBlob(fileKey, nonce, blob, aad)
+    } catch {
+      throw new PackageError(`媒体分块解密失败或数据被篡改: ${normalized}`, 'EBADCRYPT')
+    }
   }
 
   async _decryptEntry(entryPath, { maxBytes } = {}) {
     const { normalized, entry } = this._entry(entryPath)
-    const { blobStart, blobLength } = this._entryExtent(normalized, entry)
+    const { blobStart, blobLength, isChunked } = this._entryExtent(normalized, entry)
     const declaredSize = Number(entry.u)
+    if (isChunked) {
+      const layout = this._chunkLayout(normalized, entry, blobStart, blobLength)
+      if (maxBytes !== undefined && layout.rawSize > maxBytes) {
+        throw new PackageError(`条目超过读取上限: ${normalized}`, 'EBADENTRY')
+      }
+      const fileKey = deriveFileKey(this.#material.contentKey, this.#material.entriesKey, normalized)
+      const baseNonce = Buffer.from(entry.n, 'base64')
+      const chunks = []
+      for (let i = 0; i < layout.chunkCount; i += 1) {
+        chunks.push(await this._decryptMediaChunk(normalized, entry, layout, i, fileKey, baseNonce))
+      }
+      return Buffer.concat(chunks, layout.rawSize)
+    }
     // gzip output can be marginally larger than its source, including gzip headers.
     if (maxBytes !== undefined && (blobLength > maxBytes + GCM_TAG_LENGTH + (entry.z ? 1024 : 0)
       || !Number.isSafeInteger(declaredSize) || declaredSize <= 0 || declaredSize > maxBytes)) {
@@ -636,7 +965,7 @@ class VnpkgReader {
     const blob = Buffer.alloc(blobLength)
     const { bytesRead } = await this.handle.read(blob, 0, blobLength, blobStart)
     if (bytesRead !== blobLength) throw new PackageError(`包数据被截断: ${normalized}`, 'ETRUNCATED')
-    const contentKeyMaterial = this._material
+    const contentKeyMaterial = this.#material
     const fileKey = deriveFileKey(contentKeyMaterial.contentKey, contentKeyMaterial.entriesKey, normalized)
     const aad = Buffer.concat([Buffer.from(`VNPKG/v1/f:${normalized}`, 'utf8')])
     let plain
@@ -659,11 +988,6 @@ class VnpkgReader {
       throw new PackageError(`条目解压后大小与声明不符: ${normalized}`, 'EBADENTRY')
     }
     return plainBuffer
-  }
-
-  // 密钥材料常驻 Reader 内，close() 时释放引用
-  _keyMaterial() {
-    return this._material
   }
 
   async read(entryPath, options) {
@@ -698,7 +1022,7 @@ class VnpkgReader {
     const tagOffset = blobStart + ciphertextSize
     const { bytesRead } = await this.handle.read(tag, 0, tag.length, tagOffset)
     if (bytesRead !== tag.length) throw new PackageError(`包数据被截断: ${normalized}`, 'ETRUNCATED')
-    const key = deriveFileKey(this._material.contentKey, this._material.entriesKey, normalized)
+    const key = deriveFileKey(this.#material.contentKey, this.#material.entriesKey, normalized)
     const decipher = crypto.createDecipheriv('aes-256-gcm', key, Buffer.from(entry.n, 'base64'))
     decipher.setAAD(Buffer.from(`VNPKG/v1/f:${normalized}`, 'utf8'))
     decipher.setAuthTag(tag)
@@ -725,6 +1049,29 @@ class VnpkgReader {
 
   async openMediaRange(entryPath, start, end) {
     const { normalized, entry } = this._entry(entryPath)
+    if (Number(entry.c) > 0) {
+      // VNPKG v2 分块 AEAD：纯内存按块流式解密，零明文落盘到系统 Temp 目录
+      const { blobStart, blobLength } = this._entryExtent(normalized, entry)
+      const layout = this._chunkLayout(normalized, entry, blobStart, blobLength)
+      if (layout.rawSize === 0) return { stream: Readable.from([]), length: 0 }
+      const safeStart = Math.max(0, Math.min(Math.trunc(Number(start) || 0), layout.rawSize - 1))
+      const safeEnd = Math.max(safeStart, Math.min(Math.trunc(Number(end) || 0), layout.rawSize - 1))
+      const firstChunk = Math.floor(safeStart / layout.chunkSize)
+      const lastChunk = Math.floor(safeEnd / layout.chunkSize)
+      const fileKey = deriveFileKey(this.#material.contentKey, this.#material.entriesKey, normalized)
+      const baseNonce = Buffer.from(entry.n, 'base64')
+      const reader = this
+      const stream = Readable.from((async function* () {
+        for (let i = firstChunk; i <= lastChunk; i += 1) {
+          const plain = await reader._decryptMediaChunk(normalized, entry, layout, i, fileKey, baseNonce)
+          const chunkStart = i * layout.chunkSize
+          const sliceStart = i === firstChunk ? safeStart - chunkStart : 0
+          const sliceEnd = i === lastChunk ? safeEnd - chunkStart + 1 : plain.length
+          yield plain.subarray(sliceStart, sliceEnd)
+        }
+      })())
+      return { stream, length: safeEnd - safeStart + 1 }
+    }
     if (!entry.z) return this._mediaCache.open(normalized, start, end)
     const buffer = await this.readRange(normalized, start, end)
     return { stream: Readable.from(buffer), length: buffer.length }
@@ -732,7 +1079,9 @@ class VnpkgReader {
 
   async close() {
     await this._mediaCache.close()
-    this._material = null
+    this.#material?.contentKey.fill(0)
+    this.#material?.entriesKey.fill(0)
+    this.#material = null
     if (this.handle) {
       await this.handle.close().catch(() => {})
       this.handle = null
@@ -746,13 +1095,13 @@ class VnpkgReader {
   }
 }
 
-function unwrapEnvelope(header, passphrase) {
+function unwrapEnvelope(header, passphrase, privateKeyDer = null) {
   const { headerPrefix, envelope } = header
   const ephemeralPublicRaw = headerPrefix.subarray(6, 38)
   const scryptSalt = headerPrefix.subarray(38, 54)
   const envelopeNonce = headerPrefix.subarray(54, 66)
   const recipientPrivate = crypto.createPrivateKey({
-    key: PRIVATE_KEY_DER(),
+    key: privateKeyDer || require('./keys.cjs').PRIVATE_KEY_DER(),
     format: 'der',
     type: 'pkcs8',
   })
@@ -768,14 +1117,46 @@ function unwrapEnvelope(header, passphrase) {
     plain = decryptBlob(kek, envelopeNonce, envelope, headerPrefix)
   } catch {
     throw new PackageError('无法解开封装密钥：这不是本 Player 可加载的包，或口令错误', 'EWRONGKEY')
+  } finally {
+    sharedSecret.fill(0)
+    kek.fill(0)
   }
   return { contentKey: plain.subarray(0, 32), entriesKey: plain.subarray(32, 64), verify: plain.subarray(64, 96) }
 }
 
-async function loadPackage({ packagePath, passphrase = null }) {
+async function computeFileSha256(filePath) {
+  return new Promise((resolve, reject) => {
+    const hash = crypto.createHash('sha256')
+    const stream = fs.createReadStream(filePath)
+    stream.on('data', (chunk) => hash.update(chunk))
+    stream.on('error', reject)
+    stream.on('end', () => resolve(hash.digest('hex')))
+  })
+}
+
+async function loadPackage({
+  packagePath,
+  passphrase = null,
+  privateKeyDer = null,
+  publisherPublicKeyRaw = null,
+  requireSignature = false,
+  expectedSha256 = null,
+  customHandle = null,
+}) {
   const resolved = path.resolve(packagePath)
-  const handle = await fsp.open(resolved, 'r')
+  if (expectedSha256 && !customHandle) {
+    const actualSha256 = await computeFileSha256(resolved)
+    if (actualSha256.toLowerCase() !== String(expectedSha256).toLowerCase()) {
+      throw new PackageError('游戏包哈希校验失败，文件可能已被篡改或替换', 'EBADHASH')
+    }
+  }
+  const handle = customHandle || await fsp.open(resolved, 'r')
+  let unwrapped
   try {
+    if ((requireSignature || publisherPublicKeyRaw != null)
+      && (!Buffer.isBuffer(publisherPublicKeyRaw) || publisherPublicKeyRaw.length !== 32)) {
+      throw new PackageError('验签需要可信的发行者公钥', 'EBADSIGNATURE')
+    }
     const { size } = await handle.stat()
     if (size < HEADER_FIXED_SIZE + 16 + GCM_TAG_LENGTH) {
       throw new PackageError(`文件太小，不是 VNPKG 包: ${resolved}`)
@@ -786,13 +1167,17 @@ async function loadPackage({ packagePath, passphrase = null }) {
       throw new PackageError(`魔数不匹配，不是 VNPKG 包: ${resolved}`)
     }
     const version = headerPrefix[4]
-    if (version !== FORMAT_VERSION) {
-      throw new PackageError(`不支持的包格式版本: ${version}（Player 支持 ${FORMAT_VERSION}）`, 'EBADVERSION')
+    if (version !== FORMAT_VERSION && version !== FORMAT_VERSION_V2) {
+      throw new PackageError(`不支持的包格式版本: ${version}（Player 支持 ${FORMAT_VERSION}~${FORMAT_VERSION_V2}）`, 'EBADVERSION')
     }
     const flags = headerPrefix[5]
     const needsPassphrase = (flags & FLAG_PASSPHRASE) !== 0
+    const isSigned = version >= FORMAT_VERSION_V2 && (flags & FLAG_SIGNED) !== 0
     if (needsPassphrase && passphrase == null) {
       throw new PackageError('该包受口令保护，需要提供口令', 'EPASSPHRASE')
+    }
+    if ((requireSignature || publisherPublicKeyRaw) && !isSigned) {
+      throw new PackageError('该包缺少发行者数字签名，拒绝加载', 'EBADSIGNATURE')
     }
     // PKG-2：信封明文恒为 96 字节（cek+entriesKey+verify）+ 16 字节 tag，
     // 长度字段必须恰好等于 112——这是在任何密钥校验之前就能完成的强校验
@@ -800,7 +1185,8 @@ async function loadPackage({ packagePath, passphrase = null }) {
     if (envelopeLength !== ENVELOPE_EXPECTED_LENGTH) {
       throw new PackageError(`信封长度字段非法（应为 ${ENVELOPE_EXPECTED_LENGTH}，实际 ${envelopeLength}）`, 'EBADFORMAT')
     }
-    if (size < HEADER_FIXED_SIZE + envelopeLength + 16 + GCM_TAG_LENGTH) {
+    const signatureLength = isSigned ? ED25519_SIGNATURE_LENGTH : 0
+    if (size < HEADER_FIXED_SIZE + envelopeLength + 16 + GCM_TAG_LENGTH + signatureLength) {
       throw new PackageError(`文件在信封/entries 区域被截断: ${resolved}`, 'ETRUNCATED')
     }
     const envelope = Buffer.alloc(envelopeLength)
@@ -814,20 +1200,36 @@ async function loadPackage({ packagePath, passphrase = null }) {
     const entriesLength = entriesLengthRaw.readUInt32LE(0)
     // PKG-2：entries 长度必须与文件实际大小对账，拒绝分配炸弹
     if (entriesLength <= 0 || entriesLength > MAX_ENTRIES_BYTES
-      || HEADER_FIXED_SIZE + envelopeLength + 16 + entriesLength > size) {
+      || HEADER_FIXED_SIZE + envelopeLength + 16 + entriesLength + signatureLength > size) {
       throw new PackageError(`entries 表长度字段与文件大小不符: ${entriesLength}`, 'ETRUNCATED')
     }
     const entriesBlob = Buffer.alloc(entriesLength)
     await handle.read(entriesBlob, 0, entriesBlob.length, entriesOffset + 16)
+
+    if (isSigned) {
+      const signature = Buffer.alloc(ED25519_SIGNATURE_LENGTH)
+      await handle.read(signature, 0, ED25519_SIGNATURE_LENGTH, entriesOffset + 16 + entriesBlob.length)
+      if (publisherPublicKeyRaw) {
+        const pubKey = crypto.createPublicKey({
+          key: Buffer.concat([ED25519_SPKI_PREFIX, publisherPublicKeyRaw]),
+          format: 'der',
+          type: 'spki',
+        })
+        const signedBody = Buffer.concat([headerPrefix, envelope, entriesNonce, entriesLengthRaw, entriesBlob])
+        if (!crypto.verify(null, signedBody, pubKey, signature)) {
+          throw new PackageError('发行者数字签名校验失败，包可能被重打包或篡改', 'EBADSIGNATURE')
+        }
+      }
+    }
 
     const header = {
       headerPrefix,
       envelope,
       entriesNonce,
       entriesBlob,
-      payloadOffset: entriesOffset + 16 + entriesBlob.length,
+      payloadOffset: entriesOffset + 16 + entriesBlob.length + signatureLength,
     }
-    const unwrapped = unwrapEnvelope(header, passphrase)
+    unwrapped = unwrapEnvelope(header, passphrase, privateKeyDer)
     const expectedVerify = crypto.createHmac('sha256', unwrapped.contentKey).update('VNPKG/v1/verify').digest()
     if (!expectedVerify.equals(unwrapped.verify)) {
       throw new PackageError('包校验值不匹配', 'EBADVERIFY')
@@ -870,6 +1272,8 @@ async function loadPackage({ packagePath, passphrase = null }) {
     await assertPackageScriptsSafety(reader)
     return reader
   } catch (error) {
+    unwrapped?.contentKey.fill(0)
+    unwrapped?.entriesKey.fill(0)
     await handle.close().catch(() => {})
     throw error
   }
@@ -889,4 +1293,9 @@ module.exports = {
   customScriptCandidates,
   scriptRefBase,
   FORMAT_VERSION,
+  FORMAT_VERSION_V2,
+  computeFileSha256,
+  sanitizeLorForRelease,
+  sanitizeCharactersManifestForRelease,
+  stripPngMetadataChunks,
 }

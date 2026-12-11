@@ -320,7 +320,8 @@ test('P2-4: main.cjs 在 whenReady 早期、加载游戏源之前调用清理', 
   const whenReady = source.indexOf('app.whenReady()')
   const cleanup = source.indexOf('await cleanupStaleMediaCaches()')
   const headless = source.indexOf('await runHeadless()')
-  const guiSource = source.indexOf('const projectPath = parseArgValue(\'--project\')')
+  // 独立发行忽略 --project，检查 GUI 的实际加载点，避免依赖命令行解析实现。
+  const guiSource = source.indexOf('await openGuiSource(')
   assert.ok(whenReady >= 0 && cleanup > whenReady, '清理应在 app.whenReady 内')
   assert.ok(cleanup < headless, '清理应早于 headless 分支')
   assert.ok(cleanup < guiSource, '清理应早于 GUI 加载游戏源')

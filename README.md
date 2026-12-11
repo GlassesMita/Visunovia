@@ -92,10 +92,10 @@ npm run player:desktop:dev
 # 构建并打包播放器（输出 dist-player-desktop/win-unpacked/VisunoviaPlayer.exe）
 npm run player:desktop:pack:local
 
-# 生成样例项目并把项目目录加密为 .vnpkg 游戏包
+# 生成样例项目。独立桌面发行使用 player:export，通用 Player 的兼容单包使用 pack-project。
 npm run player:make-sample
-node scripts/pack-project.cjs build/sample-project -o game.vnpkg [--password 发布口令]
 npm run player:export -- build/sample-project -o <桌面输出目录>
+node scripts/pack-project.cjs build/sample-project -o game.vnpkg [--password 发布口令]
 npm run player:export:web -- build/sample-project -o <网页输出目录>
 npm run player:export:mobile -- build/sample-project -o <移动工程输出目录>
 
@@ -113,10 +113,19 @@ npm run player:verify:packed                      # 对构建产物跑完整验�
 
 `--headless-run` 从入口走完整路线。`--routes` 可指定选项、随机种子、初始状态及结局断言，报告记录经过的场景和节点。无界面脚本只解释 `visunovia.setVar`、`log`、`say`、`playSfx` 和 `playBgm` 数据指令。完整 JavaScript 和 C# 可以通过 `--selftest` 静态校验，并用正式播放器做 GUI 回归。
 
-### 加密格式（VNPKG v1）
+### 独立桌面发行与兼容单包
+
+编辑器的「导出桌面游戏」与 `npm run player:export` 默认生成 **v4 分片**。请用当前源码重新构建 Player 模板，并把整个导出目录一起交付。玩家双击启动器即可离线播放。已有发行物需要重新导出才能使用新格式。模板过旧或发行保护设置失败时，导出会停止并提示原因。
+
+- 每次导出生成独立的 X25519 接收密钥、内容密钥、目录密钥和分片主密钥。项目沿用 Ed25519 签名身份与存档用的包 ID。首次导出需要能写入 `Settings/Editor/`。请私下备份 `ReleaseKeys.json`，不要把它交付给玩家或提交到源码仓库。旧版密钥文件保留原样，导出器只继承其中的签名身份。已有签名文件损坏时应从备份恢复。
+- 发行目录的 `visunovia-game/meta.idx` 是带 Ed25519 签名的加密索引，`chunks/*.dat` 保存分片。内层继续使用已签名的 VNPKG v2。外层通过 HKDF-SHA256 为索引及各分片派生独立密钥，分片每 128 KiB 用 AES-256-GCM 独立认证。首次打开分片会核对签名索引中的 SHA-256，每次读取还会校验对应页的认证标签。
+- 发行包排除工程描述文件、独立 VNS 原稿、旧单包和常见制作源文件。通用素材接口只提供图像、音视频、字体和样式表，响应要求禁止缓存。场景、程序集、角色资料等使用专用接口。自定义主题或插件如直接通过素材接口读取 JSON 或其他非媒体文件，需要在发布前检查。
+- 免激活副本随附本版播放所需的解密能力。密钥隔离可以限制某一版密钥泄露的影响，不能保证拿到完整副本后需要多久才能提取内容。Windows 的 ASAR 完整性校验与游戏包签名都不能代替最终 EXE 的 Authenticode 签名。Web 和移动端导出不具备这层分片保护。
+
+通用 Player 仍支持 `pack-project.cjs` 生成的 **VNPKG v1** 单包，用于兼容和测试。
 
 - 内容加密：每文件独立 **AES-256-GCM**（随机 nonce，AAD 绑定文件路径，防换位/重排），可文本文件 gzip 压缩；文件名与目录结构存放在二次加密的 entries 表中，落盘整包为高熵密文。
-- 密钥封装：随机内容密钥经 **X25519 (ECIES) + HKDF-SHA256** 信封加密，Player 内嵌私钥（三段 XOR 秘密分享混淆，运行时重组）；打包端只持有公钥，因此**密文只能被 Player 解开，打包工具自身也无法解密**。
+- 通用单包用 **X25519 + HKDF-SHA256** 封装内容密钥，使用共享的兼容密钥。此路径不提供独立桌面发行的跨版密钥隔离。
 - 可选口令层：`--password` 追加 scrypt（N=2¹⁵, r=8, p=1）内存困难第二道信封。
 - 完整性：GCM 标签逐文件认证，头部参与 AAD，HMAC 校验值快速识别错误密钥/口令。
 - 威胁模型边界：密钥最终存在于 Player 二进制内，愿意逆向二进制的攻击者理论上可提取——这是所有本地播放器方案的共同边界，本方案的目标是让通用工具与未经 Player 的分发无法读取内容。

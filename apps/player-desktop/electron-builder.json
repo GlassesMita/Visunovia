@@ -37,7 +37,13 @@
   "asar": true,
   "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
   "win": {
-    "extraResources": [{ "from": "../../build/vnscript-host/win-${arch}", "to": "vnscript-host" }],
+    "extraResources": [
+      {
+        "from": "../../build/vnscript-host/win-${arch}",
+        "to": "vnscript-host",
+        "filter": ["**/*", "!**/*.pdb"]
+      }
+    ],
     "target": [
       {
         "target": "nsis",

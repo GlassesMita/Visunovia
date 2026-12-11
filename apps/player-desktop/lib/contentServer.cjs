@@ -7,6 +7,7 @@ const http = require('node:http')
 const fs = require('node:fs')
 const fsp = require('node:fs/promises')
 const path = require('node:path')
+const crypto = require('node:crypto')
 const { PackageError, contentTypeFor, normalizeRelative, localizedAssetPath } = require('./source.cjs')
 const { PLAYER_INTERFACE_SANDBOX_PATH, sandboxFrameHeaders, sandboxFrameSources, isLegacyThemeSource } = require('./playerInterfaceSandboxPath.cjs')
 const { PLAYER_INTERFACE_FILE, PlayerInterfaceError } = require('./playerInterface.cjs')
@@ -196,8 +197,34 @@ function parseRangeHeader(headerValue, totalSize) {
   return { start, end }
 }
 
-async function serveStatic(response, staticRoot, pathname) {
+async function serveStatic(response, staticRoot, pathname, staticContainer = null) {
   const relative = decodeURIComponent(pathname).replace(/^\/+/, '') || 'index.html'
+  if (staticContainer) {
+    let key = relative
+    let body = staticContainer.readEntry(key)
+    let isExact = Boolean(body)
+    if (!body) {
+      key = 'index.html'
+      body = staticContainer.readEntry(key)
+    }
+    if (!body) {
+      sendJson(response, 404, { success: false, error: '前端资源缺失' })
+      return
+    }
+    const contentType = contentTypeFor(key)
+    const sandboxFrame = pathname === PLAYER_INTERFACE_SANDBOX_PATH && isExact
+    response.writeHead(200, {
+      'Content-Type': contentType,
+      'Content-Length': body.length,
+      'Cache-Control': 'no-cache',
+      ...securityHeaders(contentType),
+      ...(sandboxFrame ? sandboxFrameHeaders : {}),
+    })
+    response.end(body, () => {
+      try { body.fill(0) } catch { /* ignore */ }
+    })
+    return
+  }
   let target = path.resolve(staticRoot, relative)
   const root = path.resolve(staticRoot)
   if (target !== root && !target.startsWith(`${root}${path.sep}`)) {
@@ -234,10 +261,16 @@ async function serveStatic(response, staticRoot, pathname) {
   }
 }
 
+// 发行版的通用素材路由仅负责播放资源。场景、脚本和运行时程序集走各自的读取接口。
+function isPlaybackAsset(name) {
+  const type = contentTypeFor(name)
+  return /^(?:audio|video|image|font)\//.test(type) || type === 'application/vnd.ms-fontobject' || type.startsWith('text/css')
+}
+
 async function serveAsset(request, response, source, relativePath) {
   const normalized = normalizeRelative(relativePath)
   if (!normalized || normalized.toLowerCase() === PLAYER_INTERFACE_FILE.toLowerCase() ||
-      isLegacyThemeSource(normalized) || !source.hasAsset(normalized)) {
+      isLegacyThemeSource(normalized) || (source.shardVersion === 4 && !isPlaybackAsset(normalized)) || !source.hasAsset(normalized)) {
     sendJson(response, 404, { success: false, error: `资源不存在: ${normalized}` })
     return
   }
@@ -245,7 +278,7 @@ async function serveAsset(request, response, source, relativePath) {
   const baseHeaders = {
     'Content-Type': contentType,
     'Accept-Ranges': 'bytes',
-    'Cache-Control': 'no-cache',
+    'Cache-Control': source.shardVersion === 4 ? 'no-store' : 'no-cache',
     ...assetSecurityHeaders(contentType),
   }
 
@@ -429,7 +462,18 @@ async function writeJsonAtomic(filePath, value) {
   }
 }
 
-function createPlayerServer({ port = 0, staticRoot, source, onReady }) {
+const SESSION_HEADER = 'x-visunovia-session'
+
+function isValidSessionToken(request, expectedToken) {
+  if (!expectedToken) return true
+  const raw = request.headers[SESSION_HEADER]
+  if (typeof raw !== 'string' || raw.length !== expectedToken.length) return false
+  const a = Buffer.from(raw, 'utf8')
+  const b = Buffer.from(expectedToken, 'utf8')
+  return a.length === b.length && crypto.timingSafeEqual(a, b)
+}
+
+function createPlayerServer({ port = 0, staticRoot, source, onReady, sessionToken = null, staticContainer = null }) {
   const saves = new SaveStore(source.savesDir)
   const persistent = new PersistentStore(source.savesDir)
   // 端口在 listen 回调里才确定，之前到达的带 Origin 请求一律拒绝（fail closed）
@@ -439,6 +483,10 @@ function createPlayerServer({ port = 0, staticRoot, source, onReady }) {
     try {
       const corsHeaders = validateLocalRequest(request, response, corsBase, originAllowlist)
       if (corsHeaders === null) return
+      if (!isValidSessionToken(request, sessionToken)) {
+        sendJson(response, 403, { success: false, error: 'Forbidden: missing or invalid session token' }, corsHeaders)
+        return
+      }
       const url = new URL(request.url, `http://127.0.0.1:${port}`)
       const route = url.pathname
 
@@ -554,7 +602,7 @@ function createPlayerServer({ port = 0, staticRoot, source, onReady }) {
         return
       }
 
-      await serveStatic(response, staticRoot, route)
+      await serveStatic(response, staticRoot, route, staticContainer)
     } catch (error) {
       if (!response.headersSent) sendJson(response, 500, apiError(error))
       else response.end()
@@ -590,4 +638,5 @@ module.exports = {
   // 供单元测试直接验证 Origin 白名单（R2-28）
   buildOriginAllowlist,
   normalizeOriginHeader,
+  SESSION_HEADER,
 }

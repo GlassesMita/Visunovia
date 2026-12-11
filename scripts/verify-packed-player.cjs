@@ -3,16 +3,45 @@
 //   1. 用样例项目生成加密包
 //   2. VisunoviaPlayer.exe --selftest <pkg>      容器/场景静态校验
 //   3. VisunoviaPlayer.exe --headless-run <pkg>  解释器完整过图
+//   4. 用本机模板导出独立发行版，检查分片布局并重复静态校验和双路线过图
 // 退出码非 0 即失败。GUI 全流程由 tests/player-electron.spec.ts 覆盖。
 'use strict'
 
+const assert = require('node:assert/strict')
 const { spawnSync } = require('node:child_process')
 const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { exportGame, resolvePlayerTemplate } = require('../apps/player-desktop/lib/exportGame.cjs')
+const { embeddedGame } = require('../apps/player-desktop/lib/embeddedGame.cjs')
 
 const repoRoot = path.resolve(__dirname, '..')
+
+async function verifyStandaloneLayout(standalone) {
+  assert.equal(standalone.signed, true, '独立发行版必须签名')
+  assert.equal(standalone.fusesApplied, true, '未应用发行安全设置')
+  if (process.platform === 'win32') assert.equal(standalone.asarIntegrityUpdated, true)
+  assert.equal(standalone.sharded, true, '独立发行版必须使用分包')
+  assert.equal(standalone.shardVersion, 4, '独立发行版必须使用 v4 分包')
+  const { getCurrentFuseWire, FuseV1Options } = require('@electron/fuses')
+  const wire = await getCurrentFuseWire(standalone.executablePath)
+  // @electron/fuses 1.x 读取的是 ASCII 字节。独立发行验证始终使用正式设置。
+  for (const option of ['RunAsNode', 'EnableNodeOptionsEnvironmentVariable', 'EnableNodeCliInspectArguments']) {
+    assert.equal(wire[FuseV1Options[option]], '0'.charCodeAt(0), option)
+  }
+  assert.equal(wire[FuseV1Options.OnlyLoadAppFromAsar], '1'.charCodeAt(0))
+  if (process.platform === 'win32') assert.equal(wire[FuseV1Options.EnableEmbeddedAsarIntegrityValidation], '1'.charCodeAt(0))
+  // 从实际导出路径定位 Resources，兼容已重命名的 macOS .app。
+  const resources = path.dirname(path.dirname(standalone.packagePath))
+  const found = embeddedGame(resources)
+  assert.equal(found?.sharded, true, 'Player 未识别到内置分包')
+  assert.equal(found.packagePath, standalone.packagePath)
+  const entries = fs.readdirSync(standalone.outputDir, { recursive: true, withFileTypes: true })
+  for (const entry of entries) {
+    assert.doesNotMatch(entry.name, /\.vnpkg$|^\.(?:staging|vnpkg)-/i, `发行目录残留单包或暂存文件 ${entry.name}`)
+  }
+  console.log('[Verify] 独立发行版分包布局通过')
+}
 
 function runPlayer(executable, args) {
   const env = { ...process.env }
@@ -67,12 +96,17 @@ async function main() {
     ]
     if (template) {
       const standalone = await exportGame({ projectDir, outputDir: path.join(workRoot, 'standalone'), playerTemplateDir: template.directory })
+      await verifyStandaloneLayout(standalone)
       checks.push({ name: 'embedded-selftest', exe: standalone.executablePath, args: ['--selftest'] })
+      checks.push({ name: 'embedded-headless-run', exe: standalone.executablePath, args: ['--headless-run', '--routes', routesPath] })
     }
 
     for (const { name, exe, args } of checks) {
       const { status, report, stderr } = runPlayer(exe, args)
       const ok = status === 0 && report?.ok === true
+      if (ok && args.includes('--headless-run')) {
+        assert.deepEqual(report.routes?.map((route) => route.id), ['library', 'store'], `${name} 未运行两条指定路线`)
+      }
       console.log(`[Verify] ${name}: ${ok ? '通过' : '失败'} (exit=${status})${stderr ? `\n  stderr: ${stderr.slice(0, 400)}` : ''}`)
       if (!ok) {
         failures += 1

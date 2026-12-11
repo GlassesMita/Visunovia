@@ -139,6 +139,28 @@ async function playRoute(engine, source, plan, graphs) {
   return route
 }
 
+async function runWalkthroughWithSource(engine, source, routesPath) {
+  const scenes = Object.create(null)
+  const routes = []
+  const graphs = new Map()
+  const coverage = Object.create(null)
+  for (const plan of routePlans(routesPath)) {
+    const route = await playRoute(engine, source, plan, graphs)
+    routes.push(route)
+    for (const trace of route.traces) {
+      scenes[trace.sceneId] ??= trace
+      coverage[trace.sceneId] ??= new Set()
+      for (const nodeId of trace.visited) coverage[trace.sceneId].add(nodeId)
+    }
+  }
+  return {
+    scenes,
+    routes,
+    coverage: Object.fromEntries(source.manifest.scenes.map((sceneId) => [sceneId, [...(coverage[sceneId] || [])]])),
+    completed: true,
+  }
+}
+
 async function main() {
   const argv = process.argv.slice(2)
   const packagePath = argv[0]
@@ -159,19 +181,10 @@ async function main() {
         || (fs.existsSync(devEngine) ? devEngine : packedEngine)
       if (!fs.existsSync(enginePath)) throw new Error(`引擎核心不存在: ${enginePath}`)
       const engine = await import(require('node:url').pathToFileURL(enginePath).href)
-
-      const graphs = new Map()
-      const coverage = Object.create(null)
-      for (const plan of routePlans(routesPath)) {
-        const route = await playRoute(engine, source, plan, graphs)
-        report.routes.push(route)
-        for (const trace of route.traces) {
-          report.scenes[trace.sceneId] ??= trace
-          coverage[trace.sceneId] ??= new Set()
-          for (const nodeId of trace.visited) coverage[trace.sceneId].add(nodeId)
-        }
-      }
-      report.coverage = Object.fromEntries(source.manifest.scenes.map((sceneId) => [sceneId, [...(coverage[sceneId] || [])]]))
+      const result = await runWalkthroughWithSource(engine, source, routesPath)
+      report.scenes = result.scenes
+      report.routes = result.routes
+      report.coverage = result.coverage
     } finally {
       await source.close()
     }
@@ -184,4 +197,8 @@ async function main() {
   }
 }
 
-main()
+if (require.main === module) {
+  main()
+}
+
+module.exports = { runWalkthroughWithSource }

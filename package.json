@@ -32,7 +32,7 @@
     "desktop:build:script-host": "node scripts/publish-script-host.cjs editor",
     "core:check": "node --check Visunovia.Core/src/index.mjs",
     "core:test": "node --test tests/core-structure.test.cjs",
-    "player:test": "node --test tests/core-structure.test.cjs tests/player-package.test.cjs tests/player-engine.test.cjs tests/player-expressions.test.cjs tests/player-richtext.test.cjs tests/player-save-version.test.cjs tests/player-persistent.test.cjs tests/player-rollback.test.cjs tests/player-structure.test.cjs tests/player-release.test.cjs",
+    "player:test": "node --test tests/core-structure.test.cjs tests/player-package.test.cjs tests/player-engine.test.cjs tests/player-expressions.test.cjs tests/player-richtext.test.cjs tests/player-save-version.test.cjs tests/player-persistent.test.cjs tests/player-rollback.test.cjs tests/player-structure.test.cjs tests/player-release.test.cjs tests/player-release-keys.test.cjs tests/player-vnpkg-hardening.test.cjs tests/player-sharded-store.test.cjs tests/player-appguard-shield.test.cjs tests/player-jit-containers.test.cjs",
     "player:verify:packed": "node scripts/verify-packed-player.cjs",
     "electron:install": "install-electron"
   },
@@ -87,7 +87,10 @@
     "electron-reloader": "^1.2.3"
   },
   "dependencies": {
+    "@electron/asar": "3.4.1",
+    "@electron/fuses": "1.8.0",
     "@modelcontextprotocol/sdk": "^1.32.2",
+    "resedit": "1.7.2",
     "zod": "^4.6.7"
   },
   "overrides": {
