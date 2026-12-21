@@ -152,7 +152,7 @@ const nameboxStyle = computed(() => {
 
 const nameboxRole = computed(() => gameClient.characterRole(game.dialogue.speaker))
 
-// 立绘发言高亮状态：有指定发言人时，发言角色为 active，其余在场角色为 dimmed（供 Limbus 等主题压暗非发言立绘）
+// 立绘发言高亮状态：有指定发言人时，发言角色为 active，其余在场角色为 dimmed
 function characterSpeakingState(character: CharacterView): 'active' | 'dimmed' | 'neutral' {
   const speaker = String(game.dialogue.speaker || '').trim()
   if (!speaker) return 'neutral'

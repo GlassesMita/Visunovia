@@ -6,7 +6,7 @@
 //
 // 编辑器 UI 包（editor scope）与 VN 舞台包（stage scope）分开命名：
 //   - visunovia-studio / visunovia-dark / visunovia-light / unity-classic → editor tokens
-//   - vn-classic / vn-noir / vn-bright / vn-aurora / vn-parchment / vn-limbus / vn-vermilion → stage tokens
+//   - vn-classic / vn-noir / vn-bright / vn-aurora / vn-parchment / vn-vermilion → stage tokens
 // 一个包也可以同时定义两段（作者想做「整套皮肤」），两段互不覆盖。
 
 /** 默认编辑器主题。 */
@@ -458,51 +458,6 @@ const VN_PARCHMENT = {
   },
 }
 
-const VN_LIMBUS = {
-  id: 'vn-limbus',
-  name: 'Limbus Company · 工业档案',
-  version: 3,
-  author: 'Visunovia',
-  description: '完整还原 Limbus Company StoryScene：2400×1350 暗角剧场画框、7° 倾斜双层黄铜铭牌、横纹对白横幅、车头推进图标与右上角七边形控制栏。',
-  mode: 'dark',
-  stage: {
-    tokens: {
-      // SafeBG / 外框遮幅实测 #000000
-      'background': '#000000',
-      // LogPopup / SkipPopup / SettingsPopup 遮罩实测 #040001
-      'backdrop': '#040001',
-      // Serif / LogPopup / Settings 正文实测 #EBCAA2
-      'text': '#ebcaa2',
-      'text-muted': '#a88459',
-      // [Text]Name 名牌文字实测 #FDDCB4（Corporate-Logo-Bold-ver2, 50px, 字距 -2）
-      'name-text': '#fddcb4',
-      // 角色铭牌默认底色（无角色配置色时回退，保证与 #fddcb4 对比度 >= 4.5）
-      'name': '#4a3a20',
-      // 对白底：#1a1713（StoryUI_Frame_1_21 暗褐橄榄横纹）
-      'dialogue-bg': '#1a1713',
-      // 铜金描边（MainUI_common_Popup_01_11）
-      'dialogue-border': '#7c5e35',
-      'dialogue-radius': '0px',
-      'dialogue-opacity': '100%',
-      // 强调色：金铜 #d9a441
-      'dialogue-accent': '#d9a441',
-      'choice-bg': '#14100d',
-      'choice-hover': '#5e1c1a',
-      'choice-border': '#a16a3b',
-      'choice-text': '#ebcaa2',
-      'hud-bg': '#100c09',
-      'hud-text': '#ebcaa2',
-      'shadow': '0 10px 32px rgba(4, 0, 1, 0.78)',
-      // 原版汉化字体 ChineseFont.ttf + HigashiOme-Gothic / 思源黑体回退
-      'font': "'LimbusChinese', 'Source Han Sans SC', 'Noto Sans CJK SC', 'Microsoft YaHei UI', 'Bahnschrift', sans-serif",
-      'font-size': '15px',
-      // LogPopup 背景（不透明近似，保证对比度审计可计算）
-      'history-bg': '#0a0607',
-      'advance-icon': '#fddcb4',
-    },
-  },
-}
-
 const VN_VERMILION = {
   id: 'vn-vermilion',
   name: '朱印纸庭',
@@ -548,7 +503,6 @@ export const BUILTIN_PACKS = Object.freeze([
   VN_BRIGHT,
   VN_AURORA,
   VN_PARCHMENT,
-  VN_LIMBUS,
   VN_VERMILION,
 ])
 

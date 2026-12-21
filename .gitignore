@@ -14,6 +14,11 @@ artifacts/
 # 本地导出的游戏包/测试产物
 dist-games/
 
+# 原版舞台素材及生成工具仅保存在本地主题分支
+/Visunovia.Editor/src/theme/assets/stage-archive-*.png
+/Visunovia.Editor/src/theme/stage-limbus.css
+/_make-project-theme.mjs
+
 # .NET build output
 **/bin/
 **/obj/

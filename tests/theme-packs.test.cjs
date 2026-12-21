@@ -90,7 +90,7 @@ test('主题包: 编辑器包与舞台包分列，互不混入', () => {
   const editorIds = listEditorPacks().map((pack) => pack.id)
   const stageIds = listStagePacks().map((pack) => pack.id)
   assert.deepEqual(editorIds.sort(), ['unity-classic', 'visunovia-dark', 'visunovia-light', 'visunovia-studio'])
-  assert.deepEqual(stageIds.sort(), ['vn-aurora', 'vn-bright', 'vn-classic', 'vn-limbus', 'vn-noir', 'vn-parchment', 'vn-vermilion'])
+  assert.deepEqual(stageIds.sort(), ['vn-aurora', 'vn-bright', 'vn-classic', 'vn-noir', 'vn-parchment', 'vn-vermilion'])
   // 默认编辑器包里不允许出现舞台 token，反之亦然（防止作者串味）
   for (const id of editorIds) {
     assert.equal(BUILTIN_PACK_MAP[id].stage, undefined, `${id} 不应定义 stage tokens`)
@@ -278,7 +278,7 @@ test('主题包: 新舞台预设的完整界面配色与选项交互状态具有
     ['choice-text', 'choice-hover'],
     ['hud-text', 'hud-bg'],
   ]
-  for (const id of ['vn-aurora', 'vn-parchment', 'vn-limbus', 'vn-vermilion']) {
+  for (const id of ['vn-aurora', 'vn-parchment', 'vn-vermilion']) {
     const { stage } = resolveThemePack(BUILTIN_PACK_MAP, id)
     assert.deepEqual(Object.keys(stage).sort(), Object.keys(STAGE_TOKENS).sort(), id)
     for (const [foreground, background] of pairs) {

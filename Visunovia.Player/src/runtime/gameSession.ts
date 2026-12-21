@@ -230,7 +230,7 @@ export class GameSession {
 
   /**
    * 角色名条颜色。
-   * 原版每个角色的铭牌色是各自配的，这里取 Manifest.resona 里该角色的 color；
+   * 读取 Manifest.resona 里该角色的 color。
    * 没有配置时返回空串，交给主题的默认值。
    */
   characterColor(speaker: string): string {
@@ -240,7 +240,7 @@ export class GameSession {
   }
 
   /**
-   * 角色所属/职务（供 Limbus 等双层铭牌主题显示在主名牌上方）。
+   * 角色所属/职务（供双层铭牌主题显示在主名牌上方）。
    * 读取 Manifest.resona 的 affiliation / role / title。
    */
   characterRole(speaker: string): string {

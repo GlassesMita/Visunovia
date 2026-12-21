@@ -31,42 +31,9 @@ import {
   type ThemePackDefinition,
 } from '@core'
 import stagePresetCss from './stage-preset.css?raw'
-import limbusStageCss from './stage-limbus.css?raw'
 import vermilionStageCss from './stage-vermilion.css?raw'
 import oswaldBoldFont from './assets/Oswald-Bold.ttf?inline'
 import oswaldLicense from './assets/Oswald-OFL.txt?raw'
-import limbusDialogueBg from './assets/stage-archive-dialogue.png?inline'
-import limbusVignette from './assets/stage-archive-vignette.png?inline'
-import limbusNameTag from './assets/stage-archive-nameplate.png?inline'
-import limbusAttributeTag from './assets/stage-archive-attribute.png?inline'
-import limbusDeco from './assets/stage-archive-deco.png?inline'
-import limbusDecoLeft from './assets/stage-archive-deco-left.png?inline'
-import limbusAttrDecoLeft from './assets/stage-archive-attr-deco-left.png?inline'
-import limbusLocationBg from './assets/stage-archive-location.png?inline'
-import limbusEndIcon from './assets/stage-archive-end-icon.png?inline'
-import limbusMenuBar from './assets/stage-archive-menu-bar.png?inline'
-import limbusMenuDeco from './assets/stage-archive-menu-deco.png?inline'
-import limbusBtnSkip from './assets/stage-archive-btn-skip.png?inline'
-import limbusBtnSkipOn from './assets/stage-archive-btn-skip-on.png?inline'
-import limbusBtnAuto from './assets/stage-archive-btn-auto.png?inline'
-import limbusBtnAutoOn from './assets/stage-archive-btn-auto-on.png?inline'
-import limbusBtnLog from './assets/stage-archive-btn-log.png?inline'
-import limbusBtnLogOn from './assets/stage-archive-btn-log-on.png?inline'
-import limbusBtnHide from './assets/stage-archive-btn-hide.png?inline'
-import limbusBtnSettings from './assets/stage-archive-btn-settings.png?inline'
-import limbusBtnSettingsOn from './assets/stage-archive-btn-settings-on.png?inline'
-import limbusBtnMenu from './assets/stage-archive-btn-menu.png?inline'
-import limbusBtnMenuOn from './assets/stage-archive-btn-menu-on.png?inline'
-import limbusPopupPanel from './assets/stage-archive-popup-panel.png?inline'
-import limbusPopupBtn from './assets/stage-archive-popup-btn.png?inline'
-import limbusPopupHover from './assets/stage-archive-popup-hover.png?inline'
-import limbusLogo from './assets/stage-archive-logo.png?inline'
-import limbusLogFrame from './assets/stage-archive-log-frame.png?inline'
-import limbusLogPaper from './assets/stage-archive-log-paper.png?inline'
-import limbusLogTitle from './assets/stage-archive-log-title.png?inline'
-import limbusLogChain from './assets/stage-archive-log-chain.png?inline'
-import limbusLogBtn from './assets/stage-archive-log-btn.png?inline'
-import limbusLogPortrait from './assets/stage-archive-log-portrait.png?inline'
 
 const SETTINGS_STORAGE_KEY = 'visunovia-settings'
 const STAGE_SCOPES = '[data-vn-scope="stage"]'
@@ -233,7 +200,6 @@ export function buildStageThemeCss(packId: string, selector = ':root'): string {
     palette,
     stagePresetCss.trim(),
   ]
-  if (resolved.chain.includes('vn-limbus')) rules.push(limbusAssetDeclarations(), limbusStageCss.trim())
   if (resolved.chain.includes('vn-vermilion')) {
     rules.push(`/*\n${oswaldLicense.trim()}\n*/\n@font-face {
   font-family: 'Visunovia Vermilion Display';
@@ -243,48 +209,6 @@ export function buildStageThemeCss(packId: string, selector = ':root'): string {
 }`, vermilionStageCss.trim())
   }
   return `${rules.join('\n\n')}\n`
-}
-
-/**
- * 舞台主题用到的贴图，以内联 data URL 提供给生成的项目主题 CSS。
- * 这样项目主题不依赖额外资源目录，导出/迁移后外观仍然一致。
- */
-function limbusAssetDeclarations(): string {
-  return `/* Limbus 舞台贴图（内联，取自原版 StoryScene） */
-:root {
-  --vn-stage-skin-dialogue: url('${limbusDialogueBg}');
-  --vn-stage-skin-vignette: url('${limbusVignette}');
-  --vn-stage-skin-name-tag: url('${limbusNameTag}');
-  --vn-stage-skin-attribute-tag: url('${limbusAttributeTag}');
-  --vn-stage-skin-deco: url('${limbusDeco}');
-  --vn-stage-skin-deco-left: url('${limbusDecoLeft}');
-  --vn-stage-skin-attr-deco-left: url('${limbusAttrDecoLeft}');
-  --vn-stage-skin-location: url('${limbusLocationBg}');
-  --vn-stage-skin-end-icon: url('${limbusEndIcon}');
-  --vn-stage-skin-menu-bar: url('${limbusMenuBar}');
-  --vn-stage-skin-menu-deco: url('${limbusMenuDeco}');
-  --vn-stage-skin-btn-skip: url('${limbusBtnSkip}');
-  --vn-stage-skin-btn-skip-on: url('${limbusBtnSkipOn}');
-  --vn-stage-skin-btn-auto: url('${limbusBtnAuto}');
-  --vn-stage-skin-btn-auto-on: url('${limbusBtnAutoOn}');
-  --vn-stage-skin-btn-log: url('${limbusBtnLog}');
-  --vn-stage-skin-btn-log-on: url('${limbusBtnLogOn}');
-  --vn-stage-skin-btn-hide: url('${limbusBtnHide}');
-  --vn-stage-skin-btn-settings: url('${limbusBtnSettings}');
-  --vn-stage-skin-btn-settings-on: url('${limbusBtnSettingsOn}');
-  --vn-stage-skin-btn-menu: url('${limbusBtnMenu}');
-  --vn-stage-skin-btn-menu-on: url('${limbusBtnMenuOn}');
-  --vn-stage-skin-popup-panel: url('${limbusPopupPanel}');
-  --vn-stage-skin-popup-btn: url('${limbusPopupBtn}');
-  --vn-stage-skin-popup-hover: url('${limbusPopupHover}');
-  --vn-stage-skin-logo: url('${limbusLogo}');
-  --vn-stage-skin-log-frame: url('${limbusLogFrame}');
-  --vn-stage-skin-log-paper: url('${limbusLogPaper}');
-  --vn-stage-skin-log-title: url('${limbusLogTitle}');
-  --vn-stage-skin-log-chain: url('${limbusLogChain}');
-  --vn-stage-skin-log-btn: url('${limbusLogBtn}');
-  --vn-stage-skin-log-portrait: url('${limbusLogPortrait}');
-}`
 }
 
 /* ------------------------------------------------------------------ 注入 */
