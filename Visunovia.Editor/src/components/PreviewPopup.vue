@@ -2633,8 +2633,7 @@ function closePreview() {
   padding: calc(var(--preview-width, 1920) * 18px / 1920) calc(var(--preview-width, 1920) * 72px / 1920);
   border: 0;
   border-radius: 0;
-  background: #e9f6ff url('/images/UI/Stage/Img_Growth_Effect_LabelBg.png') center / 100% 100% no-repeat;
-  background-blend-mode: normal;
+  background: #e9f6ff;
   box-shadow: 0 calc(var(--preview-width, 1920) * 10px / 1920) calc(var(--preview-width, 1920) * 24px / 1920) rgba(0, 32, 76, 0.22);
   color: #000000 !important;
   font-family: "Franklin Gothic Demi", "Franklin Gothic Medium", Gadugi, "Segoe UI", sans-serif !important;
