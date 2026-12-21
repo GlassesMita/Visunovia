@@ -31,12 +31,33 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Scope
 -----
 
-This license applies to first-party Visunovia components included in the
-official standalone player distribution, including the player desktop runtime
-and the first-party web runtime bundled for playback. It permits commercial
-and closed-source redistribution, including modified versions, subject to the
-conditions above.
+The BSD terms above apply to the following first-party Visunovia components
+in source and binary form, whether supplied separately, with the Editor,
+or as part of a desktop, web or mobile game:
 
-The Visunovia editor, editor-specific source code, and development tools are
-licensed under GNU GPL version 3 only; see LICENSE. Third-party components
-remain subject to their respective licenses.
+  * Visunovia.Core/, Visunovia.Player/, Visunovia.Shared/ and
+    apps/player-desktop/
+  * The scripting API under apps/script-host/Visunovia.Scripting/ and the
+    player host under apps/script-host/VNScriptHost/ as built with
+    VNScriptPlayer=true (excluding compiler-only code)
+  * The following shared files under apps/editor-desktop/lib/:
+      vnscript/host.cjs
+      plugins/scanner.cjs
+      plugins/wasmRuntime.cjs
+      plugins/wasmScanner.cjs (where present)
+      plugins/il/scanner.cjs
+      plugins/il/metadata.cjs
+      plugins/il/opcodes.cjs
+      plugins/il/facade.cjs
+  * First-party stage CSS, templates and runtime snippets supplied for
+    inclusion in exported projects, including stage-*.css under
+    Visunovia.Editor/src/theme/ and the CSS generated from those presets.
+
+You may modify these components, including Core, and distribute them
+commercially in closed-source form under the conditions above. No release
+of their source or of game content is required by this license.
+
+The Editor and its development tools outside this scope are separately
+licensed under the Visunovia Editor License 1.0 (see LICENSE). Copying
+Editor code into a runtime component does not relicense that code.
+Third-party software, fonts and other assets retain their own licenses.

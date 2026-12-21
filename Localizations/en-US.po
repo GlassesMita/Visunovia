@@ -417,11 +417,29 @@ msgid "About.Description"
 msgstr "A visual novel editor built with Vue 3, TypeScript, Electron, and a local JavaScript backend. Create interactive visual novels with an intuitive node-based editor, multi-language support, and real-time preview."
 
 # About Page - License intro
-msgid "About.LicenseIntro"
-msgstr "This software is built upon the following open-source components. We thank all contributors for their work."
+msgid "About.ComponentLicenses"
+msgstr "Visunovia licenses"
 
 msgid "About.LicenseText"
-msgstr "This project itself is licensed under the GPL-3.0 License. Copyright (c) 2026 Visunovia Team. All rights reserved."
+msgstr "The Editor uses the source-available VEL-1.0 license. When distributing the Editor, including a modified version, you must keep it under this license and give recipients access to the complete corresponding source for that version."
+
+msgid "About.LicenseExclusions"
+msgstr "This license grants no rights to Anthropic, PBC, its affiliates or anyone acting on their behalf. Independent users may choose their own tools for their own purposes."
+
+msgid "About.RuntimeLicenseText"
+msgstr "Core and the standalone Player use BSD-3-Clause. You may distribute them commercially, including modified versions, without disclosing their source code."
+
+msgid "About.FullLicense"
+msgstr "Full text"
+
+msgid "About.LicenseNotice"
+msgstr "Copyright © 2026 Visunovia contributors. The software is provided as is, without warranty. Retain the applicable copyright notices, license terms and disclaimers when redistributing it."
+
+msgid "About.ThirdPartyLicenses"
+msgstr "Third-party open source licenses"
+
+msgid "About.LicenseIntro"
+msgstr "Third-party components retain their respective licenses. The list below links to selected projects."
 
 # About Page - Footer
 msgid "About.Footer.BuiltWith"

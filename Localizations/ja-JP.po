@@ -516,11 +516,29 @@ msgid "About.Description"
 msgstr "Vue 3、Electron、内蔵 Node.js バックエンドを使用したビジュアルノベルエディタ。ノードグラフでインタラクティブな作品を作成でき、多言語表示とリアルタイムプレビューに対応しています。"
 
 # About Page - License intro
-msgid "About.LicenseIntro"
-msgstr "本ソフトウェアは以下のオープンソースコンポーネント上に構築されています。すべての貢献者の皆様に感謝いたします。"
+msgid "About.ComponentLicenses"
+msgstr "Visunovia のライセンス"
 
 msgid "About.LicenseText"
-msgstr "本プロジェクト自体は GPL-3.0 ライセンスの下でライセンスされています。Copyright (c) 2026 Visunovia Team. All rights reserved."
+msgstr "エディターはソースコードを閲覧できる独自のライセンス VEL-1.0 を採用しています。改変版を含むエディターを配布する場合は、同じライセンスを適用し、配布するバージョンに対応する完全なソースコードを受領者に提供してください。"
+
+msgid "About.LicenseExclusions"
+msgstr "このライセンスは Anthropic, PBC、その関連会社、およびそれらを代理して行動する個人や組織に権利を付与しません。独立した利用者は、自身の目的に使用するツールを自由に選べます。"
+
+msgid "About.RuntimeLicenseText"
+msgstr "Core とスタンドアロン版プレイヤーは BSD-3-Clause を採用しています。改変版を含め、ソースコードを公開せずに商用配布できます。"
+
+msgid "About.FullLicense"
+msgstr "ライセンス全文"
+
+msgid "About.LicenseNotice"
+msgstr "Copyright © 2026 Visunovia contributors. 本ソフトウェアは現状のまま、無保証で提供されます。再配布の際は、適用される著作権表示、ライセンス条項、免責事項を保持してください。"
+
+msgid "About.ThirdPartyLicenses"
+msgstr "第三者のオープンソースライセンス"
+
+msgid "About.LicenseIntro"
+msgstr "第三者のコンポーネントにはそれぞれのライセンスが適用されます。以下に主なプロジェクトへのリンクを掲載します。"
 
 # About Page - Footer
 msgid "About.Footer.BuiltWith"

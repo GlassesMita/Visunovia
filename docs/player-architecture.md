@@ -157,8 +157,12 @@ if (state.screen === 'stage') {
 | `resources/app.asar/{main,preload}.cjs + lib/` | `apps/player-desktop` | 主进程 |
 | `resources/www_player_build/` | 前端构建输出 | `contentServer.cjs` 的静态根 |
 | `resources/core/` | `Visunovia.Core/src` | `--selftest` / `--headless-run`（`main.cjs` 的 `packedEngine`） |
-| `resources/editor-desktop/lib/plugins/` | `apps/editor-desktop/lib/plugins` | `lib/vnpkg.cjs` 的 `require('../../editor-desktop/lib/plugins/scanner.cjs')`（打包与加载两处 fail-closed 扫描） |
-| `resources/LICENSE-PLAYER.txt` | 仓库根 | 关于/许可 |
+| `resources/editor-desktop/lib/plugins/` | `apps/editor-desktop/lib/plugins` 中列入打包清单的模块 | `lib/vnpkg.cjs` 在打包和加载时使用的扫描器 |
+| `resources/editor-desktop/lib/vnscript/host.cjs` | 编辑器与播放器共享的宿主接口 | VNScript 加载 |
+| `resources/LICENSE-PLAYER.txt` | 仓库根 `LICENSE-PLAYER` | Core、Player 及共享运行时的 BSD-3-Clause 声明 |
+| `resources/LICENSE-VUE.txt` | `Visunovia.Player/LICENSE-VUE.txt` | Vue 的 MIT 声明 |
+
+同样的两份许可随 Web 前端模板生成，导出后位于 Web 根目录或移动工程的 `www/`。桌面游戏将它们保留在资源目录，独立于游戏包。外部模板已有的不同声明会另存为 `*.template.txt`。
 
 > `editor-desktop/lib/plugins` 这一项容易漏：开发态能直接 require 到仓库里的文件，
 > 打包后却落在 asar 之外，症状是 `--selftest` 直接抛 `Cannot find module`。

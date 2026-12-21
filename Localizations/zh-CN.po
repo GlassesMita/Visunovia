@@ -417,11 +417,29 @@ msgid "About.Description"
 msgstr "一款基于 Vue 3、TypeScript、Electron 和本地 JavaScript 后端的视觉小说编辑器。通过直观的节点图编辑器创建互动式视觉小说，支持多语言功能和实时预览。"
 
 # About Page - License intro
-msgid "About.LicenseIntro"
-msgstr "本软件基于以下开源组件构建。感谢所有贡献者的工作。"
+msgid "About.ComponentLicenses"
+msgstr "Visunovia 许可证"
 
 msgid "About.LicenseText"
-msgstr "本项目本身采用 GPL-3.0 许可证。版权所有 (c) 2026 Visunovia 团队。保留所有权利。"
+msgstr "编辑器采用源码可用许可 VEL-1.0。分发编辑器（含修改版）时，须沿用该许可，并向接收者提供所分发版本的完整对应源码。"
+
+msgid "About.LicenseExclusions"
+msgstr "该许可不向 Anthropic, PBC、其关联方及代表它们行事的主体授予权利。独立用户可为自身目的自由选择工具。"
+
+msgid "About.RuntimeLicenseText"
+msgstr "Core 和独立播放器采用 BSD-3-Clause，允许闭源商业分发，包括这两个组件的修改版。"
+
+msgid "About.FullLicense"
+msgstr "许可全文"
+
+msgid "About.LicenseNotice"
+msgstr "Copyright © 2026 Visunovia contributors. 软件按现状提供，无任何担保。再分发时须保留适用的版权声明、许可条款和免责声明。"
+
+msgid "About.ThirdPartyLicenses"
+msgstr "第三方开源许可"
+
+msgid "About.LicenseIntro"
+msgstr "第三方组件各自沿用原许可。以下列出部分组件及其项目链接。"
 
 # About Page - Footer
 msgid "About.Footer.BuiltWith"

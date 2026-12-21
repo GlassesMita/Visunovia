@@ -23,7 +23,11 @@
     },
     {
       "from": "../editor-desktop/lib/plugins",
-      "to": "editor-desktop/lib/plugins"
+      "to": "editor-desktop/lib/plugins",
+      "filter": [
+        "scanner.cjs", "wasmRuntime.cjs", "wasmScanner.cjs",
+        "il/scanner.cjs", "il/metadata.cjs", "il/opcodes.cjs", "il/facade.cjs"
+      ]
     },
     {
       "from": "../editor-desktop/lib/vnscript/host.cjs",
@@ -32,6 +36,10 @@
     {
       "from": "../../LICENSE-PLAYER",
       "to": "LICENSE-PLAYER.txt"
+    },
+    {
+      "from": "../../Visunovia.Player/LICENSE-VUE.txt",
+      "to": "LICENSE-VUE.txt"
     }
   ],
   "asar": true,

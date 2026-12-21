@@ -50,6 +50,9 @@
       "Visunovia.Editor/src/script/*.mjs",
       "Visunovia.Core/**/*",
       "Localizations/**/*",
+      "LICENSE",
+      "LICENSE-PLAYER",
+      "Visunovia.Player/LICENSE-VUE.txt",
       "www_build/**/*",
       "package.json"
     ],
@@ -72,7 +75,7 @@
   },
   "keywords": [],
   "author": "",
-  "license": "GPL-3.0-only",
+  "license": "SEE LICENSE IN LICENSE",
   "type": "commonjs",
   "bugs": {
     "url": "https://github.com/GlassesMita/Visunovia/issues"

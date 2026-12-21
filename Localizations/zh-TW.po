@@ -516,11 +516,29 @@ msgid "About.Description"
 msgstr "一款採用 Vue 3、Electron 與內建 Node.js 後端的視覺小說編輯器。透過節點圖建立互動式視覺小說，支援多語言與即時預覽。"
 
 # About Page - License intro
-msgid "About.LicenseIntro"
-msgstr "本軟體基於以下開源元件構建。感謝所有貢獻者的付出。"
+msgid "About.ComponentLicenses"
+msgstr "Visunovia 授權條款"
 
 msgid "About.LicenseText"
-msgstr "本專案本身採用 GPL-3.0 授權。版權所有 (c) 2026 Visunovia 團隊。保留所有權利。"
+msgstr "編輯器採用原始碼可取用的 VEL-1.0 授權。散布編輯器（含修改版）時，須沿用該授權，並向接收者提供所散布版本的完整對應原始碼。"
+
+msgid "About.LicenseExclusions"
+msgstr "該授權未授予 Anthropic, PBC、其關係企業及代表它們行事的個人或組織任何權利。獨立使用者可為自身目的自由選用工具。"
+
+msgid "About.RuntimeLicenseText"
+msgstr "Core 和獨立播放器採用 BSD-3-Clause 授權。即使修改這些元件並用於商業發行，也無須公開原始碼。"
+
+msgid "About.FullLicense"
+msgstr "授權全文"
+
+msgid "About.LicenseNotice"
+msgstr "Copyright © 2026 Visunovia contributors. 軟體按現狀提供，不附任何擔保。再散布時須保留適用的著作權聲明、授權條款及免責聲明。"
+
+msgid "About.ThirdPartyLicenses"
+msgstr "第三方開源授權"
+
+msgid "About.LicenseIntro"
+msgstr "第三方元件各自沿用原授權。以下列出部分元件及其專案連結。"
 
 # About Page - Footer
 msgid "About.Footer.BuiltWith"

@@ -17,6 +17,12 @@ const { embeddedGame } = require('../apps/player-desktop/lib/embeddedGame.cjs')
 
 const repoRoot = path.resolve(__dirname, '..')
 
+function verifyPlayerLicenses(directory) {
+  const read = (file) => fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n')
+  assert.equal(read(path.join(directory, 'LICENSE-PLAYER.txt')), read(path.join(repoRoot, 'LICENSE-PLAYER')))
+  assert.equal(read(path.join(directory, 'LICENSE-VUE.txt')), read(path.join(repoRoot, 'Visunovia.Player/node_modules/vue/LICENSE')))
+}
+
 async function verifyStandaloneLayout(standalone) {
   assert.equal(standalone.signed, true, '独立发行版必须签名')
   assert.equal(standalone.fusesApplied, true, '未应用发行安全设置')
@@ -33,6 +39,7 @@ async function verifyStandaloneLayout(standalone) {
   if (process.platform === 'win32') assert.equal(wire[FuseV1Options.EnableEmbeddedAsarIntegrityValidation], '1'.charCodeAt(0))
   // 从实际导出路径定位 Resources，兼容已重命名的 macOS .app。
   const resources = path.dirname(path.dirname(standalone.packagePath))
+  verifyPlayerLicenses(resources)
   const found = embeddedGame(resources)
   assert.equal(found?.sharded, true, 'Player 未识别到内置分包')
   assert.equal(found.packagePath, standalone.packagePath)
@@ -95,6 +102,8 @@ async function main() {
       { name: 'headless-run', exe: executable, args: ['--headless-run', packagePath, '--routes', routesPath] },
     ]
     if (template) {
+      verifyPlayerLicenses(template.resources)
+      verifyPlayerLicenses(path.join(template.resources, 'www_player_build'))
       const standalone = await exportGame({ projectDir, outputDir: path.join(workRoot, 'standalone'), playerTemplateDir: template.directory })
       await verifyStandaloneLayout(standalone)
       checks.push({ name: 'embedded-selftest', exe: standalone.executablePath, args: ['--selftest'] })

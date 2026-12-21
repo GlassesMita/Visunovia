@@ -21,6 +21,7 @@ function mobileReadme(platforms) {
     '# Visunovia 移动端工程',
     '',
     '作品随应用一同安装，网页资源位于 `www/`。应用使用本地 WebView，运行时不需要连接开发服务器。',
+    '请随发行版保留 `www/LICENSE-PLAYER.txt`（播放器与 Core）、`www/LICENSE-VUE.txt` 及模板附带的其他许可声明。',
     'Web 运行时支持的项目功能同样适用于此工程。依赖 .NET 的 C# 事件和非 JS 程序集应发行桌面版。',
     '',
     '首次开发需要 Node.js 22 或更新版本。在此目录运行 `npm install`。',

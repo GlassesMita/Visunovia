@@ -3,6 +3,7 @@
 const fs = require('node:fs/promises')
 const path = require('node:path')
 const { ProjectSource } = require('./source.cjs')
+const { includePlayerLicenses } = require('./playerLicenses.cjs')
 const { PLAYER_INTERFACE_SANDBOX_PATH, hasLegacyTheme, hasLegacyThemeSandbox, isLegacyThemeSource } = require('./playerInterfaceSandboxPath.cjs')
 
 const repoRoot = path.resolve(__dirname, '../../..')
@@ -125,6 +126,7 @@ async function exportWeb({ projectDir, outputDir, rendererDir } = {}) {
         },
       })
     }
+    await includePlayerLicenses(output)
     const htmlPath = path.join(output, 'index.html')
     const html = await fs.readFile(htmlPath, 'utf8')
     if (!/<\/head>/i.test(html)) throw new Error('网页模板没有 HTML head')

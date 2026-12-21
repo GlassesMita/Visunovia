@@ -7,8 +7,8 @@
       </div>
       <button type="button" class="sidebar-item" @click="scrollToSection('software')">{{ t('About.Sidebar.SoftwareInfo') || 'Software Info' }}</button>
       <button type="button" class="sidebar-item" @click="scrollToSection('tech')">{{ t('About.Sidebar.TechnologyStack') || 'Technology Stack' }}</button>
-      <button type="button" class="sidebar-item" @click="scrollToSection('licenses')">{{ t('About.Sidebar.OpenSourceLicenses') || 'Open Source Licenses' }}</button>
-      <button type="button" class="sidebar-item" @click="scrollToSection('links')">{{ t('About.Sidebar.Links') || 'Links' }}</button>
+      <button type="button" class="sidebar-item" @click="scrollToSection('licenses')">{{ t('About.ComponentLicenses', 'Visunovia licenses') }}</button>
+      <button type="button" class="sidebar-item" @click="scrollToSection('third-party')">{{ t('About.ThirdPartyLicenses', 'Third-party licenses') }}</button>
     </nav>
 
     <main class="about-content">
@@ -28,7 +28,7 @@
             </div>
             <div>
               <span>{{ t('About.Label.License') || 'License' }}</span>
-              <strong>GPL-3.0-only (Editor)</strong>
+              <strong>VEL-1.0 (Editor)</strong>
             </div>
           </div>
         </div>
@@ -45,8 +45,24 @@
       </section>
 
       <section id="licenses" class="about-section">
-        <h2>{{ t('About.Section.OpenSourceLicenses') || 'Open Source Licenses' }}</h2>
-        <p>{{ t('About.LicenseIntro') || 'This software is built with open source components.' }}</p>
+        <h2>{{ t('About.ComponentLicenses', 'Visunovia licenses') }}</h2>
+        <p>{{ t('About.LicenseText') }}</p>
+        <p>{{ t('About.LicenseExclusions') }}</p>
+        <details>
+          <summary>Visunovia Editor License 1.0 · {{ t('About.FullLicense', 'Full text') }}</summary>
+          <pre tabindex="0">{{ editorLicense }}</pre>
+        </details>
+        <p>{{ t('About.RuntimeLicenseText') }}</p>
+        <details>
+          <summary>Core / Player · BSD-3-Clause · {{ t('About.FullLicense', 'Full text') }}</summary>
+          <pre tabindex="0">{{ playerLicense }}</pre>
+        </details>
+        <p>{{ t('About.LicenseNotice') }}</p>
+      </section>
+
+      <section id="third-party" class="about-section">
+        <h2>{{ t('About.ThirdPartyLicenses', 'Third-party licenses') }}</h2>
+        <p>{{ t('About.LicenseIntro', 'Third-party components retain their respective licenses.') }}</p>
         <div class="license-list">
           <a
             v-for="item in licenses"
@@ -64,11 +80,6 @@
           </a>
         </div>
       </section>
-
-      <section id="links" class="about-section">
-        <h2>{{ t('About.Section.Links') || 'Links' }}</h2>
-        <p>{{ t('About.LicenseText') || 'Copyright (c) 2026 Visunovia Team.' }}</p>
-      </section>
     </main>
   </div>
 </template>
@@ -76,6 +87,8 @@
 <script setup lang="ts">
 import { ExternalLink, Info } from 'lucide-vue-next'
 import { useLocalization } from '@/composables/useLocalization'
+import editorLicense from '../../../LICENSE?raw'
+import playerLicense from '../../../LICENSE-PLAYER?raw'
 
 const { t } = useLocalization()
 
@@ -116,6 +129,7 @@ const licenses = [
   { name: 'Lucide', license: 'ISC', github: 'https://github.com/lucide-icons/lucide' },
   { name: 'BaklavaJS', license: 'MIT', github: 'https://github.com/newcat/baklavajs' },
   { name: 'PixiJS', license: 'MIT', github: 'https://github.com/pixijs/pixijs' },
+  { name: 'MCP TypeScript SDK', license: 'MIT', github: 'https://github.com/modelcontextprotocol/typescript-sdk' },
 ]
 </script>
 
@@ -234,6 +248,30 @@ p {
   font-size: 12px;
 }
 
+details {
+  margin-bottom: 18px;
+  border: 1px solid var(--vn-border);
+  background: var(--vn-surface);
+}
+
+summary {
+  padding: 12px 14px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+details pre {
+  max-height: 45vh;
+  overflow-y: auto;
+  margin: 0;
+  padding: 14px;
+  border-top: 1px solid var(--vn-border);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  line-height: 1.55;
+  user-select: text;
+}
+
 .license-list {
   display: grid;
   gap: 8px;
@@ -249,12 +287,15 @@ p {
 }
 
 .license-item:hover,
-.license-item:focus-visible {
+.license-item:focus-visible,
+summary:hover {
   background: var(--vn-surface-muted);
   border-color: var(--md-sys-color-primary);
 }
 
-.license-item:focus-visible {
+.license-item:focus-visible,
+summary:focus-visible,
+details pre:focus-visible {
   outline: 2px solid var(--md-sys-color-primary);
   outline-offset: 2px;
 }

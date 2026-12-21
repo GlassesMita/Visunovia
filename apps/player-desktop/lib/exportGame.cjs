@@ -21,6 +21,7 @@ const {
   renderObfuscatedBootstrap,
 } = require('./obfuscateBuild.cjs')
 const { hasLegacyTheme, hasLegacyThemeSandbox } = require('./playerInterfaceSandboxPath.cjs')
+const { includePlayerLicenses } = require('./playerLicenses.cjs')
 
 const run = promisify(execFile)
 const templateName = 'VisunoviaPlayer'
@@ -410,6 +411,7 @@ async function exportGame({ projectDir, outputDir, playerTemplateDir, passphrase
     await fsp.cp(template.directory, destination, { recursive: true, verbatimSymlinks: true })
     const resources = path.join(destination, path.relative(template.directory, template.resources))
     if (!(await fsp.lstat(resources)).isDirectory()) throw new PackageError('无效的播放器资源目录', 'EPLAYERTEMPLATE')
+    await includePlayerLicenses(resources)
     const embedded = path.join(resources, GAME_DIRECTORY)
     await fsp.mkdir(embedded)
 

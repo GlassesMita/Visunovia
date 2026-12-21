@@ -16,6 +16,15 @@ const { packProject, loadPackage } = require('../apps/player-desktop/lib/vnpkg.c
 const run = promisify(execFile)
 const root = path.resolve(__dirname, '..')
 
+async function assertPlayerLicenses(directory) {
+  for (const [fileName, source] of [
+    ['LICENSE-PLAYER.txt', 'LICENSE-PLAYER'],
+    ['LICENSE-VUE.txt', 'Visunovia.Player/LICENSE-VUE.txt'],
+  ]) {
+    assert.deepEqual(await fs.readFile(path.join(directory, fileName)), await fs.readFile(path.join(root, source)))
+  }
+}
+
 async function sample(t) {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'visunovia-release-test-'))
   t.after(() => fs.rm(temp, { recursive: true, force: true }))
@@ -59,6 +68,7 @@ test('显式兼容发行保留可定位的旧版单包，拒绝覆盖或把发�
   assert.ok(executable.isFile())
   if (process.platform === 'win32') assert.equal((await fs.readFile(result.executablePath)).subarray(0, 2).toString(), 'MZ')
   const found = embeddedGame(path.join(result.outputDir, 'resources'))
+  await assertPlayerLicenses(path.join(result.outputDir, 'resources'))
   assert.equal(found.packagePath, result.packagePath)
   assert.ok(found.packageId)
   await assert.rejects(exportGame({ ...options, outputDir }), { code: 'EEXIST' })
@@ -86,7 +96,11 @@ test('网页发行保留 Player 界面数据，并要求模板包含独立脚本
   const sandboxPage = 'player-interface-sandbox.html'
   const sandboxHtml = '<html><head><title>Player interface sandbox</title></head></html>'
   await fs.writeFile(path.join(rendererDir, sandboxPage), sandboxHtml)
+  await fs.writeFile(path.join(rendererDir, 'LICENSE-VUE.txt'), 'Original template notice')
   await exportWeb({ projectDir, rendererDir, outputDir })
+  await assertPlayerLicenses(outputDir)
+  assert.equal(await fs.readFile(path.join(outputDir, 'LICENSE-VUE.template.txt'), 'utf8'), 'Original template notice')
+  assert.equal(await fs.readFile(path.join(rendererDir, 'LICENSE-VUE.txt'), 'utf8'), 'Original template notice')
   const release = JSON.parse(await fs.readFile(path.join(outputDir, 'web-project', 'data.json'), 'utf8'))
   assert.deepEqual(release.playerInterface, playerInterface)
   assert.equal(await fs.readFile(path.join(outputDir, sandboxPage), 'utf8'), sandboxHtml)
@@ -193,6 +207,7 @@ test('移动端导出携带游戏资源，生成对应平台的可同步 Capacit
   await fs.writeFile(path.join(rendererDir, 'index.html'), '<html><head><title>Template</title></head><body></body></html>')
   const outputDir = path.join(temp, 'mobile')
   const result = await exportMobile({ projectDir, outputDir, rendererDir, target: 'android', appId: 'com.example.story' })
+  await assertPlayerLicenses(path.join(outputDir, 'www'))
   const read = async (name) => JSON.parse(await fs.readFile(path.join(outputDir, name), 'utf8'))
   const config = await read('capacitor.config.json')
   const pkg = await read('package.json')
