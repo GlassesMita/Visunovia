@@ -162,7 +162,12 @@ test('新工程的蓝图、剧本和两种播放器读取同一份 LOR 场景配
       ])
       expectSceneConfig(fromFolder)
       expect(fromPackage.sceneConfig).toEqual(fromFolder.sceneConfig)
-      expect(fromPackage.nodes).toEqual(fromFolder.nodes)
+      // 蓝图坐标只供编辑器布局使用，发行包应移除它并保留其他节点字段。
+      const runtimeNodes = fromFolder.nodes.map(({ position, ...node }: Record<string, unknown>) => {
+        expect(position).toEqual({ x: expect.any(Number), y: expect.any(Number) })
+        return node
+      })
+      expect(fromPackage.nodes).toEqual(runtimeNodes)
       expect(fromPackage.nodes).toContainEqual(expect.objectContaining({
         data: expect.objectContaining({ text: '场景配置回归检查。' }),
       }))

@@ -12,7 +12,8 @@ test.skip(({ browserName }) => browserName !== 'chromium' || !process.env.VISUNO
 
 test('独立发行直接打开内置作品，可重试游戏包口令', async () => {
   test.setTimeout(90_000)
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'visunovia-standalone-e2e-'))
+  // 与导出器的目标路径一致，消除 Windows 短路径和 macOS /var 别名。
+  const tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'visunovia-standalone-e2e-')))
   try {
     const projectDir = path.join(tmp, 'project')
     await run(process.execPath, [path.resolve('scripts/make-sample-project.cjs'), projectDir])

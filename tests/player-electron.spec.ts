@@ -125,11 +125,11 @@ test('Player 加载加密包并完整可玩（标题→对话→分支→选项�
   await window.getByTestId('start-button').click()
   await expect(window.getByTestId('dialogue-window')).toBeVisible({ timeout: 10000 })
   await expect(window.getByTestId('dialogue-window')).toHaveCSS('outline-color', 'rgb(29, 71, 116)')
-  const assemblyScenes = await window.evaluate(() => (window as any).__visunoviaAssembly?.scenes ?? [])
-  expect(assemblyScenes).toContain('start')
-
   // 第一句对话来自 textKey 本地化（zh-CN.po），speaker 来自角色槽
   await expect(window.getByTestId('dialogue-text')).toHaveText('早安，绫濑同学。（本地化）')
+  // 对话框外壳在场景载入前已可见，第一句出现时 onSceneStart 才保证已执行。
+  const assemblyScenes = await window.evaluate(() => (window as any).__visunoviaAssembly?.scenes ?? [])
+  expect(assemblyScenes).toContain('start')
   await expect(window.locator('.vn-namebox')).toHaveText('绫濑')
 
   // --fast 模式下单击即推进一句
@@ -229,17 +229,21 @@ if (!visunovia.game.booted && visunovia.game.screen === 'boot') visunovia.client
   await window.getByTestId('gamemenu').locator('.vn-menu-button').filter({ hasText: /回到标题|回到標題|Return to title|タイトルに戻る/iu }).click()
   await expect(player).toHaveAttribute('data-vn-screen', 'title')
   await expect(theme.getByRole('heading', { name: '旧主题标题' })).toHaveCSS('color', 'rgb(29, 71, 116)')
-  const themeAsset = (name: string) => window.request.get(new URL(`/api/player/asset/UI/Theme/${name}`, window.url()).href)
-  const [scriptAsset, markupAsset, cssAsset, themeData] = await Promise.all([
-    themeAsset('dialogue.js'),
-    themeAsset('index.html'),
-    themeAsset('theme.css'),
-    window.request.get(new URL('/api/player/theme', window.url()).href),
-  ])
-  expect(scriptAsset.status()).toBe(404)
-  expect(markupAsset.status()).toBe(404)
-  expect(cssAsset.ok()).toBe(true)
-  expect(await themeData.json()).toMatchObject({
+  // Playwright 独立请求不携带 Electron 会话。用真实页面请求验证文件访问边界。
+  const anonymous = await window.request.get(new URL('/api/player/theme', window.url()).href)
+  expect(anonymous.status()).toBe(403)
+  const { statuses, themeData } = await window.evaluate(async () => {
+    const asset = (name: string) => fetch(`/api/player/asset/UI/Theme/${name}`)
+    const [script, markup, css, data] = await Promise.all([
+      asset('dialogue.js'), asset('index.html'), asset('theme.css'), fetch('/api/player/theme'),
+    ])
+    return {
+      statuses: { script: script.status, markup: markup.status, css: css.status, theme: data.status },
+      themeData: await data.json(),
+    }
+  })
+  expect(statuses).toEqual({ script: 404, markup: 404, css: 200, theme: 200 })
+  expect(themeData).toMatchObject({
     data: {
       js: expect.stringContaining('visunovia.client.startGame()'),
       html: expect.stringContaining('旧主题标题'),
