@@ -34,7 +34,7 @@ function fixture(t) {
   const projectDir = path.join(tmp, '工程')
   const templateDir = path.join(tmp, 'template')
   const outputDir = path.join(tmp, '原生 试玩版')
-  put(templateDir, 'native-template.json', { version: 6, rid: 'win-x64', packageFormat: 'VNPN4' })
+  put(templateDir, 'native-template.json', { version: 7, rid: 'win-x64', packageFormat: 'VNPN4' })
   put(templateDir, 'Visunovia.Native.exe', templateBytes())
   for (const file of ['LICENSE', 'LICENSE-PLAYER', 'licenses/Microsoft.NETCore.App/LICENSE.TXT',
     'licenses/Microsoft.NETCore.App/THIRD-PARTY-NOTICES.TXT', 'other.pdb']) put(templateDir, file, 'fake')
@@ -88,6 +88,25 @@ test('no referenced scripts means no compiler, no JIT, no private authoring file
   const second = path.join(f.tmp, 'other')
   await exportNative({ ...f, outputDir: second, loose: true })
   assert.equal(JSON.parse(fs.readFileSync(path.join(second, 'native.json'))).saveId, config.saveId)
+})
+
+test('native exports preserve only valid per-scene save aliases from the release manifest', async t => {
+  const f = fixture(t)
+  const saveAliases = { start: { before: 'b', after: 'c' } }
+  put(f.projectDir, 'manifest.json', { saveAliases, privateNotes: 'never ship' })
+  await exportNative({ ...f, loose: true })
+  const config = JSON.parse(fs.readFileSync(path.join(f.outputDir, 'game/project.json'), 'utf8'))
+  assert.deepEqual(config.saveAliases, saveAliases)
+  assert(!Object.hasOwn(config, 'privateNotes'))
+  for (const [invalid, message] of [
+    [{ unknown: { old: 'b' } }, /场景无效.*unknown/],
+    [{ start: { ' ': 'b' } }, /节点 ID/],
+    [{ start: { before: 'removed' } }, /start\/before.*目标节点 removed/],
+    [{ start: { before: 'after', after: 'b' } }, /start\/before.*目标节点 after/],
+  ]) {
+    put(f.projectDir, 'manifest.json', { saveAliases: invalid })
+    await assert.rejects(inspectNativeProject(f.projectDir), message)
+  }
 })
 
 test('window class is independent of the title, and only a requested, complete SDL3 pair is exported', async t => {
@@ -159,6 +178,9 @@ test('preflight locates incompatible media, malformed choices, unsupported event
     ['BranchNode', {}, /execTrue/],
     ['EventNode', { subType: 'playVideo' }, /playVideo/],
     ['EndNode', { eventType: 'jump_to_scene', sceneId: 'missing' }, /目标场景/],
+    ['EndNode', { eventType: 'unsupported' }, /start\/b.*unsupported/],
+    ['CharacterControlNode', { characterControls: [{ slot: '1', mode: 'rotate180' }] }, /start\/b.*rotate180/],
+    ['CharacterControlNode', { characterControlsJson: [{ slot: '2', action: 'move', toPosition: 'invalid' }] }, /start\/b.*invalid/],
     ['CustomEventNode', { vnScript: '../Outside.vnscript' }, /无效/],
     ['CustomEventNode', { vnScript: 'VNScripts/Missing.vnscript' }, /Missing/],
   ]) {
@@ -358,7 +380,7 @@ test('VNPN/4 password mode packs scenes and assets into a single game.vnpkg with
 
 test('old template versions and mismatched formats fail before publication', async t => {
   const f = fixture(t)
-  for (const [version, packageFormat] of [[1, undefined], [3, 'VNPN1'], [4, 'VNPN2'], [4, 'VNPN3'], [5, 'VNPN3'], [6, 'VNPN3'], [5, 'VNPN4']]) {
+  for (const [version, packageFormat] of [[1, undefined], [3, 'VNPN1'], [4, 'VNPN2'], [4, 'VNPN3'], [5, 'VNPN3'], [7, 'VNPN3'], [5, 'VNPN4'], [6, 'VNPN4']]) {
     put(f.templateDir, 'native-template.json', { version, rid: 'win-x64', packageFormat })
     await assert.rejects(exportNative(f), /模板不兼容/)
     assert(!fs.existsSync(f.outputDir))
@@ -372,7 +394,7 @@ test('a pre-style VNPN4 template cannot silently discard CSS geometry or UI scri
     await assert.rejects(exportNative(f), /模板不支持当前主题/)
     assert(!fs.existsSync(f.outputDir))
   }
-  put(f.templateDir, 'native-template.json', { version: 6, themeSchema: 1, rid: 'win-x64', packageFormat: 'VNPN4' })
+  put(f.templateDir, 'native-template.json', { version: 7, themeSchema: 1, rid: 'win-x64', packageFormat: 'VNPN4' })
   assert((await exportNative(f)).themed)
 })
 

@@ -384,7 +384,7 @@ export class SceneRunner {
       case NODE_TYPE.CHARACTER_CONTROL: {
         let controls = []
         try {
-          const raw = node.data?.characterControlsJson
+          const raw = node.data?.characterControlsJson ?? node.data?.characterControls
           controls = Array.isArray(raw) ? raw : JSON.parse(String(raw || '[]'))
         } catch (error) {
           await driver.log?.('error', `CharacterControlNode ${node.id} 的控制数据无法解析: ${error?.message}`)
@@ -606,10 +606,12 @@ export class SceneRunner {
 
 export function applyCharacterControls(runtime, controls) {
   const list = Array.isArray(controls) ? controls : []
+  // A pair of moves can exchange actors. Read both origins before overwriting either slot.
+  const before = new Map(runtime.characterSlots)
   for (const control of list) {
     const slot = String(control?.slot ?? '').trim()
     if (!slot) continue
-    const mode = String(control?.mode ?? 'none')
+    const mode = String(control?.mode || control?.action || 'none').trim().toLowerCase()
     if (mode === 'none') continue
     if (mode === 'hide') {
       runtime.characterSlots.delete(slot)
@@ -618,15 +620,26 @@ export function applyCharacterControls(runtime, controls) {
     const characterId = String(control?.character || control?.unmanagedCharacter || '').trim()
     if (mode === 'expression') {
       const existing = runtime.characterSlots.get(slot)
-      if (existing) existing.expression = String(control?.expression || existing.expression || '')
+      if (existing) runtime.characterSlots.set(slot, { ...existing, expression: String(control?.expression || existing.expression || '') })
       continue
     }
+    const moving = mode === 'move'
+    const previous = moving ? (characterId
+      ? [...before.values()].find(value => value.characterId === characterId)
+      : before.get(slot)) : undefined
+    if (moving && !previous && !characterId && !control.sprite) continue
+    const target = String(control?.toPosition || '').trim()
+    const position = moving && target && target !== 'none'
+      ? target
+      : String(control?.position || '').trim() || previous?.position || (target !== 'none' && target) || 'center'
+    const expression = String(control?.expression || '')
+    const id = characterId || previous?.characterId || ''
     runtime.characterSlots.set(slot, {
-      characterId,
-      displayName: characterId,
-      sprite: String(control?.sprite || ''),
-      expression: String(control?.expression || ''),
-      position: String(control?.position || control?.toPosition || 'center'),
+      characterId: id,
+      displayName: previous?.displayName || id,
+      sprite: String(control?.sprite || previous?.sprite || ''),
+      expression: previous && (!expression || expression === 'default') ? previous.expression : expression,
+      position,
       mode,
     })
   }

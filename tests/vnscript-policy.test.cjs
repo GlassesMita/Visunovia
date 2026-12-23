@@ -132,7 +132,7 @@ test('Electron and native exports both stop at an old compiler, even if the proj
   const { root, projectDir } = await fixture(t)
   const templateDir = path.join(root, 'template')
   await fs.mkdir(templateDir)
-  await fs.writeFile(path.join(templateDir, 'native-template.json'), JSON.stringify({ version: 6, rid: 'win-x64', packageFormat: 'VNPN4' }))
+  await fs.writeFile(path.join(templateDir, 'native-template.json'), JSON.stringify({ version: 7, rid: 'win-x64', packageFormat: 'VNPN4' }))
   await fs.writeFile(path.join(projectDir, 'Project.tlor'), '<project><metadata><title>Policy</title></metadata></project>')
   const scenes = path.join(projectDir, 'Scripts', 'Main')
   await fs.mkdir(scenes, { recursive: true })

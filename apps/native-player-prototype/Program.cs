@@ -231,7 +231,7 @@ internal sealed partial class Game : IDisposable
     string savedProgress = "{}";
     int selected;
     int width, height;
-    long fadeEnd, shakeEnd, delayEnd, noticeEnd;
+    long fadeEnd, shakeEnd, noticeEnd;
     float fadeMs;
     string notice = "";
     long lastTick;
@@ -299,7 +299,6 @@ internal sealed partial class Game : IDisposable
         if (Test) return;
         var ms = (long)Math.Clamp(seconds*1000,0,5000);
         if (kind == "cameraShake") shakeEnd = Environment.TickCount64 + ms;
-        else if (kind == "delay") delayEnd = Environment.TickCount64 + ms;
         else if (kind is "fadeIn" or "fadeOut")
         {
             fadeEnd = Environment.TickCount64 + ms;
@@ -347,6 +346,8 @@ internal sealed partial class Game : IDisposable
             Console.WriteLine("Persistent " + data);
         }
         if (Test) Console.WriteLine($"Step {Story.Scene}/{Story.Node} {Story.Speaker} {Story.Dialogue.Replace('\n',' ')} Choices={Story.Choices.Count} Characters={Story.Sprites.Count}");
+        // Persist the last commands before closing the scene and its script session.
+        if (Story.ReturnToMenu) ReturnToTitle();
     }
     void ResetClock()
     {
@@ -362,14 +363,17 @@ internal sealed partial class Game : IDisposable
     public void PollClock()
     {
         var now = Environment.TickCount64;
-        var elapsed = now - Math.Max(lastTick, delayEnd);
+        var elapsed = now - lastTick;
         lastTick = now;
         Tick(elapsed);
     }
     public void Tick(long elapsedMs)
     {
         if (elapsedMs <= 0 || !focused || !Playing) return;
-        if (Timing && Story.Tick(elapsedMs)) Changed();
+        if (Timing)
+        {
+            if (Story.Tick(elapsedMs)) Changed();
+        }
         else if (theme.StoryMenu) AdvancePlayback(elapsedMs);
     }
     void ResetSession()
@@ -380,7 +384,7 @@ internal sealed partial class Game : IDisposable
         theme.RefreshScriptColors();
         ResetControls();
         ResetHistory();
-        shakeEnd=delayEnd=fadeEnd=noticeEnd=0;
+        shakeEnd=fadeEnd=noticeEnd=0;
     }
     void Enter(bool load, int slot = 1)
     {
@@ -399,7 +403,7 @@ internal sealed partial class Game : IDisposable
             catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 Console.Error.WriteLine("Unreadable save: " + ex.Message);
-                Toast("此存档无法读取或与游戏不兼容");
+                Toast($"无法读取存档 {slot:00}，请尝试较早的存档");
                 return;
             }
         }
@@ -536,7 +540,7 @@ internal sealed partial class Game : IDisposable
     }
     void Next(int choice=0)
     {
-        if (AtTitle || Story.Ended || Environment.TickCount64 < delayEnd) return;
+        if (AtTitle || Story.Ended || Story.WaitingDelay) return;
         if (Story.Choices.Count>0 && !Story.IsChoiceEnabled(choice)) return;
         Story.Advance(choice);
         Changed();

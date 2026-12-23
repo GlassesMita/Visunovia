@@ -42,7 +42,8 @@ internal sealed partial class Game
 
     bool SkinAnimating => !Test && theme.Framed && !AtTitle && !SlotsOpen && !StageView.Ended &&
         (Environment.TickCount64 < actorAnimationEnd || TypingSkinText ||
-            (StageView.Choices.Count == 0 && !StageView.WaitingInput && StageView.Dialogue.Length != 0 && theme.Has("end-icon")));
+            (StageView.Choices.Count == 0 && !StageView.WaitingInput && !StageView.WaitingDelay &&
+                StageView.Dialogue.Length != 0 && theme.Has("end-icon")));
 
     bool RevealSkinText()
     {
@@ -70,7 +71,7 @@ internal sealed partial class Game
 
         long now = typingStarted = Environment.TickCount64;
         instant |= Test;
-        letterStarts = instant || letterDelay == 0 || StageView.Choices.Count != 0 || StageView.WaitingInput
+        letterStarts = instant || letterDelay == 0 || StageView.Choices.Count != 0 || StageView.WaitingInput || StageView.WaitingDelay
             ? [] : StringInfo.ParseCombiningCharacters(StageView.Dialogue);
 
         // Match entrances by slot and image, so only a changed pose or position
@@ -237,7 +238,7 @@ internal sealed partial class Game
             var ink=theme.Color("text",0xebcaa2);
             var end=graphics.DialogueText(text,count,ox+tx*scale,oy+ty*scale,tw*scale,th*scale,
                 (line.Font??45*u)*scale,ink.Rgb,ink.Alpha*line.Opacity,line,scale);
-            if (!OverlayOpen && count == text.Length && !StageView.WaitingInput && StageView.Choices.Count == 0)
+            if (!OverlayOpen && count == text.Length && !StageView.WaitingInput && !StageView.WaitingDelay && StageView.Choices.Count == 0)
             {
                 var icon=theme.Style("advance");
                 float rise=Test ? 0 : (1-MathF.Cos(Environment.TickCount64%1500*MathF.Tau/1500))*.5f;

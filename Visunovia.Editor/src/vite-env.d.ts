@@ -13,7 +13,7 @@ declare global {
   interface Window {
     PIXI: typeof PIXI
     visunoviaDesktop?: {
-      platform?: 'electron'
+      platform?: string
       request<T = unknown>(request: { method: string; url: string; data?: unknown; params?: unknown; headers?: Record<string, string>; timeout?: number }): Promise<{ status: number; data: T }>
       getBackendBaseUrl(): Promise<string>
       copyMcpToken?(): Promise<boolean>

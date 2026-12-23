@@ -36,7 +36,7 @@ async function findTemplate(directory, theme) {
     const marker = await fileAt(dir, 'native-template.json', true)
     if (!marker) continue
     const manifest = JSON.parse(await fs.readFile(marker, 'utf8'))
-    if (manifest.version !== 6 || manifest.packageFormat !== 'VNPN4' || manifest.rid !== rid)
+    if (manifest.version !== 7 || manifest.packageFormat !== 'VNPN4' || manifest.rid !== rid)
       throw new Error('原生播放器模板不兼容，请重新构建 Windows x64 模板。')
     if ((theme?.skins || theme?.fontFile || theme?.scriptBridge || theme?.styles) && manifest.themeSchema !== 1)
       throw new Error('原生播放器模板不支持当前主题，请重新构建 Windows x64 模板。')
@@ -199,7 +199,7 @@ async function exportNative(options) {
     const themeSchema = split && project.themeEntries.length ? 1 : undefined
     const entries = [{ relative: 'project.json', data: JSON.stringify({
       title: title || project.entry, entryScene: project.entry, cover, windowClass: className,
-      themeSchema, theme: themeSchema ? undefined : project.theme,
+      themeSchema, theme: themeSchema ? undefined : project.theme, saveAliases: project.saveAliases,
     }) }]
     if (themeSchema) entries.push({ relative: 'Theme/Stage.json', data: JSON.stringify(project.theme) })
     entries.push(...project.themeEntries)

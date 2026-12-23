@@ -45,7 +45,7 @@ internal static class Check
         }
         for (int route=0;route<rounds;route++)
         {
-            if (route>0)
+            if (route>0 && !g.AtTitle)
             {
                 g.MemoryBefore("end", "");
                 Window.Key(13);
@@ -64,9 +64,25 @@ internal static class Check
             int steps=0, selections=0;
             var visited = new HashSet<string>();
             bool scriptLine=false;
-            while (!s.Ended)
+            while (!g.AtTitle && !s.Ended)
             {
                 Require(++steps<400, "loop guard " + s.Node);
+                if (s.WaitingDelay)
+                {
+                    g.Draw();
+                    var before = s.Save();
+                    if (!g.AutoPlaying && !g.FastForward)
+                    {
+                        Window.Key(13);
+                        Window.Key('S');
+                        Require(g.SlotsOpen, "delay allows saving");
+                        g.Tick(s.RemainingMs);
+                        Window.Key(27);
+                        Require(!g.SlotsOpen && s.Save()==before, "input and save menu cannot consume a delay");
+                    }
+                    g.Tick(s.RemainingMs);
+                    continue;
+                }
                 visited.Add(s.Node);
                 seen.Add(s.Scene);
                 bool hasSprites=s.Sprites.Count!=0;
@@ -128,7 +144,13 @@ internal static class Check
                         g.MemoryPoint("script");
                         if (route==0) CheckSave(g);
                     }
-                    if (route==0 && s.Node=="d_final") g.Snapshot("sunset");
+                    if (s.Node=="d_final")
+                    {
+                        // Returning directly to the title closes the scene and clears local variables.
+                        if (mode is "sample" or "scripted")
+                            Require(s.ExportVariables().Contains("\"custom_event_ran\":1"),"custom event");
+                        if (route==0) g.Snapshot("sunset");
+                    }
                     if (g.EnhancedMenu && mode=="sample" && route==0 && s.Node=="d1")
                     {
                         CheckStoryMenu(g);
@@ -157,7 +179,12 @@ internal static class Check
             {
                 Require(visited.Contains(route==0?"d_lib":"d_food") && visited.Contains("d_yes"),"sample branches");
                 Require(visited.Contains("input") && visited.Contains("d_final"),"input + next scene");
-                Require(s.ExportVariables().Contains("\"custom_event_ran\":1"),"custom event");
+            }
+            if (g.AtTitle)
+            {
+                Require(s.Scene=="" && s.Node=="" && s.Sprites.Count==0 && s.Background=="" && !s.WaitingDelay,
+                    "return_to_menu releases the active scene");
+                Console.WriteLine("Returned directly to title");
             }
             if (g.Scripted) Require(scriptLine && g.Invocations==route+1,"exactly one OnEvent per route");
             else Require(g.Invocations==0,"no script calls");
@@ -169,7 +196,7 @@ internal static class Check
         Require(actors,"no character artwork");
         Require(g.AudioCount>0,"no decoded audio");
         g.Snapshot("end");
-        if (g.Memory != null)
+        if (g.Memory != null && !g.AtTitle)
         {
             g.MemoryBefore("end", "");
             Window.Key(13);
@@ -196,6 +223,7 @@ internal static class Check
             {
                 g.Draw();
                 g.ObservePlayerMemory();
+                if (g.Story.WaitingDelay) { g.Tick(g.Story.RemainingMs); continue; }
                 if (g.Story.Speaker == "夜行记录") break;
                 if (g.Story.Choices.Count > 0)
                 {

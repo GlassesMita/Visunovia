@@ -18,9 +18,10 @@ public sealed partial class Story
     readonly string root, entry;
     readonly Dictionary<string, string> translations = new();
     readonly Dictionary<string, JsonNode> characters = new();
-    readonly Dictionary<string, JsonNode> nodes = new();
-    readonly Dictionary<(string Node, string Port), string> exits = new();
-    readonly Dictionary<string, string> labels = new();
+    readonly JsonObject? saveAliases;
+    Dictionary<string, JsonNode> nodes = new();
+    Dictionary<(string Node, string Port), string> exits = new();
+    Dictionary<string, string> labels = new();
     readonly List<string> choices = new();
     // A hidden option leaves a gap in the graph's one-based port numbers.
     readonly List<(int Number, bool Enabled)> options = new();
@@ -47,7 +48,10 @@ public sealed partial class Story
     public string Sprite => sprites.Count == 0 ? "" : sprites[0].Path;
     public IReadOnlyList<SpriteView> Sprites { get; }
     public bool Ended { get; private set; }
+    public bool ReturnToMenu => Ended && nodes.TryGetValue(Node, out var current) &&
+        Str(current["type"]) == "EndNode" && Str(current["data"]?["eventType"]) == "return_to_menu";
     public bool WaitingInput { get; private set; }
+    public bool WaitingDelay { get; private set; }
     public IReadOnlyList<string> Choices { get; }
     public int DefaultChoice { get; private set; } = -1;
     public long TimeoutMs { get; private set; }
@@ -99,6 +103,7 @@ public sealed partial class Story
         StreamAsset = streamAsset;
         exists = contains ?? File.Exists;
         var project = Read(Local("project.json"));
+        saveAliases = project["saveAliases"]?.AsObject();
         cover = project["cover"]?.GetValue<string>();
         Title = Str(project["title"], Path.GetFileName(root));
         WindowClass = Str(project["windowClass"]);
@@ -250,7 +255,10 @@ public sealed partial class Story
         Ended = false;
     }
 
-    void OpenScene(string id)
+    sealed record SceneGraph(string Start, Dictionary<string, JsonNode> Nodes,
+        Dictionary<(string Node, string Port), string> Exits, Dictionary<string, string> Labels);
+
+    void OpenScene(string id, SceneGraph? prepared = null)
     {
         if (Scene.Length != 0)
         {
@@ -259,9 +267,17 @@ public sealed partial class Story
             ReleaseGraph();
             SceneTransition?.Invoke(previous, id, true);
         }
-        var graph = Read(Local("Scripts/Main/" + id + ".lor"));
+        (Node, nodes, exits, labels) = prepared ?? ReadScene(id);
         Scene = id;
-        Node = "";
+    }
+
+    SceneGraph ReadScene(string id)
+    {
+        var graph = Read(Local("Scripts/Main/" + id + ".lor"));
+        var nodes = new Dictionary<string, JsonNode>();
+        var exits = new Dictionary<(string Node, string Port), string>();
+        var labels = new Dictionary<string, string>();
+        string start = "";
         foreach (var item in graph["nodes"]!.AsArray().OfType<JsonObject>())
         {
             string name = Str(item["id"] ?? item["uuid"], $"{id}-node-{nodes.Count + 1}");
@@ -271,7 +287,7 @@ public sealed partial class Story
             var data = item["data"]!.AsObject();
             if (Str(item["subType"]).Length > 0) data["subType"] = Str(item["subType"]);
             nodes.Add(name, item);
-            if (type == "StartNode" && Node == "") Node = name;
+            if (type == "StartNode" && start == "") start = name;
             if (type == "LabelNode") labels[Str(data["labelName"] ?? data["label"] ?? data["name"]).Trim()] = name;
         }
         static string Endpoint(JsonNode? n) => n is JsonObject p ? Str(p["nodeId"] ?? p["id"]) : Str(n);
@@ -286,7 +302,8 @@ public sealed partial class Story
             string port = from is JsonObject p ? Str(p["port"] ?? p["name"], "execOut") : "execOut";
             exits.TryAdd((origin, port.ToLowerInvariant()), target);
         }
-        if (Node.Length == 0) throw new InvalidDataException($"Scene {id} has no StartNode");
+        if (start.Length == 0) throw new InvalidDataException($"Scene {id} has no StartNode");
+        return new(start, nodes, exits, labels);
     }
 
     string Next(string port = "execOut")
@@ -345,13 +362,18 @@ public sealed partial class Story
             RemainingMs -= elapsedMs;
             return false;
         }
-        Advance(DefaultChoice);
+        if (WaitingDelay)
+        {
+            Node = Next();
+            Run();
+        }
+        else Advance(DefaultChoice);
         return true;
     }
 
     public void Advance(int choice = 0, string input = "")
     {
-        if (Ended || (options.Count != 0 && !IsChoiceEnabled(choice))) return;
+        if (Ended || WaitingDelay || (options.Count != 0 && !IsChoiceEnabled(choice))) return;
         if (ReadCommands()) return;
         Node = Next(options.Count == 0 ? "execOut" : "execOut_" + ChoiceNumber(choice));
         Run();
@@ -360,6 +382,7 @@ public sealed partial class Story
     void ResetInteraction()
     {
         WaitingInput = false;
+        WaitingDelay = false;
         choices.Clear();
         options.Clear();
         DefaultChoice = -1;
@@ -376,8 +399,24 @@ public sealed partial class Story
         }
         else ShowChoices(data);
 
-        var milliseconds = Math.Max(0, Number(data["timeoutSeconds"])) * 1000;
-        TimeoutMs = RemainingMs = milliseconds >= long.MaxValue ? long.MaxValue : (long)Math.Ceiling(milliseconds);
+        SetTimeout(Number(data["timeoutSeconds"]));
+    }
+
+    void SetTimeout(double seconds)
+    {
+        var milliseconds = Math.Max(0, seconds) * 1000;
+        // A whole millisecond such as 8.037 s can land one ULP above its integer.
+        // Preserve the round-up rule for fractional milliseconds without adding a spurious tick.
+        TimeoutMs = RemainingMs = milliseconds >= long.MaxValue
+            ? long.MaxValue : (long)Math.Ceiling(Math.BitDecrement(milliseconds));
+    }
+
+    void BeginDelay(JsonObject data)
+    {
+        // Core uses one second for a missing, invalid or zero duration. A negative wait is immediate.
+        double seconds = Number(data["duration"]);
+        SetTimeout(seconds == 0 ? 1 : seconds);
+        WaitingDelay = RemainingMs > 0;
     }
 
     void Run()
@@ -393,9 +432,11 @@ public sealed partial class Story
                 case "StartNode": case "LabelNode": case "ResourceNode": break;
                 case "EventNode": HandleEvent(d); break;
                 case "CharacterControlNode":
-                    var raw = d["characterControlsJson"];
+                    var raw = d["characterControlsJson"] ?? d["characterControls"];
                     var controls = raw as JsonArray ?? JsonNode.Parse(Str(raw, "[]"))!.AsArray();
-                    foreach (var change in controls.OfType<JsonObject>()) UpdateCharacter(change);
+                    // Each move reads the same pre-batch stage, even when two actors exchange slots.
+                    var before = slots.DeepClone().AsObject();
+                    foreach (var change in controls.OfType<JsonObject>()) UpdateCharacter(change, before);
                     RefreshSprites();
                     break;
                 case "DialogueNode":
@@ -434,7 +475,10 @@ public sealed partial class Story
                             Node = Str(callStack[callStack.Count - 1]);
                             callStack.RemoveAt(callStack.Count - 1);
                             continue;
-                        case "delay": VisualEffect("delay", Number(d["duration"], 1)); break;
+                        case "delay":
+                            BeginDelay(d);
+                            if (WaitingDelay) return;
+                            break;
                         case "conditional":
                             try { port = Compare(Get(Str(d["variable"])), Str(d["operator"], "=="), d["compareValue"] ?? "") ? "execTrue" : "execFalse"; }
                             catch (InvalidDataException error)
@@ -583,10 +627,14 @@ public sealed partial class Story
         }
     }
 
-    void UpdateCharacter(JsonObject change)
+    void UpdateCharacter(JsonObject change, JsonObject before)
     {
-        string key = Str(change["slot"]);
-        switch (Str(change["mode"]))
+        string key = Str(change["slot"]).Trim();
+        if (key.Length == 0) return;
+        string mode = Str(change["mode"]);
+        if (mode.Length == 0) mode = Str(change["action"]);
+        mode = mode.Trim().ToLowerInvariant();
+        switch (mode)
         {
             case "none": case "": return;
             case "hide": slots.Remove(key); return;
@@ -595,9 +643,34 @@ public sealed partial class Story
                     current["sprite"] = ResolveSprite(Str(current["id"]), Str(change["expression"]), Str(current["sprite"]));
                 return;
         }
-        var id = Str(change["character"]);
-        if (id.Length == 0) id = Str(change["unmanagedCharacter"]);
-        Show(key, id, Str(change["expression"]), Str(change["sprite"]), Str(change["position"], Str(change["toPosition"], "center")));
+        var id = Str(change["character"]).Trim();
+        if (id.Length == 0) id = Str(change["unmanagedCharacter"]).Trim();
+        string target = Str(change["toPosition"]).Trim();
+        if (target == "none") target = "";
+        string position = Str(change["position"]).Trim();
+        string sprite = Str(change["sprite"]);
+        string expression = Str(change["expression"]);
+        if (mode == "move")
+        {
+            var previous = id.Length == 0 ? before[key] :
+                before.FirstOrDefault(pair => Str(pair.Value?["id"]) == id).Value;
+            if (previous == null && id.Length == 0 && sprite.Length == 0) return;
+            if (target.Length != 0) position = target;
+            if (position.Length == 0) position = Str(previous?["position"]);
+            if (id.Length == 0) id = Str(previous?["id"]);
+            if (sprite.Length == 0 && previous != null && expression is "" or "default")
+            {
+                // Keep the currently displayed expression, including a restored save's sprite.
+                var moved = previous.DeepClone().AsObject();
+                moved["position"] = position.Length > 0 ? position : "center";
+                moved.Remove("transition");
+                moved.Remove("duration");
+                slots[key] = moved;
+                Sound(Str(change["sfx"]));
+                return;
+            }
+        }
+        Show(key, id, expression, sprite, position.Length > 0 ? position : target.Length > 0 ? target : "center");
         Sound(Str(change["sfx"]));
     }
 
@@ -739,16 +812,43 @@ public sealed partial class Story
     {
         var save = JsonNode.Parse(data)?.AsObject() ?? throw new InvalidDataException("Invalid save data");
         if (Number(save["version"]) != 1 || Str(save["title"]) != Title) throw new InvalidDataException("Incompatible save");
+        // Resolve the whole continuation against one snapshot before releasing the active graph.
+        var scene = Str(save["scene"]);
+        var graph = ReadScene(scene);
+        var aliases = saveAliases?[scene] as JsonObject;
+        string Resolve(JsonNode? value)
+        {
+            if (value is not JsonValue id || !id.TryGetValue<string>(out var old) || string.IsNullOrWhiteSpace(old))
+                throw new InvalidDataException("Invalid saved node in " + scene);
+            if (graph.Nodes.ContainsKey(old)) return old;
+            if (aliases?[old] is JsonValue alias && alias.TryGetValue<string>(out var target) && graph.Nodes.ContainsKey(target))
+                return target;
+            throw new InvalidDataException($"Missing saved node {scene}/{old}");
+        }
+        var active = Resolve(save["node"]);
+        var current = graph.Nodes[active];
+        string type = Str(current["type"]);
+        var properties = current["data"]!.AsObject();
+        bool delay = type == "LogicNode" && Str(properties["subType"]) == "delay";
+        if (delay && Number(properties["duration"]) < 0)
+            throw new InvalidDataException("The saved delay no longer has a duration");
+        if (save["stack"] is not JsonArray stack || stack.Count > 64)
+            throw new InvalidDataException("Invalid saved call stack");
+        for (int i = 0; i < stack.Count; i++) stack[i] = Resolve(stack[i]);
+        var queue = ScriptCommands.ReadQueue(save["commands"] as JsonArray ?? throw new InvalidDataException("Missing saved commands"));
+        if (queue.Count > 0 && type != "CustomEventNode")
+            throw new InvalidDataException("Saved commands require a script node");
+        if (save["variables"] is not JsonObject savedVariables || save["slots"] is not JsonObject savedSlots)
+            throw new InvalidDataException("Invalid saved state");
+        OpenScene(scene, graph);
         uiAction = "";
-        OpenScene(Str(save["scene"]));
-        Node = Str(save["node"]);
-        if (!nodes.TryGetValue(Node, out var current)) throw new InvalidDataException("Missing saved node " + Node);
-        variables = save["variables"]!.AsObject();
+        Node = active;
+        variables = savedVariables;
         randomState = (uint)Number(save["randomState"]);
-        slots = save["slots"]!.AsObject();
-        commands = ScriptCommands.ReadQueue(save["commands"] as JsonArray ?? throw new InvalidDataException("Missing saved commands"));
+        slots = savedSlots;
+        commands = queue;
         nextCommand = 0;
-        callStack = save["stack"]!.AsArray();
+        callStack = stack;
         Speaker = Str(save["speaker"]);
         Dialogue = Str(save["text"]);
         Ended = IsTrue(save["ended"]);
@@ -756,10 +856,10 @@ public sealed partial class Story
         Location = Str(save["location"]);
         RefreshSprites();
         ResetInteraction();
-        string type = Str(current["type"]);
-        if (!Ended && type is ("ChoiceNode" or "InputNode"))
+        if (!Ended)
         {
-            BeginInteraction(current["data"] as JsonObject ?? new JsonObject(), type == "InputNode");
+            if (type is "ChoiceNode" or "InputNode") BeginInteraction(properties, type == "InputNode");
+            else if (delay) BeginDelay(properties);
             // Earlier v1 saves have no remainingMs, so they start with the author's full timeout.
             if (TimeoutMs > 0 && save["remainingMs"] is JsonValue duration && duration.TryGetValue<long>(out var ms))
                 RemainingMs = Math.Clamp(ms, 1, TimeoutMs);

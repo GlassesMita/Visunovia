@@ -359,7 +359,7 @@ function restoreNodePropertiesSync(
   }
 
   Object.entries(normalizedProperties).forEach(([propName, propValue]) => {
-    if (propName === 'subType') return
+    if (propName === 'subType' || propName === 'speakerCharacterId') return
     const iface = (node.inputs as any)[propName]
     if (iface && propValue !== undefined) {
       try {
@@ -369,6 +369,10 @@ function restoreNodePropertiesSync(
       }
     }
   })
+  // 先恢复槽位和外部角色名，再恢复动态绑定，避免依赖 .lor 的字段顺序。
+  if (normalizedType === 'DialogueNode') {
+    setInterfaceValue(node.inputs.speakerCharacterId, normalizedProperties.speakerCharacterId)
+  }
 }
 
 export interface DeserializeStats {

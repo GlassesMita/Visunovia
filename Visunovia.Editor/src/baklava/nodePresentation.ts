@@ -313,6 +313,7 @@ export function getFieldLevel(node: any, key: string, intf: any): FieldLevel {
 
   switch (type) {
     case 'DialogueNode':
+      if (key === 'speakerCharacterId') return 'hidden'
       if (key === 'speakerSlot' || key === 'speakerEmotion' || key === 'text') return 'primary'
       if (key === 'voiceCount') return 'advanced'
       if (/^voice[1-5]$/.test(key)) {

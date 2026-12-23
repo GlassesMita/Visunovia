@@ -78,9 +78,16 @@ export interface CharacterMotionSnapshot {
   transform: CharacterTransform
 }
 
+export interface ScriptCommand {
+  kind: string
+  args: unknown[]
+}
+
 export interface PlayerSnapshot {
   sceneId: string
   nodeId?: string | null
+  delayRemainingMs?: number
+  pendingCommands?: ScriptCommand[]
   runtime?: Record<string, any>
   media?: {
     bgm?: MediaTrackSnapshot

@@ -66,6 +66,7 @@ try {
     if ($LASTEXITCODE -ne 0) { throw 'NativeAOT publish failed' }
     $pins['Visunovia.Native.exe'] = (Get-FileHash -LiteralPath (Join-Path $work 'publish/Visunovia.Native.exe') -Algorithm SHA256).Hash
     $pins['themeSchema'] = 1
+    $pins['templateVersion'] = 7
     $pins | ConvertTo-Json -Compress | Set-Content -LiteralPath (Join-Path $work 'publish/module-build.json') -Encoding Ascii
 } finally {
     $env:PATH = $oldPath

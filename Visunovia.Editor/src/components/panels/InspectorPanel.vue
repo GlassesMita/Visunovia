@@ -869,7 +869,7 @@ function normalizeCharacterControlEntry(value: any, fallbackSlot: string): Chara
     expression: String(value?.expression || 'default'),
     fromPosition: String(value?.fromPosition || ''),
     toPosition: String(value?.toPosition || 'none'),
-    position: String(value?.position || 'center'),
+    position: String(value?.position || (mode === 'move' ? '' : 'center')),
     animation: String(value?.animation || 'fade'),
     easing: String(value?.easing || 'easeOutCubic'),
     duration: Number(value?.duration ?? 0.3) || 0.3,
@@ -1180,6 +1180,8 @@ function getPropertyValue(name: string): any {
 
 const dialoguePreviewSpeaker = computed(() => {
   const slot = String(getPropertyValue('speakerSlot') || '')
+  const actor = getPropertyValue('speakerCharacterId')
+  if (actor) return String(actor)
   if (!slot) return ''
   if (slot === 'all') return '全员'
   if (slot === '6') return String(getPropertyValue('unmanagedCharacter') || '旁白')
@@ -1311,12 +1313,16 @@ function normalizeNumberProperty(name: string, value: number) {
 
 function updateProperty(name: string, value: any) {
   if (!selectedNode.value) return
+  // 独立检查器只有场景快照，回传整个节点时也要移除已经解除的动态绑定。
+  const unbindActor = selectedNode.value.type === 'DialogueNode'
+    && (name === 'speakerSlot' || name === 'unmanagedCharacter') && getPropertyValue(name) !== value
   if (name === 'speakerSlot' && value !== '6') {
     updateProperty('unmanagedCharacter', '')
   }
   
   // 更新本地数据引用（用于响应式显示）
   if (selectedNode.value.data) {
+    if (unbindActor) delete selectedNode.value.data.speakerCharacterId
     selectedNode.value.data[name] = value
   }
 
@@ -1335,6 +1341,7 @@ function updateProperty(name: string, value: any) {
       ...(editorNode.data || {}),
       [name]: value,
     }
+    if (unbindActor) delete editorNode.data.speakerCharacterId
   }
   
   // 同步到 store（标记为已修改），并在输入停止后把「变更后的状态」压入撤销栈。

@@ -1286,6 +1286,7 @@ module.exports = {
   packProject,
   loadPackage,
   buildManifest,
+  normalizeSaveAliases,
   scanSceneIds,
   normalizeEntryPath,
   // P0-6a：供测试直接验证入口白名单与 fail-closed 扫描

@@ -63,7 +63,7 @@ const messages = {
   skipUnread: ['允许跳过未读对白', 'Allow skipping unread dialogue', '未読の台詞をスキップ', '允許跳過未讀對白'],
   selfVoicing: ['朗读对白与界面', 'Read dialogue and controls aloud', '台詞と操作を読み上げる', '朗讀對白與介面'],
   languageFailed: ['无法切换语言。', 'Could not change language.', '言語を変更できませんでした。', '無法切換語言。'],
-  savePositionMissing: ['这个存档的位置在当前版本中不可用。', 'This save position is unavailable in the current version.', 'このセーブ位置は現在のバージョンでは利用できません。', '這個存檔的位置在目前版本中無法使用。'],
+  savePositionMissing: ['无法恢复场景「{scene}」中的存档位置。请读取较早的存档。', 'Could not restore your position in “{scene}”. Try an earlier save.', 'シーン「{scene}」の位置を復元できません。以前のセーブをお試しください。', '無法恢復場景「{scene}」中的存檔位置。請讀取較早的存檔。'],
   loadFailed: ['读档失败：{reason}', 'Could not load the save. {reason}', 'セーブを読み込めません。{reason}', '讀檔失敗：{reason}'],
   saveFailed: ['存档失败：{reason}', 'Could not save. {reason}', 'セーブできません。{reason}', '存檔失敗：{reason}'],
 } satisfies Record<string, [string, string, string, string]>

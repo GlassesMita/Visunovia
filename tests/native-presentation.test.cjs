@@ -125,6 +125,31 @@ test('VNPN/4 checks the signature at open and unused asset chunks only when acce
     assert.match(missing.log, /配套的 game\.vnpkg/)
   })
 
+test('Win32 pauses a delay for the save menu and returns directly to the title on both routes', { skip: !available }, async t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'Visunovia-Menu-'))
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true, maxRetries: 3 }))
+  const projectDir = path.join(tmp, 'project')
+  execFileSync(process.execPath, [path.resolve(__dirname, '../scripts/make-sample-project.cjs'), projectDir], { windowsHide: true })
+  const file = path.join(projectDir, 'Scripts/Main/second.lor')
+  const graph = JSON.parse(fs.readFileSync(file))
+  graph.nodes.find(n => n.id === 'end2').data.eventType = 'return_to_menu'
+  graph.nodes.push({ id: 'pause', type: 'LogicNode', data: { subType: 'delay', duration: 2 } })
+  graph.connections.find(edge => edge.to.nodeId === 'end2').to.nodeId = 'pause'
+  graph.connections.push({ from: { nodeId: 'pause', port: 'execOut' }, to: { nodeId: 'end2', port: 'execIn' } })
+  fs.writeFileSync(file, JSON.stringify(graph))
+  const outputDir = path.join(tmp, 'player'), out = path.join(tmp, 'out')
+  const game = await exportNative({ projectDir, templateDir, outputDir, loose: true })
+  const result = spawnSync(game.executablePath, ['--test', 'sample', out], {
+    env: { ...process.env, VISUNOVIA_RENDERER: 'win32' }, cwd: outputDir, windowsHide: true, timeout: 60000,
+  })
+  assert.ifError(result.error)
+  const log = fs.readFileSync(path.join(out, 'run.log'), 'utf8')
+  assert.equal(result.status, 0, log.slice(-1200))
+  assert.equal(log.match(/Step second\/pause /g)?.length, 2)
+  assert.equal(log.match(/Returned directly to title/g)?.length, 2)
+  assert.match(log, /PASS sample routes=2 /)
+})
+
 // The native --test runner uses a real hidden HWND and clicks the start button.
 // A right-aligned menu catches regressions to the old hardcoded click position.
 test('NativeAOT renders the layout, theme and class through the selected presenter', { skip: !available }, async t => {

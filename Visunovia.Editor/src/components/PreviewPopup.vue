@@ -171,7 +171,7 @@
 
 <script setup lang="ts">
 import { Keyboard, Mouse, Play, X } from 'lucide-vue-next'
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, toRaw, watch } from 'vue'
 import DOMPurify from 'dompurify'
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
 import { useCharacterStore } from '@/stores/useCharacterStore'
@@ -179,7 +179,7 @@ import { useExpressionStore } from '@/stores/useExpressionStore'
 import { resolveAssetUrl } from '@/utils/assetPaths'
 import { localizationApi, sceneGraphApi } from '@/api'
 import { getProjectTheme } from '@/api/projectApi'
-import { GameRuntime, normalizeSceneGraph, resolveCharacterSprite, SceneRunner } from '@core'
+import { applyCharacterControls, GameRuntime, normalizeSceneGraph, resolveCharacterSprite, SceneRunner } from '@core'
 import { ModPlayer } from '@/runtime/modPlayer'
 import { parseCustomEventScript, type CustomEventCommand } from '@/runtime/customEventScript'
 import { getCurrentLanguage } from '@/services/translationService'
@@ -551,6 +551,13 @@ function stopPlayback() {
   finishMovie()
 }
 
+function clearStageCharacters() {
+  previewRuntime.characterSlots.clear()
+  characterSlots.value = {}
+  characterMotions.value = {}
+  clearExpressions()
+}
+
 function resetPlaybackState() {
   stopPlayback()
   previewRuntime.reset()
@@ -565,9 +572,7 @@ function resetPlaybackState() {
   statusMessage.value = ''
   previewEnded.value = false
   choices.value = []
-  characterSlots.value = {}
-  characterMotions.value = {}
-  clearExpressions()
+  clearStageCharacters()
   fadeScreenOverlay.value = { active: false, color: '#000000', opacity: 0 }
   cameraShakeActive.value = false
   resourceTraceByUrl.value = {}
@@ -651,7 +656,10 @@ async function runPreview(graph: ReturnType<typeof normalizeSceneGraph>, generat
             if (/\.vnscript$/i.test(scriptRef)) throw new Error('此事件使用 C#。请从「文件 → 用正式播放器预览」运行。')
             return processCustomEventNode(getNode(), signal)
           },
-          applyCharacterControls: () => processCharacterControlNode(getNode()),
+          applyCharacterControls: (controls: unknown[]) => {
+            const node = getNode()
+            applyPreviewControls(controls?.length ? controls : parseCharacterControlEntries(node.data), node)
+          },
           preload: () => processResourceNode(getNode()),
           delay: (seconds: number) => waitForPreview(Math.max(0, seconds * 1000), signal),
           log: (level: string, message: string) => {
@@ -674,6 +682,7 @@ async function runPreview(graph: ReturnType<typeof normalizeSceneGraph>, generat
       const nextGraph = response.data?.data
       if (!Array.isArray(nextGraph?.nodes) || !nextGraph.nodes.length) throw new Error(`场景 ${outcome.sceneId} 没有节点数据`)
       graph = normalizeSceneGraph(nextGraph, outcome.sceneId)
+      clearStageCharacters()
       startNodeId = outcome.nodeId ?? undefined
     }
     if (generation === playbackGeneration) throw new Error('场景跳转次数超出预览上限')
@@ -714,12 +723,16 @@ function waitForChoice(
 }
 
 function renderDialogueNode(node: PreviewNode, entry: { speaker: string; text: string; speakerSlot?: string; emotion?: string }) {
-  applyCharacterControls(node)
+  applyPreviewControls(getCharacterControlsForDialogue(node), node)
   const slot = entry.speakerSlot && characterSlots.value[entry.speakerSlot]
   if (slot && entry.emotion) {
     const profile = characterStore.characters.find(character => character.id === slot.character)
     const sprite = resolveCharacterSprite(profile, entry.emotion)
-    if (sprite) setCharacterSlot(slot.slot, { ...slot, sprite }, node)
+    if (sprite) {
+      const actor = previewRuntime.characterSlots.get(slot.slot)
+      if (actor) actor.sprite = sprite
+      setCharacterSlot(slot.slot, { ...slot, sprite }, node)
+    }
   }
   playDialogueVoices(node)
   choices.value = []
@@ -730,10 +743,6 @@ function renderDialogueNode(node: PreviewNode, entry: { speaker: string; text: s
   speakerAffiliation.value = speakerInfo.affiliation
   startTypewriter(entry.text)
   dialogueVisible.value = true
-}
-
-function processCharacterControlNode(node: PreviewNode) {
-  applyCharacterControlEntries(node.data, node)
 }
 
 function startTypewriter(text: string) {
@@ -852,19 +861,32 @@ async function processEventNode(node: PreviewNode, signal: AbortSignal) {
     finishMovie()
   } else if (subType === 'showCharacter') {
     const character = String(node.data.characterId || '')
-    const slot = visibleCharacters.value.find(slot => slot.character === character)?.slot
-      || ['1', '2', '3', '4', '5'].find(id => !characterSlots.value[id]) || '5'
+    const slots = previewRuntime.characterSlots
+    const slot = Array.from(slots).find(([, actor]) => actor.characterId === character)?.[0]
+      || ['1', '2', '3', '4', '5'].find(id => !slots.has(id)) || '5'
     const profile = characterStore.characters.find(entry => entry.id === character)
+    const sprite = resourcePath.value || resolveCharacterSprite(profile, node.data.expression)
+    const position = String(node.data.position || 'center')
+    if (slots.get(slot)?.characterId !== character) delete characterMotions.value[slot]
+    slots.set(slot, {
+      characterId: character, displayName: profile?.displayId || character, sprite,
+      expression: String(node.data.expression || ''), position, mode: 'show',
+    })
     setCharacterSlot(slot, {
       character,
-      sprite: resourcePath.value || resolveCharacterSprite(profile, node.data.expression),
-      position: String(node.data.position || 'center'),
+      sprite,
+      position,
       animation: String(node.data.transition || 'none'),
       easing: 'easeOutCubic',
       duration: Math.max(0, Number(node.data.duration) || 300) / 1000,
     }, node)
   } else if (subType === 'hideCharacter') {
     const characterId = String(node.data.characterId || '')
+    for (const [slot, actor] of previewRuntime.characterSlots) {
+      if (actor.characterId !== characterId) continue
+      previewRuntime.characterSlots.delete(slot)
+      delete characterMotions.value[slot]
+    }
     characterSlots.value = Object.fromEntries(Object.entries(characterSlots.value).filter(([, slot]) => slot.character !== characterId))
   } else if (subType === 'fadeScreen') {
     const fadeType = String(node.data.fadeType || 'out').trim().toLowerCase()
@@ -1225,15 +1247,6 @@ function normalizeEventSubType(value: unknown) {
   return aliases[eventType] || eventType
 }
 
-function applyCharacterControls(dialogueNode: PreviewNode) {
-  const controls = getCharacterControlsForDialogue(dialogueNode)
-  const nextSlots = { ...characterSlots.value }
-
-  controls.forEach((control: any) => applyCharacterControlEntries(control, dialogueNode, nextSlots))
-
-  characterSlots.value = nextSlots
-}
-
 function parseCharacterControlEntries(control: any) {
   const rawControls = control?.characterControls ?? control?.characterControlsJson
   if (Array.isArray(rawControls)) return rawControls
@@ -1249,16 +1262,34 @@ function parseCharacterControlEntries(control: any) {
   return [control]
 }
 
-function applyCharacterControlEntries(control: any, sourceNode?: PreviewNode, targetSlots?: Record<string, CharacterSlotState>) {
-  parseCharacterControlEntries(control)
-    .map((entry: any) => ({ ...entry, action: entry.action || entry.mode || 'none' }))
-    .filter((entry: any) => String(entry.action || entry.mode || 'none').toLowerCase() !== 'none')
-    .forEach((entry: any) => applyCharacterControlData(entry, sourceNode, targetSlots))
+function applyPreviewControls(controls: unknown[], node: PreviewNode) {
+  const entries = controls.flatMap(parseCharacterControlEntries).map((control: any) => {
+    const action = String(control?.action || control?.mode || 'none').toLowerCase()
+    return { ...control, slot: String(control?.slot || '1'), action, mode: action }
+  }).filter(control => control.action !== 'none')
+  if (!entries.length) return
+
+  // 一次提交整批变更，再从运行时投影到预览；音效、气泡等只在投影时触发一次。
+  applyCharacterControls(previewRuntime, entries)
+  const nextSlots = { ...characterSlots.value }
+  for (const entry of entries) {
+    applyCharacterControlData(entry, node, nextSlots)
+    const motion = characterMotions.value[entry.slot]
+    if (motion && previewRuntime.characterSlots.get(entry.slot)?.characterId !== motion.characterId) {
+      delete characterMotions.value[entry.slot]
+    }
+  }
+  characterSlots.value = nextSlots
 }
 
 function getCharacterControlsForDialogue(dialogueNode: PreviewNode) {
   const inlineControls = Array.isArray(dialogueNode.data.characterControls) ? dialogueNode.data.characterControls : []
   const graph = activeRunner?.graph
+  // 执行线上的角色控制节点已由 SceneRunner 执行。蓝图中随对白保存的副本不能重放。
+  if (graph?.connections.some(connection => connection.to.nodeId === dialogueNode.id
+    && normalizePort(connection.to.port) === 'execIn'
+    && graph.nodeMap.get(connection.from.nodeId)?.type === 'CharacterControlNode')) return []
+  if (inlineControls.length) return inlineControls
   const linkedControls = (graph?.connections || [])
     .filter((connection) => connection.to.nodeId === dialogueNode.id)
     .map((connection) => {
@@ -1266,12 +1297,9 @@ function getCharacterControlsForDialogue(dialogueNode: PreviewNode) {
       if (!controlNode || controlNode.type !== 'CharacterControlNode') return null
 
       const targetPort = normalizePort(connection.to.port)
-      const sourcePort = normalizePort(connection.from.port)
-      const isLegacyControlPort = targetPort.startsWith('characterControl')
-      const isOverviewControlLink = (sourcePort === 'controlOut' || sourcePort === 'execOut') && targetPort === 'execIn'
-      if (!isLegacyControlPort && !isOverviewControlLink) return null
+      if (!targetPort.startsWith('characterControl')) return null
 
-      const slotFromPort = isLegacyControlPort ? targetPort.replace('characterControl', '') : ''
+      const slotFromPort = targetPort.replace('characterControl', '')
       return {
         ...controlNode.data,
         slot: controlNode.data.slot || slotFromPort || '1',
@@ -1279,18 +1307,26 @@ function getCharacterControlsForDialogue(dialogueNode: PreviewNode) {
     })
     .filter(Boolean)
 
-  return [...inlineControls, ...linkedControls]
+  return linkedControls
 }
 
-function applyCharacterControlData(control: any, sourceNode?: PreviewNode, targetSlots?: Record<string, CharacterSlotState>) {
-  const nextSlots = targetSlots || { ...characterSlots.value }
+function applyCharacterControlData(control: any, sourceNode: PreviewNode, nextSlots: Record<string, CharacterSlotState>) {
   const slot = String(control.slot || '1')
   const action = String(control.action || control.mode || 'show').toLowerCase()
+  const actor = previewRuntime.characterSlots.get(slot)
 
   if (action === 'none') return
   if (action === 'show' && slot !== '6' && !control.character && !control.sprite && !nextSlots[slot]) return
 
   if (action === 'expression') {
+    if (actor && nextSlots[slot] && actor.expression && actor.expression !== 'default') {
+      const profile = characterStore.characters.find(item => item.id === actor.characterId)
+      const sprite = resolveCharacterSprite(profile, actor.expression)
+      if (sprite) {
+        actor.sprite = sprite
+        nextSlots[slot] = { ...nextSlots[slot], sprite, spriteUrl: resolveAssetUrl(sprite, 'Characters') }
+      }
+    }
     showCharacterExpression(control, sourceNode)
     return
   }
@@ -1302,11 +1338,11 @@ function applyCharacterControlData(control: any, sourceNode?: PreviewNode, targe
       registerResourceTrace(createResourceTrace(sourceNode, 'character', `角色立绘 slot ${slot}`, 'characterControls.sprite', hiddenSprite, hiddenSpriteUrl))
     }
     delete nextSlots[slot]
-    if (!targetSlots) characterSlots.value = nextSlots
     return
   }
 
   if (action === 'exitleft' || action === 'exitright' || action === 'shakefallexit') {
+    previewRuntime.characterSlots.delete(slot)
     const existing = nextSlots[slot]
     if (existing) {
       nextSlots[slot] = {
@@ -1314,9 +1350,9 @@ function applyCharacterControlData(control: any, sourceNode?: PreviewNode, targe
         effect: action,
         duration: Number(control.duration || existing.duration || 0.6),
       }
+      const leaving = nextSlots[slot]
       window.setTimeout(() => {
-        const current = characterSlots.value[slot]
-        if (current?.effect === action) {
+        if (toRaw(characterSlots.value[slot]) === leaving) {
           const updated = { ...characterSlots.value }
           delete updated[slot]
           characterSlots.value = updated
@@ -1325,27 +1361,25 @@ function applyCharacterControlData(control: any, sourceNode?: PreviewNode, targe
     } else {
       delete nextSlots[slot]
     }
-    characterSlots.value = nextSlots
     return
   }
 
-  const sprite = slot === '6' ? '' : String(control.sprite || nextSlots[slot]?.sprite || '')
+  if (!actor) return
+  const character = actor.characterId
+  const characterProfile = characterStore.characters.find(item => item.id === character || item.name === character || item.displayId === character)
+  const sprite = slot === '6' ? '' : actor.sprite || resolveCharacterSprite(characterProfile, actor.expression)
+  actor.sprite = sprite
   const spriteUrl = sprite ? resolveAssetUrl(sprite, 'Characters') : ''
-  const character = slot === '6'
-    ? String(control.unmanagedCharacter || control.character || nextSlots[slot]?.character || '')
-    : String(control.character || nextSlots[slot]?.character || '')
   if (spriteUrl && sourceNode) {
     registerResourceTrace(createResourceTrace(sourceNode, 'character', `角色立绘 slot ${slot}`, 'characterControls.sprite', sprite, spriteUrl))
   }
   if (control.sfx && sourceNode) {
     playSfx(String(control.sfx), 0.9, createResourceTrace(sourceNode, 'sfx', `角色音效 slot ${slot}`, 'characterControls.sfx', String(control.sfx), resolveAssetUrl(String(control.sfx), 'Sfx')))
   }
-  const targetPosition = control.toPosition && control.toPosition !== 'none'
-    ? String(control.toPosition)
-    : String(control.position || nextSlots[slot]?.position || 'center')
-  const fromPosition = String(control.fromPosition || '')
-  const shouldMove = control.action === 'move' || (control.animation === 'move' && control.toPosition && control.toPosition !== 'none')
-  const characterProfile = characterStore.characters.find(item => item.id === character || item.name === character || item.displayId === character)
+  const targetPosition = actor.position
+  const origin = action === 'move' ? visibleCharacters.value.find(item => item.character === character) : undefined
+  const fromPosition = String(control.fromPosition || origin?.position || '')
+  const shouldMove = action === 'move' || control.animation === 'move'
   nextSlots[slot] = {
     slot,
     character,
@@ -1353,14 +1387,13 @@ function applyCharacterControlData(control: any, sourceNode?: PreviewNode, targe
     spriteUrl,
     position: targetPosition,
     fromPosition: shouldMove ? (fromPosition || nextSlots[slot]?.position || targetPosition) : '',
-    animation: String(control.animation || 'fade'),
+    animation: shouldMove ? 'move' : String(control.animation || 'fade'),
     easing: String(control.easing || 'easeOutCubic'),
     duration: Number(control.duration || 0.3),
     effect: ['rotate180', 'movereturn'].includes(action) ? action : '',
     anchorX: Number(characterProfile?.spriteAnchorX ?? 50),
     anchorY: Number(characterProfile?.spriteAnchorY ?? 100),
   }
-  if (!targetSlots) characterSlots.value = nextSlots
 }
 
 function showCharacterExpression(control: any, sourceNode?: PreviewNode) {

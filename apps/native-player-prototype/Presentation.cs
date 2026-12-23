@@ -267,7 +267,7 @@ internal sealed partial class Game
     }
     void Countdown()
     {
-        if (StageView.TimeoutMs <= 0) return;
+        if (StageView.WaitingDelay || StageView.TimeoutMs <= 0) return;
         float progress = Math.Clamp((float)StageView.RemainingMs/StageView.TimeoutMs,0f,1f);
         uint color = progress <= .25f ? 0xff9781 : Gold;
         Box(411,86,458,47,Ink,.92f,5);
@@ -365,7 +365,7 @@ internal sealed partial class Game
         float yText=top+(skinned?59:57);
         Label(text,tx,yText,tw,th,font,ink.Rgb,opacity:ink.Alpha);
         if (StageView.WaitingInput) Button("next","确认  Enter",1020,642,145,38,true,16);
-        else if (!Skin("end-icon",1112,609,39,69))
+        else if (!StageView.WaitingDelay && !Skin("end-icon",1112,609,39,69))
             Label("继续   ›",1048,648,125,30,15,next.Rgb,false,true,next.Alpha);
     }
 
@@ -410,10 +410,13 @@ internal sealed partial class Game
                 }
             }
         }
-        else if (theme.Framed) DrawSkinDialogue();
-        else Dialogue();
+        else if (!StageView.WaitingDelay || StageView.Dialogue.Length > 0)
+        {
+            if (theme.Framed) DrawSkinDialogue();
+            else Dialogue();
+        }
         Countdown();
-        if (!theme.StoryMenu && (!theme.Has("dialogue") || StageView.Choices.Count>0))
+        if (!StageView.WaitingDelay && !theme.StoryMenu && (!theme.Has("dialogue") || StageView.Choices.Count>0))
         {
             Panel(0,687,1280,33,theme.Color("hud-bg",0x09101d,.80f));
             var text=theme.Color("hud-text",Grey);

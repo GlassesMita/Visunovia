@@ -1,4 +1,4 @@
-import { test, expect, _electron as electron } from '@playwright/test'
+import { test, expect, _electron as electron, type Page } from '@playwright/test'
 import { execFile } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
@@ -8,6 +8,16 @@ import path from 'node:path'
 import { exportStandaloneForGuiTest } from './helpers/player-release'
 
 const run = promisify(execFile)
+
+async function clickPromptButton(prompt: Page, name: string) {
+  // Electron may dispose the prompt before the renderer acknowledges mouse-up.
+  // The caller still has to observe the next window or application exit.
+  try {
+    await prompt.getByRole('button', { name }).click()
+  } catch (error) {
+    if (!prompt.isClosed() || !String(error).includes('has been closed')) throw error
+  }
+}
 
 test.skip(({ browserName }) => browserName !== 'chromium' || !process.env.VISUNOVIA_PACKED_PLAYER, '需要当前平台的已打包 Player 模板')
 
@@ -42,13 +52,13 @@ test('独立发行可重试口令，Windows 本机记住解锁，新用户取消
       await prompt.locator('#password').fill('incorrect-password')
       const [retry] = await Promise.all([
         app.waitForEvent('window'),
-        prompt.getByRole('button', { name: '打开游戏' }).click(),
+        clickPromptButton(prompt, '打开游戏'),
       ])
       await expect(retry.locator('label')).toContainText('请检查口令')
       await retry.locator('#password').fill('release-test-password')
       const [player] = await Promise.all([
         app.waitForEvent('window'),
-        retry.getByRole('button', { name: '打开游戏' }).click(),
+        clickPromptButton(retry, '打开游戏'),
       ])
       await expect(player.getByTestId('game-title')).toHaveText('放学后的方程式')
     } finally {
@@ -74,7 +84,7 @@ test('独立发行可重试口令，Windows 本机记住解锁，新用户取消
       await expect(prompt.locator('#password')).toBeVisible()
       await Promise.all([
         fresh.waitForEvent('close', { timeout: 15_000 }),
-        prompt.getByRole('button', { name: '取消' }).click(),
+        clickPromptButton(prompt, '取消'),
       ])
     } finally {
       if (!closed) await fresh.close()

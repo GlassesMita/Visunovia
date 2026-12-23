@@ -118,7 +118,7 @@ export function normalizeCharacterControl(control: any, fallbackSlot = '1') {
     expression: String(control?.expression ?? 'default').trim() || 'default',
     fromPosition: String(control?.fromPosition ?? '').trim(),
     toPosition: String(control?.toPosition ?? 'none').trim() || 'none',
-    position: String(control?.position ?? 'center').trim() || 'center',
+    position: String(control?.position || '').trim() || (action === 'move' ? '' : 'center'),
     animation: String(control?.animation ?? 'fade').trim() || 'fade',
     easing: String(control?.easing ?? 'easeOutCubic').trim() || 'easeOutCubic',
     duration: Number(control?.duration ?? 0.3),

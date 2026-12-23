@@ -93,6 +93,10 @@ async function inspectGraph(graph, project) {
   check(nodes.some(n => n.type === 'StartNode'), id + ' 缺少 StartNode')
   const byId = new Map(nodes.map(n => [n.id, n]))
   check(byId.size === nodes.length && !byId.has(''), id + ' 存在空白或重复节点 ID')
+  if (project.saveAliases && Object.hasOwn(project.saveAliases, id)) {
+    for (const [from, to] of Object.entries(project.saveAliases[id]))
+      check(byId.has(to), id + '/' + from + ' 存档映射找不到目标节点 ' + to)
+  }
   const labels = new Set(nodes.filter(n => n.type === 'LabelNode').map(({ data: d }) => String(d.labelName ?? d.label ?? d.name ?? '').trim()))
   const ports = new Map(nodes.map(n => [n.id, new Set()]))
   for (const { from, to } of connections) {
@@ -109,7 +113,10 @@ async function inspectGraph(graph, project) {
     if (type === 'LogicNode') check(logic.includes(sub), where + '暂不支持逻辑 ' + sub)
     if (type === 'JumpNode' || (type === 'LogicNode' && sub === 'call'))
       check(labels.has(String(d.targetLabel ?? '').trim()), where + '找不到标签 ' + d.targetLabel)
-    if (type === 'EndNode' && d.eventType === 'jump_to_scene') check(ids.includes(d.sceneId), where + '找不到目标场景 ' + d.sceneId)
+    if (type === 'EndNode') {
+      check(['end_game', 'return_to_menu', 'jump_to_scene'].includes(d.eventType ?? 'end_game'), where + '暂不支持结束事件 ' + d.eventType)
+      if (d.eventType === 'jump_to_scene') check(ids.includes(d.sceneId), where + '找不到目标场景 ' + d.sceneId)
+    }
     if (type === 'ChoiceNode' || type === 'RandomNode') {
       const choice = type === 'ChoiceNode'
       const count = Number((choice ? d.optionCount : d.branchCount) || 2)
@@ -132,12 +139,24 @@ async function inspectGraph(graph, project) {
     }
     if (type === 'DialogueNode') for (const [key, value] of Object.entries(d)) if (/^voice\d+$/.test(key)) checkMedia(value)
     if (type === 'CharacterControlNode') {
-      let controls = d.characterControlsJson || []
+      let controls = d.characterControlsJson || d.characterControls || []
       if (typeof controls === 'string') {
         try { controls = JSON.parse(controls) } catch { throw new Error(where + '角色控制数据无效') }
       }
       check(Array.isArray(controls), where + '角色控制数据无效')
-      for (const control of controls) { checkMedia(control.sprite, true); checkMedia(control.sfx) }
+      for (const control of controls) {
+        check(control && typeof control === 'object' && !Array.isArray(control), where + '角色控制数据无效')
+        const mode = String(control.mode || control.action || 'none').trim().toLowerCase()
+        if (mode === 'none') continue
+        check(['show', 'hide', 'expression', 'update', 'move'].includes(mode), where + '暂不支持角色动作 ' + mode)
+        check(/^[1-6]$/.test(String(control.slot)), where + '角色槽位无效')
+        if (mode === 'move' && control.toPosition && control.toPosition !== 'none') {
+          check(['left', 'center', 'right', 'farleft', 'farright', '1', '2', '3'].includes(String(control.toPosition).toLowerCase()),
+            where + '暂不支持目标站位 ' + control.toPosition)
+        }
+        checkMedia(control.sprite, true)
+        checkMedia(control.sfx)
+      }
       d.characterControlsJson = controls
     }
     if (type !== 'CustomEventNode') continue
@@ -177,6 +196,14 @@ async function inspectNativeProject(projectDir) {
   const saveId = crypto.createHash('sha256').update(key || root).digest('hex').slice(0, 24)
   const assets = await assetsIn(root)
   const project = { root, ids, entry, title, saveId, assets, scripts: new Map(), graphs: [], warnings: [] }
+  const releaseManifest = await fileAt(root, 'manifest.json', true)
+  if (releaseManifest) {
+    const aliases = (await json(releaseManifest))?.saveAliases
+    if (aliases !== undefined) {
+      const { normalizeSaveAliases } = require('./vnpkg.cjs')
+      project.saveAliases = normalizeSaveAliases(aliases, ids)
+    }
+  }
   for (const file of files) {
     const graph = await readGraph(root, file)
     await inspectGraph(graph, project)

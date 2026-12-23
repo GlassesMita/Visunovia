@@ -32,6 +32,8 @@ export default defineNode({
     speakerSlot: () => new SelectInterface(tSync('dialogue.speakerSlot', 'Speaker Slot'), '', speakerSlotOptions),
     speakerEmotion: () => new TextInputInterface(tSync('dialogue.speakerEmotion', '表情（差分）'), ''),
     unmanagedCharacter: () => new TextInputInterface(tSync('characterControl.unmanagedCharacter', 'Slot 6 Character Name'), '').setHidden(true),
+    // VNS 的角色绑定要和其它输入一起参与保存、预览、复制及撤销快照。
+    speakerCharacterId: () => new NodeInterface<string | undefined>('speakerCharacterId', undefined).setPort(false).setHidden(true),
     voiceCount: () => new SelectInterface(tSync('dialogue.voiceCount', 'Voice Count'), '0', [0, 1, 2, 3, 4, 5].map(count => ({ value: String(count), text: String(count) }))),
     voice1: createVoiceInput(1),
     voice2: createVoiceInput(2),
@@ -50,5 +52,12 @@ export default defineNode({
     // 语音、本地化键等收进「高级设置」。这样 voiceCount=0 时不会挂载
     // 5 个语音选择器（避免无谓的资源目录扫描与 800px 高的卡片）。
     setNodeI18nTitle(this, 'nodes.dialogue', 'Dialogue')
+    const { speakerSlot, unmanagedCharacter, speakerCharacterId } = this.inputs
+    // 作者手动指定槽位或槽 6 的姓名后，旧的动态绑定不能再覆盖新选择。
+    for (const input of [speakerSlot, unmanagedCharacter]) {
+      input.events.beforeSetValue.subscribe(this, value => {
+        if (input.value !== value && speakerCharacterId.value) speakerCharacterId.value = undefined
+      })
+    }
   },
 })

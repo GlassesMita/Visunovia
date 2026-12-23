@@ -35,7 +35,7 @@ internal sealed partial class Game
 
     void RememberLine()
     {
-        if (!theme.StoryMenu || AtTitle || StageView.Ended ||
+        if (!theme.StoryMenu || AtTitle || StageView.Ended || StageView.WaitingDelay ||
             StageView.Choices.Count != 0 || StageView.WaitingInput || string.IsNullOrWhiteSpace(StageView.Dialogue)) return;
         var actor = StageView.SpeakerInfo;
         string? avatar = actor?.Avatar;

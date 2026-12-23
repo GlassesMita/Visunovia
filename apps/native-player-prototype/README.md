@@ -1,6 +1,12 @@
 # Visunovia 原生播放器 · Windows x64
 
-在编辑器选择「文件 → 导出 Windows 原生试玩版…」，指定工程外的新目录。第 6 版模板只接受 VNPN/4。VNPN/1、VNPN/2、VNPN/3 和 Electron 游戏请从源工程重新导出。新包要和当次生成的播放器一起分发，玩家解压后双击 `Visunovia.Native.exe`。
+在编辑器选择「文件 → 导出 Windows 原生试玩版…」，指定工程外的新目录。第 7 版模板只接受 VNPN/4。VNPN/1、VNPN/2、VNPN/3 和 Electron 游戏请从源工程重新导出。新包要和当次生成的播放器一起分发，玩家解压后双击 `Visunovia.Native.exe`。
+
+从第 6 版升级时，在仓库根目录执行 `npm run player:build:native` 重建模板。第 7 版修正了剧情延时、回标题、角色换位和读档行为，导出器会拒绝旧模板。已发行的游戏仍可使用原配播放器。
+
+重命名节点后，可在工程根目录的 `manifest.json` 中加入 `{"saveAliases":{"start":{"oldLine":"newLine"}}}`。读取 `start` 场景的旧存档时，当前节点和调用栈中的返回节点都先尝试原 ID，找不到时再查一次映射。每个旧 ID 都应直接指向现存节点。原生导出会检查目标，读档定位失败会保留当前进度。
+
+安装 Player 依赖和 .NET 10 SDK 后，运行 `npm run player:test:parity` 即可用同一组场景核对 JS 和 C# 的角色、变量、延时、脚本命令、换场与回标题行为。
 
 | 导出方式 | 适用情况 |
 | --- | --- |
@@ -335,7 +341,7 @@ npm run player:export:native -- build/sample-project -o build/my-native-demo --z
 
 ## 试玩操作
 
-单击或按 Enter、空格推进。选项支持鼠标、数字键、上下键和 Enter。计时选项和等待确认会在打开槽位界面或切出窗口时暂停，读档恢复剩余时间。S 保存，L 读取，数字 1–6 选择槽位。手动覆盖需要确认。F5 和 F9 快速存读第 1 槽。F11 切换全屏，Esc 取消或返回标题。
+单击或按 Enter、空格推进。选项支持鼠标、数字键、上下键和 Enter。剧情延时、计时选项和等待确认会在打开槽位界面或切出窗口时暂停，读档恢复剩余时间。S 保存，L 读取，数字 1–6 选择槽位。手动覆盖需要确认。F5 和 F9 快速存读第 1 槽。F11 切换全屏，Esc 取消或返回标题。
 
 加密版存档位于 `%LOCALAPPDATA%\Visunovia-Native-Probe\Game-VNPN-<saveId>`。明文试玩版单独保存。标识取自工程 PackageId，未设置时由工程位置生成。移动没有标识的源工程后重新导出可能改变存档目录。[槽位界面](../../build/native-player-poc/auto-results/night/slots.png)
 

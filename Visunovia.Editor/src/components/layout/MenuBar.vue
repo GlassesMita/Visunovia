@@ -64,6 +64,7 @@ import { useUndoRedoStore } from '@/stores/useUndoRedoStore'
 import { useNodeOperations } from '@/composables/useNodeOperations'
 import { useEditorExtensionStore } from '@/stores/useEditorExtensionStore'
 import { getCurrentProject } from '@/api/projectApi'
+import { desktopBridgeFor } from '@/utils/desktopBridge'
 import { quitApplication } from '@/api/systemApi'
 import { resolveAppRoute } from '@/utils/appRoutes'
 import { usePanelWindows } from '@/composables/usePanelWindows'
@@ -591,13 +592,15 @@ async function executeAction(action: string) {
       case 'toggleConsole':
         uiStore.toggleDockPane('bottom')
         break
-      case 'openFileBrowser':
-        if (window.visunoviaDesktop?.platform === 'electron') {
-          void window.visunoviaDesktop.openFileBrowser()
+      case 'openFileBrowser': {
+        const bridge = desktopBridgeFor('openFileBrowser')
+        if (bridge) {
+          void bridge.openFileBrowser()
         } else {
           openPopup('/FileBrowser', 'VisunoviaFileBrowser', 'width=1080,height=720,scrollbars=no,resizable=yes')
         }
         break
+      }
       case 'openStageEditor':
         openPopup('/Stage', 'VisunoviaStageEditor', 'width=1440,height=900,scrollbars=no,resizable=yes')
         break

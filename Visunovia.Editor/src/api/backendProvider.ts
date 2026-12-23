@@ -1,4 +1,5 @@
 import axios, { type AxiosInstance, type AxiosResponse } from 'axios'
+import { desktopBridgeFor } from '@/utils/desktopBridge'
 import { reportBackendRequestFailure, reportBackendRequestSuccess } from '@/composables/useBackendConnectionMonitor'
 
 export interface BackendRequest {
@@ -163,11 +164,8 @@ export interface EditorConsoleEntry {
 }
 
 export function createBackendProvider(): BackendProvider {
-  if (window.visunoviaDesktop?.platform === 'electron') {
-    return new ElectronBackendProvider(window.visunoviaDesktop)
-  }
-
-  return new HttpBackendProvider()
+  const bridge = desktopBridgeFor('request')
+  return bridge ? new ElectronBackendProvider(bridge) : new HttpBackendProvider()
 }
 
 export function toAxiosLikeResponse<T>(response: BackendResponse<T>): AxiosResponse<T> {

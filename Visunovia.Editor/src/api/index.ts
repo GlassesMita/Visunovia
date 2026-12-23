@@ -1,12 +1,12 @@
 import type { AxiosResponse } from 'axios'
 import type { ApiResponse, VNSceneGraph, VNNode, VNEdge } from '@/types'
 import type { VnsGraph } from '@/script/vnsCompile.mjs'
-import { createBackendProvider, toAxiosLikeResponse } from './backendProvider'
+import { createBackendProvider, ElectronBackendProvider, toAxiosLikeResponse } from './backendProvider'
 
 const backendProvider = createBackendProvider()
 
 export function isDesktopBackend(): boolean {
-  return window.visunoviaDesktop?.platform === 'electron'
+  return backendProvider instanceof ElectronBackendProvider
 }
 
 export function checkBackendConnection() {

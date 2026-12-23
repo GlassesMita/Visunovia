@@ -7,7 +7,7 @@
 //   - services/  只做能力，不认识剧情；
 //   - 本文件只做流程，不直接碰 DOM 之外的浏览器 API（窗口操作走 core/host）。
 import * as engine from '@core'
-import { playerApi, type PlayerSnapshot } from '../core/api'
+import { playerApi, type PlayerSnapshot, type ScriptCommand } from '../core/api'
 import { assetUrl, setAssetLanguage } from '../core/assets'
 import { playerHost } from '../core/host'
 import { game, savePrefs, type ChoiceOption, type OverlayName, type PlayerPrefs } from '../state/gameState'
@@ -20,6 +20,8 @@ import { PersistentService } from '../services/persistence'
 import { NoticeService } from '../services/notice'
 import { ThemeService } from '../services/theme'
 import { ChoiceGate } from './choiceGate'
+import { StoryDelay } from './storyDelay'
+import { restorePosition } from './restorePosition'
 import { DialogueBox, type DialogueEntry } from './dialogueBox'
 import { EventFx } from './eventFx'
 import { RollbackLog } from './rollbackLog'
@@ -52,6 +54,7 @@ export class GameSession {
   private readonly persistence = new PersistentService()
   private readonly theme = new ThemeService()
   private readonly choices = new ChoiceGate()
+  private readonly delay = new StoryDelay()
   private readonly rollbackLog = new RollbackLog()
   private readonly dialogue: DialogueBox
   private readonly events: EventFx
@@ -59,6 +62,7 @@ export class GameSession {
   private readonly sceneGraphs = new Map<string, engine.NormalizedGraph>()
   private charactersManifest: Array<Record<string, any>> = []
   private scriptDialogueQueue: Array<{ text: string; speaker: string }> = []
+  private pendingCommands?: ScriptCommand[]
   private currentSceneId = ''
   private execution = new AbortController()
   private loadRequest = 0
@@ -308,6 +312,9 @@ export class GameSession {
 
   returnToTitle(): void {
     this.stopExecution()
+    this.runtime?.characterSlots.clear()
+    game.characters = []
+    game.background = ''
     // BUG-ROLLBACK-1：回到标题后旧回退点必须失效，否则新开一局还能回退到上一局
     this.rollbackLog.clear()
     // N-4：回标题前把待写的持久值刷盘，别把最后一条「解锁」丢在内存里
@@ -355,6 +362,7 @@ export class GameSession {
     }
     this.dialogue.stopAutoTimer()
     this.choices.pause()
+    this.delay.pause()
     game.overlay = name
   }
 
@@ -363,6 +371,7 @@ export class GameSession {
     if (game.overlay === 'history') this.stopVoicePlayback()
     game.overlay = ''
     this.choices.resume()
+    this.delay.resume()
     if (game.skipMode && this.dialogue.isWaiting && this.canSkipCurrent()) this.dialogue.skip()
     else this.dialogue.scheduleAutoAdvance()
   }
@@ -431,21 +440,13 @@ export class GameSession {
     if (request !== this.loadRequest || !snapshot?.sceneId) return false
     const graph = await this.loadGraph(snapshot.sceneId).catch(() => null)
     if (request !== this.loadRequest) return false
-    if (!graph) {
-      this.notices.show(playerText('savePositionMissing'))
+    const restored = graph && restorePosition(graph, snapshot, game.manifest?.saveAliases)
+    if (!restored) {
+      this.notices.show(playerText('savePositionMissing', { scene: snapshot.sceneId }))
       return false
     }
-    let nodeId = snapshot.nodeId
-    if (nodeId && !graph.nodeMap.has(nodeId)) {
-      const alias = game.manifest?.saveAliases?.[snapshot.sceneId]?.[nodeId]
-      if (!alias || !graph.nodeMap.has(alias)) {
-        this.notices.show(playerText('savePositionMissing'))
-        return false
-      }
-      nodeId = alias
-    }
     this.rollbackLog.clear()
-    this.resumeFromSnapshot({ ...snapshot, nodeId })
+    this.resumeFromSnapshot(restored)
     return true
   }
 
@@ -459,7 +460,7 @@ export class GameSession {
     if (!this.runner || !this.runtime) return false
     // ENG-4：currentNodeId 是「正在等待」的节点，直接存它会让读档时重放
     // 同一句台词/同一个事件。单出口节点前进一步，多出口节点保持原样（选择未决）。
-    const resumeNodeId = this.dialogue.isWaiting
+    const resumeNodeId = this.dialogue.isWaiting && !this.pendingCommands
       ? this.runner.resumePointAfterCurrent() ?? this.runner.currentNodeId
       : this.runner.currentNodeId
     try {
@@ -498,6 +499,8 @@ export class GameSession {
     return {
       sceneId,
       nodeId,
+      delayRemainingMs: this.delay.remainingMs,
+      pendingCommands: this.pendingCommands,
       runtime: this.runtime?.snapshot(),
       media: {
         ...this.audio.capture(),
@@ -533,7 +536,7 @@ export class GameSession {
     this.events.restoreCharacterMotions(snapshot.media?.characterMotions)
     game.screen = 'stage'
     game.overlay = ''
-    void this.runScene(snapshot.sceneId, { startNodeId: snapshot.nodeId ?? null, autosave: false, signal })
+    void this.runScene(snapshot.sceneId, { resume: snapshot, autosave: false, signal })
   }
 
   private stopExecution(): AbortSignal {
@@ -549,6 +552,7 @@ export class GameSession {
     this.stopVoicePlayback()
     this.audio.stopAll()
     this.scriptDialogueQueue = []
+    this.pendingCommands = undefined
     this.currentDialogue = null
     this.currentReadKey = ''
     game.dialogue.visible = false
@@ -574,9 +578,10 @@ export class GameSession {
 
   private async runScene(
     sceneId: string,
-    { startNodeId = null as string | null, autosave = true, signal = this.execution.signal, jumpChain = [] as string[] } = {},
+    { resume = undefined as PlayerSnapshot | undefined, autosave = true, signal = this.execution.signal, jumpChain = [] as string[] } = {},
   ): Promise<void> {
     if (!this.runtime || !this.assemblies || signal.aborted) return
+    const startNodeId = resume?.nodeId ?? null
     game.busy = true
     // ENG-9：fadeScreen(out) 是「全屏不透明遮罩，等一条 fadeScreen(in) 才撤」。
     // 场景一旦跳转/重开，那条 in 永远不会来，玩家就永久黑屏。
@@ -588,7 +593,7 @@ export class GameSession {
       const graph = await this.loadGraph(sceneId)
       if (signal.aborted) return
       this.currentSceneId = sceneId
-      const runner = engine.createSceneRunner({ graph, runtime: this.runtime, driver: this.makeDriver(sceneId, signal) })
+      const runner = engine.createSceneRunner({ graph, runtime: this.runtime, driver: this.makeDriver(sceneId, signal, resume) })
       this.runner = runner
       // S-1：进入场景即自动存档（Ren'Py 的自动存档也挂在场景切换点）。
       // 不 await：存档是后台动作，写盘慢不该拖住第一句台词。
@@ -654,7 +659,9 @@ export class GameSession {
     }
   }
 
-  private makeDriver(sceneId: string, signal: AbortSignal): Record<string, unknown> {
+  private makeDriver(sceneId: string, signal: AbortSignal, resume?: PlayerSnapshot): Record<string, unknown> {
+    let delayRemainingMs = resume?.delayRemainingMs
+    let savedCommands = resume?.pendingCommands
     return {
       showDialogue: (entry: DialogueEntry & { emotion?: string }) => this.showDialogue(entry, sceneId, signal),
       // N-4：引擎写持久值走这里，保证内存与磁盘一致
@@ -678,7 +685,7 @@ export class GameSession {
       },
       runCustomScript: async ({ nodeId, scriptRef, code, vnScript }: { nodeId: string; scriptRef: string; code: string; vnScript?: string }) => {
         if (signal.aborted) return
-        const checkpoint = this.captureSnapshot(sceneId, nodeId)
+        const checkpoint = savedCommands && resume ? resume : this.captureSnapshot(sceneId, nodeId)
         let checkpointRecorded = false
         const say = async (text: string, speaker: string) => {
           if (signal.aborted) return
@@ -687,16 +694,27 @@ export class GameSession {
           this.runtime?.pushHistory({ scene: sceneId, speaker, text })
           await this.showDialogue({ speaker, text, voices: [] }, sceneId, signal)
         }
+        if (savedCommands) {
+          const commands = savedCommands
+          savedCommands = undefined
+          await this.runCommands(commands, say, signal)
+          return
+        }
         if (vnScript || /\.vnscript$/i.test(scriptRef)) {
           await this.invokeVnScript(vnScript || scriptRef, sceneId, nodeId, say, signal)
           return
         }
         const result = await this.assemblies!.runSceneScript({ nodeId, scriptRef, code, signal })
         if (signal.aborted) return
-        for (const queued of this.scriptDialogueQueue.splice(0)) await say(queued.text, queued.speaker)
+        const lines = this.scriptDialogueQueue.splice(0).map(({ text, speaker }) => ({ kind: 'say', args: [text, speaker] }))
+        await this.runCommands(lines, say, signal)
         if (!result.handled && result.error) console.warn('[Visunovia Player]', result.error)
       },
-      delay: (seconds: number) => this.wait(seconds * 1000, signal),
+      delay: (seconds: number) => {
+        const duration = Math.min(seconds * 1000, delayRemainingMs ?? Infinity)
+        delayRemainingMs = undefined
+        return this.delay.wait(duration, signal, Boolean(game.overlay))
+      },
       log: (level: string, message: string) => {
         if (level === 'error') console.error('[Visunovia Player]', message)
         else console.warn('[Visunovia Player]', message)
@@ -716,14 +734,26 @@ export class GameSession {
       nodeId,
       variables: this.runtime?.variables,
       persistent: this.runtime?.persistent,
-    }) as { commands?: Array<{ kind: string; args: unknown[] }> } | null
-    for (const { kind, args } of result?.commands ?? []) {
+    }) as { commands?: ScriptCommand[] } | null
+    await this.runCommands(result?.commands ?? [], say, signal)
+  }
+
+  private async runCommands(
+    commands: ScriptCommand[], say: (text: string, speaker: string) => Promise<void>, signal: AbortSignal,
+  ): Promise<void> {
+    for (const [index, { kind, args }] of commands.entries()) {
       if (signal.aborted) return
       const [first, second] = args
       const key = String(first ?? '')
       switch (kind) {
         case 'say':
-          await say(key, String(second ?? ''))
+          // A save while reading resumes the unconsumed tail without invoking the script twice.
+          this.pendingCommands = index + 1 < commands.length ? commands.slice(index + 1) : undefined
+          try {
+            await say(key, String(second ?? ''))
+          } finally {
+            if (!signal.aborted) this.pendingCommands = undefined
+          }
           break
         case 'setVariable':
           this.setVariable(key, second)

@@ -1,3 +1,5 @@
+import { desktopBridgeFor } from './desktopBridge'
+
 let cachedBackendBaseUrl = ''
 
 export function getBackendBaseUrlSync() {
@@ -5,9 +7,8 @@ export function getBackendBaseUrlSync() {
 }
 
 export async function initializeBackendBaseUrl() {
-  if (window.visunoviaDesktop?.platform !== 'electron') return ''
   try {
-    cachedBackendBaseUrl = await window.visunoviaDesktop.getBackendBaseUrl()
+    cachedBackendBaseUrl = await desktopBridgeFor('getBackendBaseUrl')?.getBackendBaseUrl() ?? ''
   } catch {
     cachedBackendBaseUrl = ''
   }

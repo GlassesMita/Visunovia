@@ -114,7 +114,7 @@ npm run player:desktop:dev
 
 「文件 → 用正式播放器预览」直接打开当前工程，适用于检查成品界面和 C# 场景事件。
 
-Windows x64 还提供实验性的「文件 → 导出 Windows 原生试玩版」。首次构建可运行 `npm run player:build:native`，需要 SDL3 时加 `-- -WithSdl3`。第 6 版模板默认导出 VNPN/4 免口令离线包，玩家无需绑定设备或安装 .NET。主程序与游戏脚本宿主均为 NativeAOT，无脚本时省略宿主。每次导出都重新配对播放器和游戏数据。自动分卷目标为 128 MiB。主题与游戏其余内容压缩后各达到 8 MiB 时，主题会单独分卷。请连同 `Game.Data` 目录一起分发。支持 Direct2D、部分 CSS 布局、PNG 皮肤、字体、C# 主题交互、可选 SDL3 和自定义窗口类名。**旧原生包与 Electron 包需从源工程重打。** 详见[原生播放器说明](apps/native-player-prototype/README.md)。
+Windows x64 还提供实验性的「文件 → 导出 Windows 原生试玩版」。首次构建可运行 `npm run player:build:native`，需要 SDL3 时加 `-- -WithSdl3`。第 7 版模板默认导出 VNPN/4 免口令离线包，玩家无需绑定设备或安装 .NET。主程序与游戏脚本宿主均为 NativeAOT，无脚本时省略宿主。每次导出都重新配对播放器和游戏数据。自动分卷目标为 128 MiB。主题与游戏其余内容压缩后各达到 8 MiB 时，主题会单独分卷。请连同 `Game.Data` 目录一起分发。支持 Direct2D、部分 CSS 布局、PNG 皮肤、字体、C# 主题交互、可选 SDL3 和自定义窗口类名。**旧原生包与 Electron 包需从源工程重打。** 详见[原生播放器说明](apps/native-player-prototype/README.md)。
 
 ```bash
 # 构建并打包播放器（输出 dist-player-desktop/win-unpacked/VisunoviaPlayer.exe）
@@ -252,6 +252,7 @@ node --test tests/editor-plugins.test.cjs                # 插件系统（扫描
 node --test tests/editor-extensions.test.cjs             # 项目级 Editor/ 扩展与 Player 隔离
 npx playwright test tests/editor-menu.spec.ts --project=chromium   # 菜单点击 + Editor/ 扩展 GUI 回归
 npm run player:test                                  # 播放器单元测试（容器 + 解释器 + 存档 + 分层结构守卫）
+npm run player:test:parity                           # 用同一份剧情比对 JS 和 C# 播放过程，需要 .NET 10 SDK
 npx playwright test tests/player-electron.spec.ts --project=chromium
 VISUNOVIA_PACKED_PLAYER=<exe> npx playwright test tests/player-electron.spec.ts --project=chromium  # 对构建产物跑 GUI E2E
 ```

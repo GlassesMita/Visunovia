@@ -13,12 +13,14 @@ try
 
     TestChoices();
     TestInput();
+    TestDelayAndMenu();
     TestHiddenOptions();
     TestInvalidData();
     TestLegacyGraphs();
     TestConditions();
     TestScriptCommands();
     TestSceneLifetime();
+    SaveAliases.Check(game.FullName);
     Console.WriteLine($"{passed} checks passed.");
 }
 finally
@@ -173,6 +175,67 @@ void TestInput()
     });
     Check(s.Tick(3000) && s.WaitingInput && s.RemainingMs == 500,
         "large elapsed delta consumes only the first interaction");
+}
+
+void TestDelayAndMenu()
+{
+    string file = Path.Combine(game.FullName, "Scripts/Main/start.lor");
+    File.WriteAllText(file, """
+        {"nodes":[
+          {"id":"s","type":"StartNode"},
+          {"id":"wait","type":"LogicNode","data":{"subType":"delay","duration":"8.037"}},
+          {"id":"voice","type":"EventNode","data":{"subType":"playVoice","voicePath":"line.wav"}},
+          {"id":"script","type":"CustomEventNode","data":{"vnScript":"VNScripts/Story.vnscript"}},
+          {"id":"pause","type":"LogicNode","data":{"subType":"delay","duration":0}},
+          {"id":"menu","type":"EndNode","data":{"eventType":"return_to_menu"}}
+        ],"edges":[
+          {"source":"s","target":"wait"},{"source":"wait","target":"voice"},
+          {"source":"voice","target":"script"},{"source":"script","target":"pause"},
+          {"source":"pause","target":"menu"}
+        ]}
+        """);
+    var events = new List<string>();
+    Story Create() => new(game.FullName) {
+        PlayVoice = (path, _) => events.Add(Path.GetFileName(path)),
+        CustomEvent = invocation => {
+            events.Add(invocation.NodeId);
+            return ScriptCommands.ReadHook(JsonNode.Parse("""
+                [{"kind":"say","args":["First",""]},{"kind":"setPersistent","args":["unlocked",true]}]
+                """)!.AsArray());
+        }
+    };
+    var story = Create();
+    story.Start();
+    story.Advance();
+    Check(story.WaitingDelay && !story.WaitingInput && story.Node == "wait" && story.TimeoutMs == 8037 &&
+        !story.Tick(0) && !story.Tick(-1) && !story.Tick(7012) && story.RemainingMs == 1025 && events.Count == 0,
+        "delay blocks manual advance, voice and script beyond five seconds");
+    string saved = story.Save();
+    story = Create();
+    story.Load(saved);
+    Check(story.WaitingDelay && story.Save() == saved && !story.Tick(1024) && events.Count == 0,
+        "saved delay resumes at the exact remaining time without running subsequent nodes");
+    Check(story.Tick(1) && !story.WaitingDelay && story.RemainingMs == 0 && story.Dialogue == "First" &&
+        events.SequenceEqual(["line.wav", "script"]) && story.ExportPersistent() == "{}" && !story.Tick(1000),
+        "voice and script follow expiration once and stop on a scripted line");
+    story.Advance();
+    Check(story.WaitingDelay && story.RemainingMs == 1000 && story.Node == "pause" &&
+        JsonNode.Parse(story.ExportPersistent())!["unlocked"]!.GetValue<bool>(),
+        "script tail runs before the next delay and zero duration uses the Core default");
+    story.Load(story.Save());
+    Check(story.Tick(1000) && story.Ended && story.ReturnToMenu && !story.WaitingDelay &&
+        !story.Tick(1) && events.Count == 2, "delay resumes into return_to_menu without replaying a script");
+    story.Load(story.Save());
+    Check(story.ReturnToMenu, "return_to_menu survives save and load");
+    story.Start();
+    Check(!story.Ended && !story.ReturnToMenu && story.RemainingMs == 8037, "restart clears the terminal action");
+    story.CloseScene();
+    Check(!story.WaitingDelay && !story.Tick(9000) && events.Count == 2, "closing a scene cancels its delay");
+    var regular = Start();
+    regular.Advance(1);
+    regular.Advance();
+    regular.Advance();
+    Check(regular.Ended && !regular.ReturnToMenu, "normal endings stay on the ending screen");
 }
 
 void TestHiddenOptions()

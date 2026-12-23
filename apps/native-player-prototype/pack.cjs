@@ -139,6 +139,7 @@ async function pack(templateOnly) {
   const exe = path.join(work, 'publish', gameHost)
   check(fs.existsSync(exe), 'Run publish.ps1 first (NativeAOT executable not found)')
   const pins = json(path.join(work, 'publish/module-build.json'))
+  check(pins.templateVersion === 7, 'Rebuild the native playback engine before refreshing the template.')
   const marker = Buffer.from('Visunovia.ReleaseSlot.v4:' + '.'.repeat(128) + ':EndSlot')
   const image = fs.readFileSync(exe)
   check(image.includes(marker) && image.indexOf(marker) === image.lastIndexOf(marker),
@@ -159,7 +160,7 @@ async function pack(templateOnly) {
       copy(path.join(work, 'sdl3', file), path.join(template, 'sdl3', file))
   }
   fs.writeFileSync(path.join(template, 'native-template.json'), JSON.stringify({
-    version: 6, packageFormat: 'VNPN4', themeSchema: pins.themeSchema, rid, runtime,
+    version: pins.templateVersion, packageFormat: 'VNPN4', themeSchema: pins.themeSchema, rid, runtime,
   }))
   installDir(template, path.join(work, 'template'))
   console.log('Windows player template:', path.join(work, 'template'))

@@ -37,6 +37,21 @@ test('编辑器后端连接回归', { skip: !vitePath && '需要安装 Editor �
     return { monitor, provider: createBackendProvider() }
   }
 
+  await t.test('按桌面能力独立选择请求和资源通道，无能力时回退到 Web', async (subtest) => {
+    const urls = await vite.ssrLoadModule('/src/utils/backendUrl.ts')
+    setup(subtest, async () => goodHealth)
+    delete window.visunoviaDesktop.platform
+    assert.deepEqual(await createBackendProvider().checkHealth(), goodHealth)
+    assert.equal(await urls.initializeBackendBaseUrl(), '')
+    window.visunoviaDesktop = { platform: 'electron', getBackendBaseUrl: async () => 'visunovia://resource' }
+    assert.ok(createBackendProvider().client)
+    await urls.initializeBackendBaseUrl()
+    assert.equal(urls.resolveBackendUrl('/api/file'), 'visunovia://resource/api/file')
+    delete window.visunoviaDesktop
+    await urls.initializeBackendBaseUrl()
+    assert.equal(urls.resolveBackendUrl('/api/file'), '/api/file')
+  })
+
   await t.test('桌面走 IPC，工程状态或接口错误不会弹出断线提示', async (subtest) => {
     const healthCalls = []
     let businessStatus = 400

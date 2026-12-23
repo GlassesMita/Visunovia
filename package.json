@@ -31,6 +31,7 @@
     "player:build:native": "powershell.exe -NoProfile -File apps/native-player-prototype/build.ps1",
     "player:export:native": "node scripts/export-native.cjs",
     "player:test:native": "node --test tests/player-native-export.test.cjs tests/native-aot-host.test.cjs tests/native-theme.test.cjs tests/native-presentation.test.cjs",
+    "player:test:parity": "node --test tests/playback-parity.test.cjs",
     "player:build:script-host": "node scripts/publish-script-host.cjs player",
     "desktop:build:script-host": "node scripts/publish-script-host.cjs editor",
     "core:check": "node --check Visunovia.Core/src/index.mjs",

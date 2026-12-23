@@ -30,6 +30,7 @@ public interface IStageView
     IEnumerable<string> DialogueVoices();
     bool Ended { get; }
     bool WaitingInput { get; }
+    bool WaitingDelay { get; }
     IReadOnlyList<string> Choices { get; }
     int DefaultChoice { get; }
     int ChoiceNumber(int index);

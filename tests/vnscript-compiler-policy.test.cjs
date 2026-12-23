@@ -127,7 +127,7 @@ test('受限编译失败后编辑器和导出器均不复用上一次成功的 D
   await fs.mkdir(scripts, { recursive: true })
   await fs.mkdir(templateDir)
   await fs.writeFile(path.join(templateDir, 'native-template.json'), JSON.stringify({
-    version: 6, rid: 'win-x64', packageFormat: 'VNPN4',
+    version: 7, rid: 'win-x64', packageFormat: 'VNPN4',
   }))
   await fs.writeFile(path.join(projectDir, 'Project.tlor'), '<project><metadata><title>Policy</title></metadata></project>')
   const scenes = path.join(projectDir, 'Scripts', 'Main')
