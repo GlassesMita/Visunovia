@@ -168,6 +168,8 @@ const menus = computed<Menu[]>(() => [
       { key: 'projectCheck', labelKey: 'projectCheck.menu', action: 'openProjectCheck' },
       { key: 'previewPlayer', labelKey: 'menu.previewPlayer', action: 'previewPlayer', disabled: !window.visunoviaDesktop?.exportGame },
       { key: 'exportGame', labelKey: 'menu.exportGame', action: 'exportGame', disabled: !window.visunoviaDesktop?.exportGame },
+      ...(window.visunoviaDesktop?.exportNative
+        ? [{ key: 'exportNative', labelKey: 'menu.exportNative', action: 'exportNative' as const }] : []),
       { key: 'exportWeb', labelKey: 'menu.exportWeb', action: 'exportWeb', disabled: !window.visunoviaDesktop?.exportGame },
       { key: 'exportMobile', labelKey: 'menu.exportMobile', action: 'exportMobile', disabled: !window.visunoviaDesktop?.exportGame },
       { key: 'localization', labelKey: 'localization.menu', action: 'openLocalization' },
@@ -494,6 +496,7 @@ async function executeAction(action: string) {
         uiStore.openSceneSaveAs()
         break
       case 'exportGame':
+      case 'exportNative':
       case 'exportWeb':
       case 'previewPlayer':
       case 'exportMobile': {
@@ -507,7 +510,9 @@ async function executeAction(action: string) {
           if (!await saveSceneGraph(sceneId)) throw new Error(editorStore.error || '保存场景失败')
         }
         const target = { exportGame: 'desktop', exportWeb: 'web', exportMobile: 'mobile', previewPlayer: 'preview' } as const
-        const result = await window.visunoviaDesktop?.exportGame?.(target[action])
+        const result = action === 'exportNative'
+          ? await window.visunoviaDesktop?.exportNative?.()
+          : await window.visunoviaDesktop?.exportGame?.(target[action])
         if (result?.outputDir) reportActionNotice(`${t('menu.exportFinished', '已导出游戏')} ${result.outputDir}`)
         break
       }

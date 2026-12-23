@@ -55,6 +55,18 @@ test('默认桌面发行拒绝无效 ASAR，不会静默降级为旧版单包或
   await assert.rejects(fs.stat(outputDir), { code: 'ENOENT' })
 })
 
+test('旧版 ASAR 缺少静态绑定时拒绝导出并清理输出', async (t) => {
+  const { temp, projectDir } = await sample(t)
+  const { playerTemplateDir, resources } = await mockPlayerTemplate(temp)
+  const oldApp = path.join(temp, 'old-app')
+  await fs.mkdir(oldApp)
+  await fs.writeFile(path.join(oldApp, 'main.cjs'), "'use strict'")
+  await require('@electron/asar').createPackage(oldApp, path.join(resources, 'app.asar'))
+  const outputDir = path.join(temp, 'game')
+  await assert.rejects(exportGame({ projectDir, playerTemplateDir, outputDir }), { code: 'EPLAYER_TEMPLATE_BINDING' })
+  await assert.rejects(fs.stat(outputDir), { code: 'ENOENT' })
+})
+
 test('显式兼容发行保留可定位的旧版单包，拒绝覆盖或把发行物写回工程', { skip: process.platform === 'darwin' }, async (t) => {
   const { temp, projectDir } = await sample(t)
   const { playerTemplateDir } = await mockPlayerTemplate(temp)

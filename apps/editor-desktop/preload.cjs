@@ -4,9 +4,13 @@ contextBridge.exposeInMainWorld('visunoviaDesktop', {
   platform: 'electron',
   request: (request) => ipcRenderer.invoke('backend:request', request),
   getBackendBaseUrl: () => ipcRenderer.invoke('backend:getBaseUrl'),
+  getVoiceServiceStatus: () => ipcRenderer.invoke('voice:getServiceStatus'),
+  openVoiceServiceLauncher: () => ipcRenderer.invoke('voice:openServiceLauncher'),
   copyMcpToken: () => ipcRenderer.invoke('mcp:copyToken'),
   openDialog: (options) => ipcRenderer.invoke('dialog:open', options),
   exportGame: (target) => ipcRenderer.invoke('project:export-game', target),
+  ...(process.platform === 'win32' && process.arch === 'x64'
+    ? { exportNative: () => ipcRenderer.invoke('project:export-native') } : {}),
   openExternal: (url) => ipcRenderer.invoke('shell:openExternal', url),
   setWindowTitle: (title) => ipcRenderer.invoke('window:setTitle', title),
   openFileBrowser: () => ipcRenderer.invoke('window:openFileBrowser'),

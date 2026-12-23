@@ -1,44 +1,42 @@
 import { test, expect, _electron as electron } from '@playwright/test'
 import { execFile } from 'node:child_process'
+import { createHash } from 'node:crypto'
 import { promisify } from 'node:util'
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
+import { exportStandaloneForGuiTest } from './helpers/player-release'
 
 const run = promisify(execFile)
-const { exportGame } = require('../apps/player-desktop/lib/exportGame.cjs')
 
 test.skip(({ browserName }) => browserName !== 'chromium' || !process.env.VISUNOVIA_PACKED_PLAYER, '需要当前平台的已打包 Player 模板')
 
-test('独立发行直接打开内置作品，可重试游戏包口令', async () => {
-  test.setTimeout(90_000)
+async function releaseDigests(executablePath: string) {
+  const resources = path.resolve(path.dirname(executablePath), process.platform === 'darwin' ? '../Resources' : 'resources')
+  const game = path.join(resources, 'visunovia-game')
+  const entries = await fs.readdir(game, { recursive: true, withFileTypes: true })
+  const files = [path.join(resources, 'app.asar'), ...entries.filter(file => file.isFile()).map(file => path.join(file.parentPath, file.name))]
+  return Promise.all(files.sort().map(async file => [
+    path.relative(resources, file), createHash('sha256').update(await fs.readFile(file)).digest('hex'),
+  ]))
+}
+
+test('独立发行可重试口令，Windows 本机记住解锁，新用户取消后发行文件不变', async () => {
+  test.setTimeout(120_000)
   // 与导出器的目标路径一致，消除 Windows 短路径和 macOS /var 别名。
   const tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'visunovia-standalone-e2e-')))
   try {
     const projectDir = path.join(tmp, 'project')
     await run(process.execPath, [path.resolve('scripts/make-sample-project.cjs'), projectDir])
     const outputDir = path.join(tmp, 'game')
-    const playerExecutable = process.env.VISUNOVIA_PACKED_PLAYER!
-    const executableDirectory = path.dirname(playerExecutable)
-    const playerTemplateDir = process.platform === 'darwin' ? path.resolve(executableDirectory, '../..') : executableDirectory
-    // Playwright 的 Electron 控制通道依赖 Node inspector。只在此测试进程构建的
-    // 临时 GUI 样例中保留它，正式导出和 verify-packed-player 不加载本测试文件。
-    const fuses = require('@electron/fuses')
-    const original = fuses.flipFuses
-    const inspect = fuses.FuseV1Options.EnableNodeCliInspectArguments
-    let executablePath: string
-    try {
-      fuses.flipFuses = (file: string, config: Record<string, unknown>) => {
-        expect(config[inspect]).toBe(false)
-        expect(path.relative(outputDir, file).startsWith('..')).toBe(false)
-        return original(file, { ...config, [inspect]: true })
-      }
-      const result = await exportGame({ projectDir, outputDir, playerTemplateDir, passphrase: 'release-test-password' })
-      executablePath = result.executablePath
-    } finally {
-      fuses.flipFuses = original
-    }
-    const app = await electron.launch({ executablePath, args: [`--user-data-dir=${path.join(tmp, 'user-data')}`] })
+    const executablePath = await exportStandaloneForGuiTest(projectDir, outputDir, 'release-test-password')
+    const original = await releaseDigests(executablePath)
+    const env = { ...process.env }
+    delete env.VISUNOVIA_GAME_PASSPHRASE
+    const launch = (profile: string) => electron.launch({
+      executablePath, args: [`--user-data-dir=${path.join(tmp, profile)}`], env,
+    })
+    const app = await launch('user-data')
     try {
       const prompt = await app.firstWindow()
       await prompt.locator('#password').fill('incorrect-password')
@@ -56,7 +54,33 @@ test('独立发行直接打开内置作品，可重试游戏包口令', async ()
     } finally {
       await app.close()
     }
+
+    // Windows 使用 DPAPI。其他平台的 CI 可能没有可用的系统凭据存储。
+    if (process.platform === 'win32') {
+      const reopened = await launch('user-data')
+      try {
+        const first = await reopened.firstWindow()
+        await expect(first.getByTestId('game-title')).toHaveText('放学后的方程式')
+      } finally {
+        await reopened.close()
+      }
+    }
+
+    const fresh = await launch('other-user-data')
+    let closed = false
+    fresh.once('close', () => { closed = true })
+    try {
+      const prompt = await fresh.firstWindow()
+      await expect(prompt.locator('#password')).toBeVisible()
+      await Promise.all([
+        fresh.waitForEvent('close', { timeout: 15_000 }),
+        prompt.getByRole('button', { name: '取消' }).click(),
+      ])
+    } finally {
+      if (!closed) await fresh.close()
+    }
+    expect(await releaseDigests(executablePath)).toEqual(original)
   } finally {
-    await fs.rm(tmp, { recursive: true, force: true })
+    await fs.rm(tmp, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 })
   }
 })

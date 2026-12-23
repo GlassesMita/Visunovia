@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+  <title>导出桌面游戏</title>
+  <style>
+    :root { color-scheme: light dark; font: 13px/1.55 system-ui, sans-serif; }
+    body { margin: 0; background: light-dark(#fafafa, #20202a); color: light-dark(#20202a, #f2f2f5); }
+    form { box-sizing: border-box; min-height: 100vh; display: flex; flex-direction: column; padding: 20px 24px; }
+    [hidden] { display: none !important; }
+    .option { display: flex; align-items: center; gap: 9px; font-size: 16px; font-weight: 600; cursor: pointer; }
+    input[type=checkbox], input[type=radio] { width: 17px; height: 17px; margin: 0; accent-color: #6d4aff; }
+    #native-protection { display: flex; justify-content: space-between; }
+    #native-protection label { display: flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 600; cursor: pointer; }
+    #native-protection:not([hidden]) ~ fieldset { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 0; }
+    #native-options label { display: flex; align-items: center; gap: 12px; font-weight: 600; margin-top: 12px; }
+    #native-options label span { width: 5em; }
+    #window-class { flex: 1; min-width: 0; box-sizing: border-box; height: 34px; font: inherit; color: inherit; padding: 0 8px; background: light-dark(white, #16161e); border: 1px solid light-dark(#c7c7d1, #444454); }
+    #native-build-note { margin-top: 14px; }
+    #recipient-command { margin-top: 6px; user-select: all; }
+    p { margin: 6px 0 0; color: light-dark(#535364, #b7bcc7); }
+    fieldset { display: grid; gap: 10px; border: 0; padding: 0; margin: 14px 0 10px; }
+    fieldset:disabled { opacity: .55; }
+    input[type=password] { display: block; box-sizing: border-box; font: inherit; width: 100%; height: 34px; margin-top: 4px; padding: 0 10px; background: light-dark(white, #16161e); border: 1px solid light-dark(#c7c7d1, #444454); }
+    footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: auto; padding-top: 12px; }
+    button { min-width: 84px; height: 34px; border: 1px solid light-dark(#c7c7d1, #444454); font: inherit; color: inherit; background: light-dark(white, #262636); cursor: pointer; }
+    button[type=submit] { background: #6d4aff; border-color: #6d4aff; color: white; }
+    button:hover { filter: brightness(1.12); }
+    :focus-visible { outline: 2px solid #8a71ff; outline-offset: 2px; }
+  </style>
+</head>
+<body>
+  <form autocomplete="off">
+    <label class="option"><input type="checkbox" id="offline-unlock" autofocus aria-describedby="description"><span id="option-label">启用离线解锁</span></label>
+    <div id="native-protection" role="radiogroup" aria-label="游戏内容" aria-describedby="description" hidden>
+      <label><input type="radio" name="protection" value="auto" checked>免口令加密</label>
+      <label><input type="radio" name="protection" value="recipient">绑定接收方</label>
+      <label><input type="radio" name="protection" value="password">启动口令加密</label>
+      <label><input type="radio" name="protection" value="loose">明文测试</label>
+    </div>
+    <p id="description" aria-live="polite">默认双击即可游玩。启用后，玩家首次启动时输入认证字符串，无需联网。系统安全存储可用时，本机当前账户会记住解锁状态。</p>
+    <fieldset disabled>
+      <label><span id="password-label">认证字符串</span><input id="password" type="password" autocomplete="new-password" required maxlength="1024"></label>
+      <label><span id="confirmation-label">再次输入认证字符串</span><input id="confirm-password" type="password" autocomplete="new-password" required maxlength="1024"></label>
+    </fieldset>
+    <p id="notice">请保管好认证字符串，单独交给玩家。不要放入发行目录。</p>
+    <code id="recipient-command" hidden>.\Visunovia.Native.exe --create-recipient request.pem</code>
+    <div id="native-options" hidden>
+      <label><input type="checkbox" id="split" checked aria-describedby="split-note">自动分卷（128 MiB）</label>
+      <p id="split-note" aria-live="polite"></p>
+      <label><span>窗口类名</span>
+        <input type="text" id="window-class" maxlength="255" placeholder="VisunoviaWndClass">
+      </label>
+      <label><input type="checkbox" id="sdl3" disabled aria-describedby="sdl3-note">使用 SDL3 呈现画面</label>
+      <p id="sdl3-note">当前模板缺少 SDL3 或其许可证。请使用 -WithSdl3 重新构建模板。</p>
+      <p id="native-build-note">Windows 原生版仅使用 NativeAOT，玩家无需预装 .NET。导出含 C# 脚本的工程时，开发机需安装 .NET SDK、MSVC 和 Windows SDK。请只编译可信来源的脚本。</p>
+    </div>
+    <footer>
+      <button type="button" id="cancel">取消</button>
+      <button type="submit">导出游戏</button>
+    </footer>
+  </form>
+</body>
+</html>

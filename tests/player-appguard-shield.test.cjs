@@ -13,10 +13,7 @@ const { generateProjectKeys } = require('../apps/player-desktop/lib/projectKeys.
 const { packProject, FORMAT_VERSION_V2 } = require('../apps/player-desktop/lib/vnpkg.cjs')
 const { openSource } = require('../apps/player-desktop/lib/source.cjs')
 const { createPlayerServer, SESSION_HEADER } = require('../apps/player-desktop/lib/contentServer.cjs')
-const {
-  stripJsComments,
-  encryptRuntimeBundle,
-} = require('../apps/player-desktop/lib/obfuscateBuild.cjs')
+const { stripJsComments } = require('../apps/player-desktop/lib/stripJsComments.cjs')
 
 for (const preferClangAot of [true, false]) {
   const compilerMode = preferClangAot ? '优先 Clang' : 'JS 生成器'
@@ -164,19 +161,11 @@ test('v4 发行分片使用独立认证加密，支持内层媒体 Range 读取�
   await assert.rejects(h2.read(Buffer.alloc(16), 0, 16, 0), { code: 'EBADHASH' })
 })
 
-test('注释剥离和加密模块包往返读取', () => {
+test('静态模块剥离注释时保留字符串和正则字面量', () => {
   const sample = `// 单行注释\n/* 块注释 */\nconst re = /https:\\/\\/a\\/b/g;\nconst s = "/* keep */ // keep";\nconst t = \`a \${1 + /* inner */ 2} b\`;\n`
   const stripped = stripJsComments(sample)
   assert.equal(stripped.includes('单行注释'), false)
   assert.equal(stripped.includes('块注释'), false)
   assert.equal(stripped.includes('/* keep */ // keep'), true)
   assert.equal(stripped.includes('/https:\\/\\/a\\/b/g'), true)
-
-  const key32 = crypto.randomBytes(32)
-  const enc = encryptRuntimeBundle({ 'a.cjs': sample }, key32)
-  assert.equal(enc.includes(Buffer.from('https://a/b')), false)
-  const { SealedContainerReader } = require('../apps/player-desktop/lib/sealedContainer.cjs')
-  const cont = new SealedContainerReader({ buffer: enc, containerKey32: key32, signed: false })
-  assert.equal(cont.readEntry('a.cjs').toString('utf8'), stripped)
-  cont.close()
 })

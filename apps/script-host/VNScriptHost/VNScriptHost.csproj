@@ -6,14 +6,12 @@
     <Nullable>disable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>VNScriptHost</AssemblyName>
-    <!--
-      VNScriptPlayer=true 时裁掉 Roslyn（编辑器约 41 MB，播放器约 36 MB）。
-      播放器只需要 load/schema/setValues/invoke，不需要编译。
-    -->
+    <!-- 播放器省去 Roslyn，启用内存程序集加载。 -->
     <VNScriptPlayer Condition="'$(VNScriptPlayer)' == ''">false</VNScriptPlayer>
   </PropertyGroup>
 
   <ItemGroup>
+    <ProjectReference Include="..\Visunovia.ScriptEngine\Visunovia.ScriptEngine.csproj" />
     <ProjectReference Include="..\Visunovia.Scripting\Visunovia.Scripting.csproj" />
   </ItemGroup>
 

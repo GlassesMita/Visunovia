@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../apps/script-host/Visunovia.ScriptEngine/Visunovia.ScriptEngine.csproj" AdditionalProperties="VNScriptPlayer=true" />
+    <!-- Copy the fixture without referencing its types in the default load context. -->
+    <ProjectReference Include="../../apps/script-host/samples/WeatherScripts/WeatherScripts.csproj" AdditionalProperties="VNScriptPlayer=true" />
+  </ItemGroup>
+</Project>

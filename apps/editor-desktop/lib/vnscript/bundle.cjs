@@ -32,6 +32,16 @@ async function assertProjectPath(projectRoot, target) {
   }
 }
 
+function addAssembly(digest, name, fileDigest) {
+  return digest.update(name).update('\0').update(fileDigest)
+}
+
+// Restricted compilation emits exactly one assembly. Use the same digest as
+// the approval snapshot, including the file name and excluding the PDB.
+function singleAssemblyDigest(name, fileDigest) {
+  return addAssembly(createHash('sha256'), name, fileDigest).digest('hex')
+}
+
 async function digestBundle(projectRoot, bundle, stage) {
   await assertProjectPath(projectRoot, bundle)
   const names = (await fsp.readdir(bundle)).filter((name) => name.toLowerCase().endsWith('.dll')).sort()
@@ -61,7 +71,7 @@ async function digestBundle(projectRoot, bundle, stage) {
       } finally {
         await output?.close()
       }
-      digest.update(name).update('\0').update(fileDigest.digest())
+      addAssembly(digest, name, fileDigest.digest())
     } finally {
       await input.close()
     }
@@ -84,4 +94,4 @@ async function removeSnapshot(snapshot) {
   await fsp.rm(snapshot, { recursive: true, force: true, maxRetries: 2 }).catch(() => {})
 }
 
-module.exports = { assertProjectPath, digestBundle, stageBundle, removeSnapshot }
+module.exports = { assertProjectPath, digestBundle, singleAssemblyDigest, stageBundle, removeSnapshot }

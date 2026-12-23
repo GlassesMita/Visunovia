@@ -23,7 +23,40 @@ function verifyPlayerLicenses(directory) {
   assert.equal(read(path.join(directory, 'LICENSE-VUE.txt')), read(path.join(repoRoot, 'Visunovia.Player/node_modules/vue/LICENSE')))
 }
 
-async function verifyStandaloneLayout(standalone) {
+function verifyStaticRuntime(resources, locked) {
+  const asar = require('@electron/asar')
+  const archive = path.join(resources, 'app.asar')
+  const files = asar.listPackage(archive).map((name) => name.replace(/\\/g, '/').replace(/^\//, ''))
+  const read = (name) => asar.extractFile(archive, path.normalize(name)).toString('utf8')
+  const root = 'apps/player-desktop'
+  assert.equal(JSON.parse(read('package.json')).main, root + '/main.cjs')
+  for (const name of [root + '/main.cjs', root + '/lib/releaseBinding.cjs', 'Visunovia.Core/src/index.mjs']) {
+    assert.ok(files.includes(name), name)
+  }
+  const config = JSON.parse(read(root + '/lib/release.json'))
+  const fields = ['exportNames', 'proofMask', 'proofTarget', 'wasmName']
+  if (locked) {
+    fields.push('offlineUnlock')
+    assert.equal(config.offlineUnlock.version, 1)
+    assert.deepEqual(Object.keys(config.offlineUnlock).sort(), ['data', 'version'])
+  }
+  assert.deepEqual(Object.keys(config).sort(), fields.sort())
+  assert.ok(files.includes(root + '/lib/' + config.wasmName))
+  const modules = files.filter((name) => /\.(?:cjs|mjs|js)$/.test(name))
+  for (const name of files) {
+    assert.doesNotMatch(name, /\.bin$|\/(?:keys|projectKeys|wasmVaultBuilder|jitMethodVault|jsRuntime|wasmRuntime)\.cjs$/, name)
+  }
+  // 扫描器自身包含 'eval(' 和 'Function(' 两个匹配字符串。
+  for (const name of modules) {
+    assert.doesNotMatch(read(name), /(?<!['"])\b(?:eval|Function|registerHooks|compileFunction|_compile)\s*\(|\beval\s*:\s*true\b/, name)
+  }
+  const game = path.join(resources, 'visunovia-game')
+  assert.ok(fs.existsSync(path.join(game, 'ui.pak')))
+  for (const name of ['methods.pak', 'core.pak']) assert.ok(!fs.existsSync(path.join(game, name)), name)
+  console.log('[Verify] ASAR 静态模块检查通过，模块数 ' + modules.length)
+}
+
+async function verifyStandaloneLayout(standalone, locked = false) {
   assert.equal(standalone.signed, true, '独立发行版必须签名')
   assert.equal(standalone.fusesApplied, true, '未应用发行安全设置')
   if (process.platform === 'win32') assert.equal(standalone.asarIntegrityUpdated, true)
@@ -40,6 +73,7 @@ async function verifyStandaloneLayout(standalone) {
   // 从实际导出路径定位 Resources，兼容已重命名的 macOS .app。
   const resources = path.dirname(path.dirname(standalone.packagePath))
   verifyPlayerLicenses(resources)
+  verifyStaticRuntime(resources, locked)
   const found = embeddedGame(resources)
   assert.equal(found?.sharded, true, 'Player 未识别到内置分包')
   assert.equal(found.packagePath, standalone.packagePath)
@@ -50,9 +84,11 @@ async function verifyStandaloneLayout(standalone) {
   console.log('[Verify] 独立发行版分包布局通过')
 }
 
-function runPlayer(executable, args) {
+function runPlayer(executable, args, passphrase) {
   const env = { ...process.env }
   delete env.ELECTRON_RUN_AS_NODE
+  delete env.VISUNOVIA_GAME_PASSPHRASE
+  if (passphrase) env.VISUNOVIA_GAME_PASSPHRASE = passphrase
   // Linux CI（Ubuntu 24.04）默认禁止非特权 user namespace，Electron 的 setuid
   // sandbox 在无显示/无 setuid 的 runner 上会直接启动失败；验证脚本只做无头检查，
   // 关闭 Chromium sandbox 并禁用 GPU 即可，不影响播放器本体。
@@ -107,11 +143,24 @@ async function main() {
       const standalone = await exportGame({ projectDir, outputDir: path.join(workRoot, 'standalone'), playerTemplateDir: template.directory })
       await verifyStandaloneLayout(standalone)
       checks.push({ name: 'embedded-selftest', exe: standalone.executablePath, args: ['--selftest'] })
-      checks.push({ name: 'embedded-headless-run', exe: standalone.executablePath, args: ['--headless-run', '--routes', routesPath] })
+      checks.push({ name: 'embedded-headless-run', exe: standalone.executablePath, args: [
+        '--js-flags=--disallow-code-generation-from-strings', '--headless-run', '--routes', routesPath,
+      ] })
+      const passphrase = require('node:crypto').randomBytes(24).toString('base64url')
+      const locked = await exportGame({ projectDir, outputDir: path.join(workRoot, 'locked'), playerTemplateDir: template.directory, passphrase })
+      await verifyStandaloneLayout(locked, true)
+      const missing = runPlayer(locked.executablePath, ['--selftest'])
+      const wrong = runPlayer(locked.executablePath, ['--selftest'], 'incorrect-test-input')
+      assert.notEqual(missing.status, 0)
+      assert.match(missing.report?.error || '', /^EPASSPHRASE /)
+      assert.notEqual(wrong.status, 0)
+      assert.match(wrong.report?.error || '', /^EWRONGKEY /)
+      console.log('[Verify] 认证版拒绝缺失和错误的认证字符串')
+      checks.push({ name: 'locked-headless-run', exe: locked.executablePath, args: ['--headless-run', '--routes', routesPath], passphrase })
     }
 
-    for (const { name, exe, args } of checks) {
-      const { status, report, stderr } = runPlayer(exe, args)
+    for (const { name, exe, args, passphrase } of checks) {
+      const { status, report, stderr } = runPlayer(exe, args, passphrase)
       const ok = status === 0 && report?.ok === true
       if (ok && args.includes('--headless-run')) {
         assert.deepEqual(report.routes?.map((route) => route.id), ['library', 'store'], `${name} 未运行两条指定路线`)

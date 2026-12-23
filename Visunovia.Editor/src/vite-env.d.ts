@@ -18,7 +18,10 @@ declare global {
       getBackendBaseUrl(): Promise<string>
       copyMcpToken?(): Promise<boolean>
       openDialog(options: NativeDialogOptions): Promise<string | null>
+      getVoiceServiceStatus?(): Promise<{ ready: boolean; canLaunch: boolean }>
+      openVoiceServiceLauncher?(): Promise<'opened' | 'ready'>
       exportGame?(target?: 'desktop' | 'web' | 'mobile' | 'preview'): Promise<{ outputDir?: string; preview?: boolean } | null>
+      exportNative?(): Promise<{ outputDir: string } | null>
       openExternal(url: string): Promise<void>
       setWindowTitle(title: string): Promise<void>
       openFileBrowser(): Promise<void>

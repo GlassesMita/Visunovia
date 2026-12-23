@@ -1,0 +1,15 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../apps/native-player-prototype/Visunovia.Playback/Visunovia.Playback.csproj" />
+    <ProjectReference Include="../../apps/script-host/Visunovia.Scripting/Visunovia.Scripting.csproj" />
+    <Using Include="Visunovia.Playback" />
+    <Compile Include="../../apps/native-player-prototype/NativeTheme*.cs" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

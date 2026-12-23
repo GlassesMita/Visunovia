@@ -33,17 +33,19 @@ function embeddedGame(resourcesPath) {
 }
 
 function loadEmbeddedBinding() {
-  try {
-    // 加固包的私有模块加载器提供此依赖，旧版仍可从磁盘读取真实绑定。
-    const binding = require('./embeddedBinding.cjs')
-    if (!binding || !Buffer.isBuffer(binding.publisherPublicKeyRaw)
-      || (typeof binding.openEmbeddedSource !== 'function' && typeof binding.getPrivateKeyDer !== 'function')) {
-      return null
-    }
-    return binding
-  } catch {
-    return null
+  if (fs.existsSync(path.join(__dirname, 'release.json'))) {
+    // 独立版的绑定校验失败必须中止启动，不能降级为通用播放器。
+    const { openReleaseBinding } = require('./releaseBinding.cjs')
+    return openReleaseBinding(process.resourcesPath, require('./release.json'))
   }
+  // 通用 Player 无绑定，兼容早期模板中的独立绑定文件。
+  if (!fs.existsSync(path.join(__dirname, 'embeddedBinding.cjs'))) return null
+  const binding = require('./embeddedBinding.cjs')
+  if (!binding || !Buffer.isBuffer(binding.publisherPublicKeyRaw)
+    || (typeof binding.openEmbeddedSource !== 'function' && typeof binding.getPrivateKeyDer !== 'function')) {
+    throw Object.assign(new Error('游戏内置绑定无效'), { code: 'EBINDING' })
+  }
+  return binding
 }
 
 module.exports = {

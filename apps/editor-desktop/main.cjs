@@ -7,6 +7,7 @@ const { execFile, spawn } = require('node:child_process')
 const { promisify } = require('node:util')
 const { pathToFileURL } = require('node:url')
 const { handleBackendRequest, createBackendState, getVnScriptService } = require('./backend.cjs')
+const { probeVoiceService, findVoiceServiceLauncher } = require('./lib/gptSovits.cjs')
 const { decodeIpcMultipart } = require('./lib/ipcMultipart.cjs')
 const { startFrontendServer, editorSecurityHeaders, getContentType, resolveProjectMedia, notifyMcpAboutEditorChange } = require('./server.cjs')
 const { PLAYER_INTERFACE_SANDBOX_PATH } = require('../player-desktop/lib/playerInterfaceSandboxPath.cjs')
@@ -839,6 +840,43 @@ ipcMain.on('console:append', (event, entry) => {
   appendConsoleEntry(entry)
 })
 handleIpc('backend:getBaseUrl', () => 'visunovia://resource')
+
+function getVoiceServiceLauncher(baseUrl) {
+  return findVoiceServiceLauncher({
+    baseUrl,
+    isPackaged: app.isPackaged,
+    appPath: repoRoot(),
+    executablePath: app.getPath('exe'),
+  })
+}
+
+handleIpc('voice:getServiceStatus', async () => {
+  const baseUrl = process.env.VISUNOVIA_GPT_SOVITS_URL || undefined
+  const [ready, launcher] = await Promise.all([
+    probeVoiceService({ baseUrl }),
+    getVoiceServiceLauncher(baseUrl),
+  ])
+  return { ready, canLaunch: launcher !== null }
+})
+
+let openingVoiceServiceLauncher = null
+handleIpc('voice:openServiceLauncher', async () => {
+  if (openingVoiceServiceLauncher) return openingVoiceServiceLauncher
+
+  openingVoiceServiceLauncher = (async () => {
+    const baseUrl = process.env.VISUNOVIA_GPT_SOVITS_URL || undefined
+    if (await probeVoiceService({ baseUrl })) return 'ready'
+
+    const launcher = await getVoiceServiceLauncher(baseUrl)
+    if (!launcher) throw new Error('当前无法使用内置 GPT-SoVITS 启动器。')
+
+    const error = await shell.openPath(launcher)
+    if (error) throw new Error(`无法打开 GPT-SoVITS 启动器。${error}`)
+    return 'opened'
+  })().finally(() => { openingVoiceServiceLauncher = null })
+  return openingVoiceServiceLauncher
+})
+
 handleIpc('mcp:copyToken', (event) => {
   const route = new URL(event.senderFrame.url).hash.split('?')[0].toLowerCase()
   if (route !== '#/preferences' || BrowserWindow.fromWebContents(event.sender) !== BrowserWindow.getFocusedWindow()) return false
@@ -863,6 +901,77 @@ handleIpc('dialog:open', async (event, options = {}) => {
   return result.canceled ? null : result.filePaths[0] || null
 })
 let exportingGame = false
+handleIpc('project:export-native', async event => {
+  const owner = BrowserWindow.fromWebContents(event.sender)
+  if (process.platform !== 'win32' || process.arch !== 'x64' || !owner || owner !== mainWindow ||
+      !backendState.currentProject?.projectPath || exportingGame) return null
+  const projectDir = backendState.currentProject.projectPath
+  const current = () => !owner.isDestroyed() && isTrustedIpcSender(event) && backendState.currentProject?.projectPath === projectDir
+  exportingGame = true
+  try {
+    const { exportNative, findTemplate, hasSdl3, plainNotice } = require('../player-desktop/lib/exportNative.cjs')
+    let templateDir = await findTemplate()
+    if (!templateDir) {
+      const selected = await dialog.showOpenDialog(owner, {
+        title: '选择可信的 Windows 原生播放器模板目录（含 native-template.json）',
+        properties: ['openDirectory'],
+      })
+      if (selected.canceled || !selected.filePaths[0] || !current()) return null
+      templateDir = selected.filePaths[0]
+    }
+    const destination = await dialog.showSaveDialog(owner, {
+      title: '导出 Windows x64 原生试玩版',
+      defaultPath: path.join(path.dirname(projectDir), path.basename(projectDir) + '-native-win-x64'),
+      buttonLabel: '导出到新文件夹',
+    })
+    if (destination.canceled || !destination.filePath || !current()) return null
+    const { chooseExportAccess, chooseRecipientPem } = require('./lib/exportAccess.cjs')
+    const sdl3Available = await hasSdl3(templateDir)
+    if (!current()) return null
+    const access = await chooseExportAccess(owner, { native: true, sdl3Available })
+    if (!access || !current()) return null
+    const recipientPem = access.recipientBound ? await chooseRecipientPem(owner) : undefined
+    if (recipientPem === null || !current()) return null
+    const result = await exportNative({
+      projectDir, outputDir: destination.filePath, templateDir, passphrase: access.passphrase, loose: access.loose,
+      recipientPem, windowClass: access.windowClass, sdl3: access.sdl3, split: access.split,
+      async confirm({ scenes, scripts, warnings, themed, themeSummary, windowClass, sdl3, protection, encrypted, recipientBound, split, scriptBackend }) {
+        if (!current()) return false
+        if (access.loose && scripts) throw new Error('明文测试仅支持不含 C# 脚本的工程。请改用加密导出。')
+        if (scripts && scriptBackend !== 'aot') throw new Error('含 C# 脚本的工程必须使用 NativeAOT 导出。')
+        if (Boolean(recipientBound) !== access.recipientBound) throw new Error('接收方绑定状态与所选设置不符，已取消导出。')
+        const choice = await dialog.showMessageBox(owner, {
+          type: encrypted ? 'question' : 'warning', title: '确认导出原生试玩版',
+          message: {
+            auto: recipientBound
+              ? '已选择绑定接收方。定向版 game.vnpkg 需要目标电脑上指定 Windows 账户的密钥，玩家可免口令离线运行。'
+              : '已选择免口令加密。公开版 game.vnpkg 绑定本次导出的播放器，请将整个导出目录一并分发。',
+            password: '游戏内容将加密为 game.vnpkg。请将启动口令单独告知玩家。',
+            loose: plainNotice,
+          }[protection],
+          detail: [
+            scenes + ' 个场景，' + scripts + ' 份 VNScript。',
+            [themed ? '项目主题' : '默认主题', sdl3 ? 'Direct2D + SDL3' : 'Direct2D + Win32'].join(' · '),
+            ...(themeSummary ? [themeSummary] : []),
+            '窗口类名为 ' + windowClass,
+            ...(split ? ['自动分卷（128 MiB）。小包只生成 game.vnpkg。大型素材写入 Game.Data/Assets.Part*.vnpkg，主题和游戏各满 8 MiB 时另有 Game.Data/Theme.Part*.vnpkg。请压缩整个导出目录。'] : []),
+            '播放器使用 NativeAOT，玩家无需预装 .NET。',
+            ...(scripts ? ['请确认 C# 脚本来源可信。开发机需安装 .NET SDK、MSVC 和 Windows SDK。'] : []),
+            ...warnings, destination.filePath,
+          ].join('\n'),
+          buttons: ['取消', encrypted ? '导出加密包' : '导出明文试玩版'], defaultId: 0, cancelId: 0,
+        })
+        return choice.response === 1 && current()
+      },
+    })
+    if (!result) return null
+    shell.showItemInFolder(result.executablePath)
+    return { outputDir: result.outputDir, runtime: result.runtime }
+  } finally {
+    exportingGame = false
+  }
+})
+
 handleIpc('project:export-game', async (event, target) => {
   const owner = BrowserWindow.fromWebContents(event.sender)
   if (owner !== mainWindow || !backendState.currentProject?.projectPath || exportingGame) return null
@@ -907,12 +1016,19 @@ handleIpc('project:export-game', async (event, target) => {
     })
     if (destination.canceled || !destination.filePath) return null
     if (backendState.currentProject?.projectPath !== projectDir) throw new Error('当前工程已切换，请重新导出')
+    const options = { projectDir, outputDir: destination.filePath }
+    if (!browserTemplate) {
+      const { chooseExportAccess } = require('./lib/exportAccess.cjs')
+      const access = await chooseExportAccess(owner)
+      if (!access || owner.isDestroyed() || !isTrustedIpcSender(event)) return null
+      if (backendState.currentProject?.projectPath !== projectDir) throw new Error('当前工程已切换，请重新导出')
+      options.passphrase = access.passphrase
+    }
     const writeGame = mobile
       ? require('../player-desktop/lib/exportMobile.cjs').exportMobile
       : web
       ? require('../player-desktop/lib/exportWeb.cjs').exportWeb
       : require('../player-desktop/lib/exportGame.cjs').exportGame
-    const options = { projectDir, outputDir: destination.filePath }
     let result
     try {
       result = await writeGame(options)

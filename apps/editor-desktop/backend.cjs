@@ -6,6 +6,7 @@ const { execFile } = require('node:child_process')
 const { promisify } = require('node:util')
 const { createPluginRegistry, PluginRegistryError } = require('./lib/plugins/registry.cjs')
 const { EditorExtensionHost } = require('./lib/extensions/editorExtensions.cjs')
+const { GptSovitsError, synthesizeVoice } = require('./lib/gptSovits.cjs')
 const { VnScriptService, VnScriptError } = require('./lib/vnscript/service.cjs')
 const { getLorVns, sceneDigest, semanticSceneDigest } = require('./lib/lorVns.cjs')
 const { normalizePlayerUiLayout } = require('../../Visunovia.Core/src/theme.mjs')
@@ -2152,6 +2153,81 @@ async function importProjectAsset(request, state) {
   return ok(apiSuccess(imported.length === 1 ? imported[0] : imported))
 }
 
+async function ensureVoiceAssetDirectory(projectRoot, directoryParts) {
+  let directory = projectRoot
+  for (const part of directoryParts) {
+    directory = path.join(directory, part)
+    try {
+      await fs.mkdir(directory)
+    } catch (error) {
+      if (error.code !== 'EEXIST') throw error
+    }
+    if (!(await fs.lstat(directory)).isDirectory()) return null
+  }
+  return directory
+}
+
+const activeVoiceGenerations = new WeakSet()
+
+async function generateProjectVoice(request, state) {
+  const project = state.currentProject
+  if (!project?.projectPath) return apiErrorCode('PROJECT_NOT_OPEN', '请先打开工程再生成配音', 400)
+  const { projectPath, text, textLang, refAudioPath, promptText, promptLang, characterId = '' } = request.data || {}
+  if (typeof projectPath !== 'string' || !projectPath) return apiError('缺少当前工程路径', 400)
+  const projectChanged = () => apiErrorCode('PROJECT_CHANGED', '工程已切换，请重新生成配音', 409)
+  if (projectPath !== project.projectPath) return projectChanged()
+
+  const directoryParts = [...assetCategories.voice]
+  if (characterId !== '') {
+    try {
+      if (typeof characterId !== 'string' || characterId !== assertValidFileName(characterId, '角色 ID')
+        || Buffer.byteLength(characterId) > 255 || windowsReservedNames.has(characterId.split('.')[0].toLowerCase())) {
+        return apiError('角色 ID 无法用作配音目录名称', 400)
+      }
+    } catch (error) {
+      return apiError(error.message, 400)
+    }
+    directoryParts.push(characterId)
+  }
+
+  if (activeVoiceGenerations.has(state)) return apiErrorCode('VOICE_GENERATION_BUSY', '已有配音正在生成，请稍后再试', 409)
+  activeVoiceGenerations.add(state)
+  try {
+    const wav = await synthesizeVoice({
+      baseUrl: process.env.VISUNOVIA_GPT_SOVITS_URL || undefined,
+      text,
+      textLang,
+      refAudioPath,
+      promptText,
+      promptLang,
+    })
+    return await queueSceneWrite(projectPath, async () => {
+      if (state.currentProject !== project) return projectChanged()
+      const directory = await ensureVoiceAssetDirectory(projectPath, directoryParts)
+      if (!directory) return apiError('配音资产目录必须是工程内的普通文件夹', 400)
+      if (state.currentProject !== project) return projectChanged()
+
+      const name = `generated-${randomUUID()}.wav`
+      const filePath = path.join(directory, name)
+      await writeFileAtomic(filePath, wav)
+      let keepAsset = false
+      try {
+        const asset = await buildFolderTree(filePath)
+        if (state.currentProject !== project) return projectChanged()
+        keepAsset = true
+        return ok(apiSuccess({ ...asset, relativePath: [...directoryParts, name].join('/') }))
+      } finally {
+        if (!keepAsset) await fs.rm(filePath, { force: true })
+      }
+    })
+  } catch (error) {
+    if (error instanceof GptSovitsError) return apiErrorCode(error.code, error.message, error.status)
+    throw error
+  } finally {
+    activeVoiceGenerations.delete(state)
+  }
+}
+
 async function deleteProjectAsset(request, state) {
   if (!state.currentProject) return apiError('当前没有打开的项目', 400)
   const targetPath = assertSafePath(getParam(request, 'path'))
@@ -2872,6 +2948,7 @@ async function handleBackendRequest(request, app, state = getBackendState()) {
       return await handlePlayerInterface(method, request, state)
     }
     if (method === 'POST' && route === '/project/assets/import') return await importProjectAsset(request, state)
+    if (method === 'POST' && route === '/project/voices/generate') return await generateProjectVoice(request, state)
     if (method === 'DELETE' && route === '/project/assets') return await deleteProjectAsset(request, state)
     if (method === 'PUT' && route === '/project/assets/rename') return await renameProjectAsset(request, state)
     if (method === 'PUT' && route === '/project/settings') return await queueCurrentProjectSceneWrite(state, () => updateProjectSettings(request, state))

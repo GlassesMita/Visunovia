@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -11,12 +12,14 @@ public sealed class ScriptActions : IDisposable
     private readonly ScriptActions previous;
     private readonly JsonObject variables;
     private readonly JsonObject persistent;
+    private readonly bool uiActionReadOnly;
 
     public ScriptActions(JsonObject state)
     {
         previous = Current.Value;
         variables = state?["variables"]?.DeepClone() as JsonObject ?? new JsonObject();
         persistent = state?["persistent"]?.DeepClone() as JsonObject ?? new JsonObject();
+        uiActionReadOnly = state?["uiActionReadOnly"]?.GetValueKind() == JsonValueKind.True;
         Current.Value = this;
     }
 
@@ -28,22 +31,62 @@ public sealed class ScriptActions : IDisposable
     internal void Add(string kind, params object[] arguments)
     {
         if (Commands.Count >= 256) throw new InvalidOperationException("Script event emitted too many actions.");
-        Commands.Add(new JsonObject { ["kind"] = kind, ["args"] = JsonSerializer.SerializeToNode(arguments) });
+        JsonNode args;
+        if (RuntimeFeature.IsDynamicCodeSupported && JsonSerializer.IsReflectionEnabledByDefault)
+            args = JsonSerializer.SerializeToNode(arguments);
+        else
+        {
+            var array = new JsonArray();
+            foreach (var argument in arguments) array.Add(StaticValue(argument));
+            args = array;
+        }
+        Commands.Add((JsonNode)new JsonObject { ["kind"] = kind, ["args"] = args });
     }
 
     internal T Read<T>(string key, bool acrossGames)
     {
         var table = acrossGames ? persistent : variables;
-        return table[key] is JsonNode value ? value.Deserialize<T>() : default;
+        if (table[key] is not JsonNode value) return default;
+        if (RuntimeFeature.IsDynamicCodeSupported && JsonSerializer.IsReflectionEnabledByDefault)
+            return value.Deserialize<T>();
+        if (typeof(T) == typeof(JsonElement) || typeof(T) == typeof(object))
+            return (T)(object)JsonElement.Parse(value.ToJsonString());
+        if (value is T) return (T)(object)value.DeepClone();
+        // A just-written value is strongly typed. Parsed numbers, in contrast,
+        // can be read as any compatible numeric type (e.g. int -> double).
+        if (value is JsonValue primitive)
+        {
+            if (primitive.TryGetValue<T>(out var typed)) return typed;
+            if (primitive.GetValueKind() == JsonValueKind.Number)
+                return JsonNode.Parse(primitive.ToJsonString()).GetValue<T>();
+        }
+        return value.GetValue<T>();
     }
 
     internal void Set(string key, object value, bool acrossGames)
     {
         if (string.IsNullOrWhiteSpace(key)) throw new ArgumentException("A variable name is required.", nameof(key));
+        if (uiActionReadOnly && !acrossGames && key == "ui.action")
+            throw new InvalidOperationException("ui.action is read-only when the native theme script bridge is enabled.");
         var table = acrossGames ? persistent : variables;
-        table[key] = JsonSerializer.SerializeToNode(value);
+        table[key] = RuntimeFeature.IsDynamicCodeSupported && JsonSerializer.IsReflectionEnabledByDefault
+            ? JsonSerializer.SerializeToNode(value) : StaticValue(value);
         Add(acrossGames ? "setPersistent" : "setVariable", key, value);
     }
+
+    // AOT scripts pass primitives or explicit JSON trees. Clone nodes so command
+    // arguments and the script's state table never share ownership.
+    private static JsonNode StaticValue(object value) => value switch
+    {
+        null => null,
+        JsonNode node => node.DeepClone(),
+        JsonElement element => JsonNode.Parse(element.GetRawText()),
+        string s => s, bool b => b,
+        byte b => b, sbyte b => b, short n => n, ushort n => n,
+        int n => n, uint n => n, long n => n, ulong n => n,
+        float f => f, double d => d, decimal d => d,
+        _ => throw new NotSupportedException("AOT variables must be primitives or JSON nodes.")
+    };
 
     public void Dispose() => Current.Value = previous;
 }

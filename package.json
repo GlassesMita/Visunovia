@@ -28,11 +28,14 @@
     "player:export": "node scripts/export-game.cjs",
     "player:export:mobile": "node scripts/export-mobile.cjs",
     "player:export:web": "node scripts/export-web.cjs",
+    "player:build:native": "powershell.exe -NoProfile -File apps/native-player-prototype/build.ps1",
+    "player:export:native": "node scripts/export-native.cjs",
+    "player:test:native": "node --test tests/player-native-export.test.cjs tests/native-aot-host.test.cjs tests/native-theme.test.cjs tests/native-presentation.test.cjs",
     "player:build:script-host": "node scripts/publish-script-host.cjs player",
     "desktop:build:script-host": "node scripts/publish-script-host.cjs editor",
     "core:check": "node --check Visunovia.Core/src/index.mjs",
     "core:test": "node --test tests/core-structure.test.cjs",
-    "player:test": "node --test tests/core-structure.test.cjs tests/player-package.test.cjs tests/player-engine.test.cjs tests/player-expressions.test.cjs tests/player-richtext.test.cjs tests/player-save-version.test.cjs tests/player-persistent.test.cjs tests/player-rollback.test.cjs tests/player-structure.test.cjs tests/player-release.test.cjs tests/player-release-keys.test.cjs tests/player-vnpkg-hardening.test.cjs tests/player-sharded-store.test.cjs tests/player-appguard-shield.test.cjs tests/player-jit-containers.test.cjs",
+    "player:test": "node --test tests/core-structure.test.cjs tests/player-package.test.cjs tests/player-engine.test.cjs tests/player-expressions.test.cjs tests/player-richtext.test.cjs tests/player-save-version.test.cjs tests/player-persistent.test.cjs tests/player-rollback.test.cjs tests/player-structure.test.cjs tests/player-release.test.cjs tests/player-release-keys.test.cjs tests/player-vnpkg-hardening.test.cjs tests/player-sharded-store.test.cjs tests/player-appguard-shield.test.cjs tests/player-release-binding.test.cjs tests/player-offline-cache.test.cjs tests/player-offline-unlock.test.cjs tests/vnscript-release.test.cjs",
     "player:verify:packed": "node scripts/verify-packed-player.cjs",
     "electron:install": "install-electron"
   },
@@ -58,8 +61,21 @@
     ],
     "asar": true,
     "win": {
+      "extraFiles": [
+        { "from": "scripts/Start-GPT-SoVITS.cmd", "to": "Start-GPT-SoVITS.cmd" },
+        { "from": "scripts/gpt-sovits-windows", "to": "gpt-sovits-windows", "filter": ["**/*", "!**/__pycache__/**", "!**/*.pyc"] }
+      ],
       "extraResources": [
         { "from": "build/vnscript-compiler/win-${arch}", "to": "vnscript-compiler" },
+        {
+          "from": "apps/script-host",
+          "to": "vnscript-aot",
+          "filter": [
+            "VNScriptAotHost/*.cs", "VNScriptAotHost/*.csproj", "VNScriptAotHost/publish.ps1",
+            "VNScriptAotHost/RegistryGenerator/*.cs", "VNScriptAotHost/RegistryGenerator/*.csproj",
+            "Visunovia.Scripting/*.cs", "Visunovia.Scripting/*.csproj"
+          ]
+        },
         { "from": "node_modules/electron-winstaller/vendor/rcedit.exe", "to": "release-tools/rcedit.exe" }
       ],
       "target": [

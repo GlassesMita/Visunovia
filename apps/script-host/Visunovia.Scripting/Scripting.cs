@@ -10,7 +10,7 @@ namespace Visunovia
         public string Id { get; }
     }
 
-    /// <summary>声明脚本需要的能力；打包期静态扫描据此放行 API。</summary>
+    /// <summary>记录脚本需要的能力。此标记不授予权限，也不会放宽编译检查。</summary>
     [AttributeUsage(AttributeTargets.Class, AllowMultiple = true)]
     public sealed class CapabilityAttribute : Attribute
     {

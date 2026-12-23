@@ -162,6 +162,7 @@ export function compileVnsItems(items, options = {}) {
           data.voiceCount = item.voices.length
           item.voices.forEach((voice, index) => { data[`voice${index + 1}`] = voice })
         }
+        if (item.speaker) data.speakerCharacterId = item.speaker
         if (unmanagedCharacter) data.unmanagedCharacter = unmanagedCharacter
         if (item.emotion) {
           data.speakerEmotion = item.emotion
@@ -323,6 +324,11 @@ export function compileVnsItems(items, options = {}) {
 
       case 'customEvent': {
         hasContent = true
+        const reference = item.scriptRef?.replace(/\\/g, '/') || ''
+        if (!item.code && /^VNScripts\/[^/]+\.vnscript$/iu.test(reference)) {
+          link('CustomEventNode', { vnScript: reference, __line: item.line }, ifStack.length)
+          break
+        }
         const data = { code: item.code || '', scriptRef: item.scriptRef || '', __line: item.line }
         // 内联脚本走 vnScript（运行时优先执行它），否则用资源引用
         if (item.code) data.vnScript = item.code

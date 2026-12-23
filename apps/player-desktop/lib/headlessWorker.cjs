@@ -126,9 +126,13 @@ async function playRoute(engine, source, plan, graphs) {
     if (result.kind === 'aborted') trace.errors.push('场景意外中止')
     route.errors.push(...trace.errors.map((error) => `${sceneId}: ${error}`))
     route.terminal = trace.terminal
-    if (trace.terminal === 'jumpScene') sceneId = result.sceneId
-    else if (trace.terminal === 'endScene') sceneId = manifest.scenes[manifest.scenes.indexOf(sceneId) + 1]
-    else break
+    if (trace.terminal === 'jumpScene') {
+      runtime.characterSlots.clear()
+      sceneId = result.sceneId
+    } else if (trace.terminal === 'endScene') {
+      runtime.characterSlots.clear()
+      sceneId = manifest.scenes[manifest.scenes.indexOf(sceneId) + 1]
+    } else break
   }
   if (!route.terminal) route.errors.push('路线未到达任何场景终点')
   if (plan.choices && choiceIndex < plan.choices.length) route.errors.push(`尚有 ${plan.choices.length - choiceIndex} 个指定选项没有出现`)

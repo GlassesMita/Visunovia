@@ -47,6 +47,14 @@ jobs:
     - uses: actions/setup-dotnet@v6
       with:
         dotnet-version: '10.0.x'
+    - name: Check Windows player commands and script host lifetime
+      if: runner.os == 'Windows'
+      run: |
+        dotnet run --project tests/native-player-prototype/Timers.csproj -c Release
+        dotnet run --project tests/native-theme-bridge/ThemeBridgeTests.csproj -c Release
+        dotnet run --project tests/native-script-transport/Transport.csproj -c Release
+        dotnet run --project tests/native-script-engine/ScriptEngineTests.csproj -c Release
+        dotnet run --project tests/native-asset-stream/AssetStreamTests.csproj -c Release
     - name: Install dependencies and Electron
       run: |
         npm ci
@@ -104,7 +112,7 @@ jobs:
       run: |
         set +e
         export PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/playwright-report.json"
-        test_command=(npx playwright test --project=chromium --reporter=line,json,html editor-electron editor-menu player-electron player-release-electron player-vnscript-electron player-web scene-switch-smoke)
+        test_command=(npx playwright test --project=chromium --reporter=line,json,html editor-electron editor-export-access-electron editor-gpt-sovits-electron editor-menu player-electron player-release-electron player-vnscript-electron player-web scene-switch-smoke)
         if [[ "$RUNNER_OS" == Linux ]]; then
           xvfb-run -a "${test_command[@]}"
         else

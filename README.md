@@ -80,6 +80,32 @@ npm run player:client:dev
 npm run player:desktop:dev
 ```
 
+## 用 GPT‑SoVITS 生成配音
+
+配音语言包括日语、韩语、英语、普通话和粤语。普通话模式可输入简体或繁体文本。需要粤语发音时，选择粤语模式。
+
+### Windows 原生 ROCm（`gfx1103`）
+
+1. 解压 Windows 版 Visunovia。在蓝图中选中对话节点并打开「生成配音」。如果本地服务未就绪，点击「安装或启动 GPT-SoVITS」。终端窗口会检查 Windows 和显卡驱动，并安装 Python、ROCm 版 PyTorch、GPT‑SoVITS 和默认 v2 模型。
+2. 保持终端窗口打开。配音窗口显示服务就绪后，选择参考音频并生成配音。默认端口为 `9880`。
+3. 下次用配音窗口的同一个按钮启动，即可复用保存在 `%LOCALAPPDATA%\Visunovia\GPT-SoVITS` 的运行环境和模型。首次需下载约 1.8 GB 模型与语言资源，以及 Python 和 ROCm 依赖。也可从编辑器 EXE 旁双击 `Start-GPT-SoVITS.cmd`。从源码运行时，启动器位于 `scripts/Start-GPT-SoVITS.cmd`。
+
+此流程面向装有 Radeon 740M、760M 或 780M 等 `gfx1103` GPU 的 64 位 Windows 11 电脑。AMD 的 ROCm 10.2 验证基线是 Windows 11 25H2 与 Adrenalin 26.11.2。请用机器厂商或 AMD 提供的兼容驱动。半小时是兼容机器上的首次配置目标，实际耗时需以冷安装计时为准。可在终端执行 `Start-GPT-SoVITS.cmd -CheckOnly` 检查本机条件而不下载模型。[AMD 兼容矩阵](https://rocm.docs.amd.com/en/docs-10.2.0/compatibility/compatibility-matrix.html#system-requirements-and-information) · [AMD 驱动发行说明](https://www.amd.com/en/resources/support-articles/release-notes/RN-RAD-WIN-26-11-2.html)
+
+### 手动配置或连接已有服务
+
+1. 在已安装 GPT‑SoVITS 并配置好推理模型的环境里，从其项目目录启动 API v2。
+
+   ```bash
+   python api_v2.py -a 127.0.0.1 -p 9880 -c GPT_SoVITS/configs/tts_infer.yaml
+   ```
+
+   推理接口和模型安装说明见 [GPT‑SoVITS 官方文档](https://github.com/RVC-Boss/GPT-SoVITS)和 [API v2](https://github.com/RVC-Boss/GPT-SoVITS/blob/main/api_v2.py)。
+2. 在 Visunovia 打开工程，选中蓝图中的「对话」节点，在检查器里点击「生成配音」。选择语音槽位，检查带入的配音文本并选择语言，然后填写参考音频路径和语言。参考音频路径由 GPT‑SoVITS 读取，填写该服务所在环境的本地文件路径。部分模型还需要填写参考音频中实际说出的台词。
+3. 点击「生成并关联」。可以在弹窗中试听生成的 WAV。音频保存到工程的 `Assets/Voices/`，并关联到所选语音槽位。保存场景后，预览和导出游戏会沿用该配音；播放时只需工程里的音频文件。
+
+编辑器后端默认请求 `http://127.0.0.1:9880/tts`。如果 GPT‑SoVITS 运行在其他地址，在启动编辑器前设置 `VISUNOVIA_GPT_SOVITS_URL` 为服务基址，例如 `http://127.0.0.1:9881`。配音文本、参考路径与参考台词会发送给该服务。
+
 ## 播放器与游戏包
 
 播放器是独立的 Electron 应用（`apps/player-desktop/` + `Visunovia.Player/`），加载编辑器产出的加密游戏包，也可以直接打开未加密项目目录用于调试。
@@ -87,6 +113,8 @@ npm run player:desktop:dev
 打开工程后，从「文件」菜单选择「导出桌面游戏」「导出网页游戏」或「导出 Android/iOS 项目」，并指定工程以外的新目录。桌面输出携带启动器和游戏内容，Windows、macOS、Linux 各使用本机对应的 Player 模板。可在项目的 `UI/Images/` 中放置 `icon.ico`（Windows）、`icon.icns`（macOS）或 `icon.png`（Linux）。
 
 「文件 → 用正式播放器预览」直接打开当前工程，适用于检查成品界面和 C# 场景事件。
+
+Windows x64 还提供实验性的「文件 → 导出 Windows 原生试玩版」。首次构建可运行 `npm run player:build:native`，需要 SDL3 时加 `-- -WithSdl3`。第 6 版模板默认导出 VNPN/4 免口令离线包，玩家无需绑定设备或安装 .NET。主程序与游戏脚本宿主均为 NativeAOT，无脚本时省略宿主。每次导出都重新配对播放器和游戏数据。自动分卷目标为 128 MiB。主题与游戏其余内容压缩后各达到 8 MiB 时，主题会单独分卷。请连同 `Game.Data` 目录一起分发。支持 Direct2D、部分 CSS 布局、PNG 皮肤、字体、C# 主题交互、可选 SDL3 和自定义窗口类名。**旧原生包与 Electron 包需从源工程重打。** 详见[原生播放器说明](apps/native-player-prototype/README.md)。
 
 ```bash
 # 构建并打包播放器（输出 dist-player-desktop/win-unpacked/VisunoviaPlayer.exe）
@@ -115,12 +143,23 @@ npm run player:verify:packed                      # 对构建产物跑完整验�
 
 ### 独立桌面发行与兼容单包
 
-编辑器的「导出桌面游戏」与 `npm run player:export` 默认生成 **v4 分片**。请用当前源码重新构建 Player 模板，并把整个导出目录一起交付。玩家双击启动器即可离线播放。已有发行物需要重新导出才能使用新格式。模板过旧或发行保护设置失败时，导出会停止并提示原因。
+编辑器的「导出桌面游戏」与 `npm run player:export` 默认生成**免认证的 v4 分片**。请用当前源码重新构建 Player 模板，并把整个导出目录一起交付。玩家双击启动器即可离线播放。已有发行物需要重新导出才能启用新功能。模板过旧或发行保护设置失败时，导出会停止并提示原因。
 
+- 桌面独立版把 Player 主进程和引擎作为静态模块放在 `app.asar` 中。加载器不再解密 JavaScript 源码后调用 `eval` 或 `new Function`，也不再生成 `methods.pak` 和 `core.pak`。播放器代码可静态阅读，界面资源仍使用签名加密的 `ui.pak`。作品自带的 JS 程序集和场景脚本仍由渲染进程动态执行。
 - 每次导出生成独立的 X25519 接收密钥、内容密钥、目录密钥和分片主密钥。项目沿用 Ed25519 签名身份与存档用的包 ID。首次导出需要能写入 `Settings/Editor/`。请私下备份 `ReleaseKeys.json`，不要把它交付给玩家或提交到源码仓库。旧版密钥文件保留原样，导出器只继承其中的签名身份。已有签名文件损坏时应从备份恢复。
 - 发行目录的 `visunovia-game/meta.idx` 是带 Ed25519 签名的加密索引，`chunks/*.dat` 保存分片。内层继续使用已签名的 VNPKG v2。外层通过 HKDF-SHA256 为索引及各分片派生独立密钥，分片每 128 KiB 用 AES-256-GCM 独立认证。首次打开分片会核对签名索引中的 SHA-256，每次读取还会校验对应页的认证标签。
 - 发行包排除工程描述文件、独立 VNS 原稿、旧单包和常见制作源文件。通用素材接口只提供图像、音视频、字体和样式表，响应要求禁止缓存。场景、程序集、角色资料等使用专用接口。自定义主题或插件如直接通过素材接口读取 JSON 或其他非媒体文件，需要在发布前检查。
-- 免激活副本随附本版播放所需的解密能力。密钥隔离可以限制某一版密钥泄露的影响，不能保证拿到完整副本后需要多久才能提取内容。Windows 的 ASAR 完整性校验与游戏包签名都不能代替最终 EXE 的 Authenticode 签名。Web 和移动端导出不具备这层分片保护。
+- 免认证副本随附本版播放所需的解密能力。密钥隔离可以限制某一版密钥泄露的影响，不能保证拿到完整副本后需要多久才能提取内容。Windows 的 ASAR 完整性校验与游戏包签名都不能代替最终 EXE 的 Authenticode 签名。Web 和移动端导出不具备这层分片保护。
+
+#### 可选的离线解锁
+
+1. 在编辑器选「导出桌面游戏」，选择输出目录，勾选「启用离线解锁」。输入两次相同的认证字符串。建议用密码管理器生成至少 128 位随机性的字符串，单独交付，避免写入发行目录。不勾选就按默认方式导出，点击取消会中止导出。
+2. 玩家首次启动时输入认证字符串，验证全程离线。系统安全存储可用时，当前系统账户再次启动同一版游戏会直接进入。更换电脑、系统账户或发行版时需要重新输入。安全存储不可用时，每次启动都需要输入。
+3. 取消解锁仅退出播放器。作品要求执行 C# 时仍会单独询问，允许后脚本有当前账户的文件访问权限。启动不会根据系统语言更改发行文件。
+
+命令行也可以通过 `--password-env` 从 `VISUNOVIA_GAME_PASSPHRASE` 读取字符串。无界面验证认证版时也通过该环境变量供给口令。无界面模式无需读写本机解锁缓存。
+
+认证版用带随机盐的 scrypt 派生密钥，并用 AES-256-GCM 封装本版播放密钥，播放器只随包接收密文。当前账户的系统安全存储保存按发行版隔离的派生密钥。口令较弱时可被离线猜测，已授权的机器和玩家仍应纳入信任范围。
 
 通用 Player 仍支持 `pack-project.cjs` 生成的 **VNPKG v1** 单包，用于兼容和测试。
 

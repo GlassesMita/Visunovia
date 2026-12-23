@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <AssemblyName>Visunovia.Native</AssemblyName>
+    <RootNamespace>Visunovia.Native</RootNamespace>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PlatformTarget>x64</PlatformTarget>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+    <EventSourceSupport>false</EventSourceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <DebugType>none</DebugType>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <DefaultItemExcludes>$(DefaultItemExcludes);Visunovia.*/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="Visunovia.Playback/Visunovia.Playback.csproj" />
+    <ProjectReference Include="Visunovia.ScriptBridge/Visunovia.ScriptBridge.csproj" />
+    <Using Include="Visunovia.Playback" />
+    <Using Include="Visunovia.ScriptBridge" />
+    <EmbeddedResource Include="ReleaseSlot.txt" LogicalName="Visunovia.ReleaseSlot" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(NativeModulePins)' != ''">
+    <EmbeddedResource Include="$(NativeModulePins)" LogicalName="Visunovia.ModulePins" />
+  </ItemGroup>
+</Project>

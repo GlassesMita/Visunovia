@@ -2628,6 +2628,9 @@ msgstr "デスクトップゲームを書き出す…"
 msgid "menu.previewPlayer"
 msgstr "プレイヤーで試遊"
 
+msgid "menu.exportNative"
+msgstr "Windows ネイティブ体験版を書き出す…"
+
 msgid "menu.exportWeb"
 msgstr "ウェブゲームを書き出す…"
 
@@ -2669,3 +2672,117 @@ msgstr "拡張機能マネージャー（Editor/）"
 
 msgid "shortcuts.newProjectConfirm"
 msgstr "新規プロジェクトを作成しますか？保存されていない変更は失われます。"
+
+msgid "voiceGeneration.open"
+msgstr "音声を生成"
+
+msgid "voiceGeneration.title"
+msgstr "GPT-SoVITS 音声生成"
+
+msgid "voiceGeneration.text"
+msgstr "読み上げるテキスト"
+
+msgid "voiceGeneration.textLang"
+msgstr "テキストの言語"
+
+msgid "voiceGeneration.slot"
+msgstr "音声スロット"
+
+msgid "voiceGeneration.occupied"
+msgstr "音声あり"
+
+msgid "voiceGeneration.replace"
+msgstr "このスロットの音声を置き換える"
+
+msgid "voiceGeneration.refAudioPath"
+msgstr "参照音声のパス"
+
+msgid "voiceGeneration.refAudioHelp"
+msgstr "GPT-SoVITS サービスから読み取れるパスを指定してください。3～10 秒の明瞭な音声を推奨します。"
+
+msgid "voiceGeneration.promptText"
+msgstr "参照音声の書き起こし"
+
+msgid "voiceGeneration.promptHelp"
+msgstr "参照音声で実際に話している内容を入力してください。一部のモデルでは必須です。"
+
+msgid "voiceGeneration.promptLang"
+msgstr "参照音声の言語"
+
+msgid "voiceGeneration.attached"
+msgstr "生成した音声を台詞に割り当てました。"
+
+msgid "voiceGeneration.savedOnly"
+msgstr "台詞またはスロットが変わりました。音声はプロジェクトに保存され、手動で割り当てられます。"
+
+msgid "voiceGeneration.done"
+msgstr "完了"
+
+msgid "voiceGeneration.generating"
+msgstr "生成中…"
+
+msgid "voiceGeneration.submit"
+msgstr "生成して割り当てる"
+
+msgid "voiceGeneration.failed"
+msgstr "音声の生成に失敗しました。"
+
+msgid "voiceGeneration.openProject"
+msgstr "先にプロジェクトを開いてください。"
+
+msgid "voiceGeneration.targetChanged"
+msgstr "台詞が変わりました。音声生成ダイアログを開き直してください。"
+
+msgid "voiceGeneration.serviceReady"
+msgstr "GPT-SoVITS を利用できます。"
+
+msgid "voiceGeneration.checkingService"
+msgstr "GPT-SoVITS の状態を確認中…"
+
+msgid "voiceGeneration.serviceUnavailable"
+msgstr "GPT-SoVITS が利用できる状態か確認できませんでした。"
+
+msgid "voiceGeneration.launchService"
+msgstr "GPT-SoVITS をインストールまたは起動"
+
+msgid "voiceGeneration.recheckService"
+msgstr "サービスを再確認"
+
+msgid "voiceGeneration.launcherOpened"
+msgstr "ランチャーを開きました。インストールと起動の進行状況はターミナルに表示されます。"
+
+msgid "voiceGeneration.launcherFailed"
+msgstr "ランチャーを開けませんでした。Start-GPT-SoVITS.cmd を手動で実行してください。"
+
+msgid "voiceGeneration.language.zh"
+msgstr "中国語普通話（簡体字・繁体字） / 英語"
+
+msgid "voiceGeneration.language.en"
+msgstr "英語"
+
+msgid "voiceGeneration.language.ja"
+msgstr "日本語 / 英語"
+
+msgid "voiceGeneration.language.yue"
+msgstr "広東語 / 英語"
+
+msgid "voiceGeneration.language.ko"
+msgstr "韓国語 / 英語"
+
+msgid "voiceGeneration.language.auto"
+msgstr "自動検出"
+
+msgid "voiceGeneration.language.auto_yue"
+msgstr "自動検出（中国語を広東語として扱う）"
+
+msgid "voiceGeneration.language.all_zh"
+msgstr "中国語普通話のみ"
+
+msgid "voiceGeneration.language.all_ja"
+msgstr "日本語のみ"
+
+msgid "voiceGeneration.language.all_yue"
+msgstr "広東語のみ"
+
+msgid "voiceGeneration.language.all_ko"
+msgstr "韓国語のみ"

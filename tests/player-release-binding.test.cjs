@@ -9,82 +9,27 @@ const crypto = require('node:crypto')
 const http = require('node:http')
 
 const { packSealedContainerFile, SealedContainerReader } = require('../apps/player-desktop/lib/sealedContainer.cjs')
-const { JIT_INVOKE_PARAMETER, extractProtectedMethods, createJitMethodRuntime } = require('../apps/player-desktop/lib/jitMethodVault.cjs')
 const { generateProjectKeys } = require('../apps/player-desktop/lib/projectKeys.cjs')
 const { buildPerGameWasmVault, instantiateWasmVault } = require('../apps/player-desktop/lib/wasmVaultBuilder.cjs')
 const { createPlayerServer, SESSION_HEADER } = require('../apps/player-desktop/lib/contentServer.cjs')
 const { openSource } = require('../apps/player-desktop/lib/source.cjs')
 
-test('JIT 方法体动态解密与即时卸载：同步/异步函数与类方法全通过且空闲常驻为 0', async (t) => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'visunovia-jit-'))
+test('发行界面绑定拒绝错误摘要或签名公钥', async (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'visunovia-ui-binding-'))
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
   const keys = generateProjectKeys()
-  const methodKey32 = crypto.randomBytes(32)
-
-  const src = `
-const SECRET_FACTOR = 7;
-function syncCalc(x, { offset = 2 } = {}) {
-  return x * SECRET_FACTOR + offset;
-}
-class VaultWorker {
-  constructor(bias) { this.bias = bias; }
-  async asyncCompute(v) {
-    await Promise.resolve();
-    return syncCalc(v, { offset: this.bias });
-  }
-}
-module.exports = { syncCalc, VaultWorker };
-`
-  const methodStore = Object.create(null)
-  const extracted = extractProtectedMethods(
-    src,
-    [
-      { name: 'syncCalc', kind: 'function' },
-      { name: 'asyncCompute', kind: 'method' },
-    ],
-    methodStore,
-  )
-  assert.equal(extracted.extracted.length, 2)
-  // 源码中不再包含原方法体实现
-  assert.equal(extracted.source.includes('SECRET_FACTOR + offset'), false)
-  assert.equal(extracted.source.includes('await Promise.resolve()'), false)
-  assert.doesNotMatch(extracted.source, /\bglobalThis\b|\bSymbol\.for\b/)
-
-  // 打包进签名加密容器 methods.pak，并经 WASM Vault 解密
-  const pakPath = path.join(dir, 'methods.pak')
+  const containerKey32 = crypto.randomBytes(32)
+  const filePath = path.join(dir, 'ui.pak')
   const packed = await packSealedContainerFile({
-    outputPath: pakPath,
-    entries: methodStore,
-    containerKey32: methodKey32,
+    outputPath: filePath,
+    entries: { 'index.html': '<title>Player</title>' },
+    containerKey32,
     signingPrivateKeyDer: keys.signing.privateKeyDer,
   })
-  const proof = 0x99887766
-  const built = buildPerGameWasmVault({ secrets: [methodKey32], proofTokenU32: proof })
-  const vault = instantiateWasmVault(built.wasmBytes, built.exportNames)
-
-  const reader = new SealedContainerReader({
-    filePath: pakPath,
-    containerKey32: vault.unlockSecret(0, proof),
-    publisherPublicKeyRaw: keys.signing.publicKeyRaw,
-    expectedSha256: packed.sha256,
-    transformBuffer: vault.transformBuffer,
-    signed: true,
-  })
-  t.after(() => reader.close())
-
-  const runtime = createJitMethodRuntime(reader)
-  const mod = { exports: {} }
-  new Function('module', 'exports', JIT_INVOKE_PARAMETER, extracted.source)(mod, mod.exports, runtime.i)
-
-  assert.equal(mod.exports.syncCalc(6), 44)
-  assert.equal(mod.exports.syncCalc(6, { offset: 10 }), 52)
-  const worker = new mod.exports.VaultWorker(5)
-  assert.equal(await worker.asyncCompute(3), 26)
-
-  const stats = runtime.stats()
-  assert.equal(stats.totalInvocations, 4) // syncCalc×2 + asyncCompute×1 + 内部 syncCalc×1
-  assert.equal(stats.totalUnloads, 4)
-  assert.equal(stats.activeMethods, 0) // 空闲时 0 方法体常驻
+  const options = { filePath, containerKey32, expectedSha256: packed.sha256, publisherPublicKeyRaw: keys.signing.publicKeyRaw }
+  assert.throws(() => new SealedContainerReader({ ...options, expectedSha256: '00'.repeat(32) }), { code: 'EBADHASH' })
+  const other = generateProjectKeys()
+  assert.throws(() => new SealedContainerReader({ ...options, publisherPublicKeyRaw: other.signing.publicKeyRaw }), { code: 'EBADSIGNATURE' })
 })
 
 test('加密容器 ui.pak 直接驱动本地内容服务器，磁盘无需 www_player_build', async (t) => {
@@ -107,11 +52,14 @@ test('加密容器 ui.pak 直接驱动本地内容服务器，磁盘无需 www_p
     containerKey32: uiKey32,
     signingPrivateKeyDer: keys.signing.privateKeyDer,
   })
+  const vault = buildPerGameWasmVault({ secrets: [uiKey32], proofTokenU32: 123, preferClangAot: false })
+  const { transformBuffer } = instantiateWasmVault(vault.wasmBytes, vault.exportNames)
   const uiReader = new SealedContainerReader({
     filePath: uiPak,
     containerKey32: uiKey32,
     publisherPublicKeyRaw: keys.signing.publicKeyRaw,
     expectedSha256: packed.sha256,
+    transformBuffer,
     signed: true,
   })
   t.after(() => uiReader.close())

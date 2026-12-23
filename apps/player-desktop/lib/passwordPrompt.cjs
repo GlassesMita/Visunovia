@@ -5,8 +5,8 @@ const { BrowserWindow, ipcMain } = require('electron')
 
 const CHANNEL = 'player:submit-package-password'
 
-function passwordPrompt(wrongPassword) {
-  const title = '输入游戏包口令'
+function passwordPrompt(wrongPassword, offlineUnlock = false) {
+  const title = offlineUnlock ? '离线解锁游戏' : '输入游戏包口令'
   const page = `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
     <title>${title}</title><style>
@@ -15,14 +15,15 @@ function passwordPrompt(wrongPassword) {
     input { box-sizing: border-box; width: 100%; margin: 10px 0 18px; padding: 8px; }
     button { padding: 6px 16px; } .actions { display: flex; gap: 8px; justify-content: end; }
     </style></head><body><form>
-    <label for="password">${wrongPassword ? '无法打开游戏包，请检查口令后重试。' : '这个游戏包需要口令。'}</label>
+    <label for="password">${wrongPassword ? '无法打开游戏包，请检查口令后重试。' : offlineUnlock ? '请输入发行方提供的认证字符串。' : '这个游戏包需要口令。'}</label>
     <input id="password" type="password" autocomplete="off" maxlength="1024" required autofocus>
+    ${offlineUnlock ? '<p>验证全程离线。系统安全存储可用时，本机当前用户下次打开此版本无需再输入。</p>' : ''}
     <div class="actions"><button type="button" id="cancel">取消</button><button type="submit">打开游戏</button></div>
     </form></body></html>`
   const window = new BrowserWindow({
     title,
     width: 420,
-    height: 240,
+    height: offlineUnlock ? 310 : 240,
     show: false,
     resizable: false,
     autoHideMenuBar: true,

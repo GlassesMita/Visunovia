@@ -1,14 +1,10 @@
-// 通用轻量级加密容器（用于 ui.pak / core.pak / methods.pak / app.asar 逐模块密文包）：
+// 发行版界面资源容器 ui.pak，按条目读取。
 //   布局（零明文魔数、全高熵密文）：
 //     [0..15]      16B indexNonce
 //     [16..19]     4B  u32 LE indexCipherLen
 //     [20..20+L]   VN-ARX256(containerKey32, indexNonce, gzip(indexJSON))
 //     [+0..+64]    64B Ed25519 签名（覆盖 [0..20+L]，仅当 signed 时存在）
 //     [payload..]  各条目独立加密块顺序拼接（每条各自 16B nonce + 独立派生密钥 HMAC(containerKey32, entryName)）
-//   特点：
-//     - 支持按条目 O(1) 按需解密单个资源/模块/方法体；
-//     - 读取完成后调用方立即擦除明文 Buffer，不在内存中保留整包明文；
-//     - 既可用于磁盘文件（ui.pak / core.pak / methods.pak），也可用于内存 Buffer（app.asar .bin）。
 'use strict'
 
 const fs = require('node:fs')

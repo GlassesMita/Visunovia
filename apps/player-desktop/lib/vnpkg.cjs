@@ -400,6 +400,8 @@ function collectProjectFiles(projectDir) {
         if (EXCLUDED_DIRECTORIES.has(entry.name.toLowerCase()) || entry.name.startsWith('.vnpkg-')) continue
         await visit(childAbsolute, childRelative)
       } else if (entry.isFile()) {
+        // 编辑器签名身份及其备份即使被复制到了工程的其他目录也不应交付。
+        if (/^releasekeys\.json(?:\..+)?$/i.test(entry.name)) continue
         const isProjectScene = relativePath === MAIN_SCENE_DIRECTORY && isSceneFilename(entry.name)
         if (!isProjectScene && (EXCLUDED_FILES.has(entry.name.toLowerCase()) || entry.name.startsWith('.')
           || /\.(prev|tmp)$/i.test(entry.name) || /\.backup/i.test(entry.name))) continue

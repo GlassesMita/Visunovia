@@ -1,0 +1,41 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>VNScriptHost</AssemblyName>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <RuntimeIdentifier>win-x64</RuntimeIdentifier>
+    <PublishAot>true</PublishAot>
+    <OptimizationPreference>Size</OptimizationPreference>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <IlcFoldIdenticalMethodBodies>true</IlcFoldIdenticalMethodBodies>
+    <EventSourceSupport>false</EventSourceSupport>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <DebugType>none</DebugType>
+    <!-- Do not copy the game compiler's adjacent PDB/XML into the release. -->
+    <ResolveAssemblyReferencesFindRelatedFiles>false</ResolveAssemblyReferencesFindRelatedFiles>
+    <JsonSerializerIsReflectionEnabledByDefault>false</JsonSerializerIsReflectionEnabledByDefault>
+    <DefaultItemExcludes>$(DefaultItemExcludes);RegistryGenerator/**</DefaultItemExcludes>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../Visunovia.Scripting/Visunovia.Scripting.csproj" />
+    <ProjectReference Include="RegistryGenerator/RegistryGenerator.csproj"
+                      OutputItemType="Analyzer" ReferenceOutputAssembly="false" />
+    <Reference Include="$(GameScriptAssembly)" Aliases="GameScripts" Condition="'$(GameScriptAssembly)' != ''" />
+  </ItemGroup>
+
+  <!-- A second project may supply a different DLL with the same name and
+       an older timestamp. Include its content identity in CoreCompile inputs. -->
+  <Target Name="IdentifyGameScripts" BeforeTargets="CoreCompile">
+    <Error Condition="'$(GameScriptAssembly)' == '' or !Exists('$(GameScriptAssembly)')"
+           Text="Pass -p:GameScriptAssembly=... with the compiled game script DLL." />
+    <GetFileHash Files="$(GameScriptAssembly)">
+      <Output TaskParameter="Hash" PropertyName="GameScriptHash" />
+    </GetFileHash>
+    <WriteLinesToFile File="$(IntermediateOutputPath)game.sha256" Lines="$(GameScriptHash)"
+                      Overwrite="true" WriteOnlyWhenDifferent="true" />
+    <ItemGroup>
+      <AdditionalFiles Include="$(IntermediateOutputPath)game.sha256" />
+    </ItemGroup>
+  </Target>
+</Project>

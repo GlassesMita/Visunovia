@@ -612,6 +612,9 @@ export class GameSession {
             this.notices.show(game.bootError)
             return
           }
+          this.runtime.characterSlots.clear()
+          game.characters = []
+          this.events.restoreCharacterMotions()
           await this.runScene(next, { signal, jumpChain: chain })
           return
         }
@@ -623,6 +626,9 @@ export class GameSession {
           const order = game.manifest?.scenes || []
           const nextScene = order[order.indexOf(sceneId) + 1]
           if (nextScene) {
+            this.runtime.characterSlots.clear()
+            game.characters = []
+            this.events.restoreCharacterMotions()
             await this.runScene(nextScene, { signal, jumpChain })
             return
           }

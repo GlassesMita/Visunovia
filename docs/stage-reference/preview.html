@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>立绘站位校验 · Visunovia</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101419;color:#eef1f5;font:14px/1.6 "Segoe UI","Microsoft YaHei UI",sans-serif;font-variant-numeric:tabular-nums;color-scheme:dark}
+main{max-width:1510px;padding:26px clamp(16px,3vw,54px);margin:auto}
+header,.bar,.controls{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{margin-bottom:20px}small{color:#a2adbc;font-size:12px}h1,h2,p{margin:0}h1{font-size:24px;font-weight:600}h2{font-size:15px;font-weight:600}
+button,input,select{border:1px solid #3a4551;background:#242d37;border-radius:6px;padding:8px 12px;color:inherit;font:inherit}
+button,select{cursor:pointer}button:not(:disabled):hover{border-color:#c7d0dc}button:focus-visible,input:focus,select:focus{outline:2px solid #afefdc;outline-offset:2px}
+button:disabled{opacity:.4;cursor:default}#add{background:#a5eed6;color:#15302b;font-weight:600;border-color:transparent}
+.layout{display:grid;grid-template-columns:minmax(0,1fr) 338px;gap:18px;align-items:start}
+section,aside{background:#191f27;border:1px solid #313944;border-radius:10px;overflow:hidden}
+.bar{padding:14px 18px}#mode{color:#a5eed6}#mode.changed{color:#ffce7b}
+svg{display:block;width:100%;background:#0d1117}svg text{fill:#bdc9d6;font:43px "Segoe UI","Microsoft YaHei UI",sans-serif}
+svg .code{fill:#101419;font-size:46px;font-weight:700}svg .axis{font:40px Consolas,monospace}svg g[data-index]{cursor:pointer}
+.legend{display:flex;flex-wrap:wrap;gap:10px 22px;font-size:13px;color:#c5ced8;padding:13px 18px}
+.legend i{display:inline-block;width:15px;height:10px;border:1px solid #aebaca;margin-right:6px}
+.notes{color:#abb7c5;padding:17px 3px;font-size:13px;line-height:1.85}
+aside{padding:16px}aside .bar{padding:0 0 12px}.row{display:grid;grid-template-columns:11px 1fr 44px 52px;gap:9px;text-align:center;align-items:center;padding:9px 11px;width:100%;margin:4px 0;background:transparent;border-color:transparent}
+.row>span:nth-child(2){text-align:left}.row em{font-style:normal;font-size:12px;margin-left:7px;color:var(--c)}.row b{height:11px;width:11px;border-radius:2px;background:var(--c)}.row[aria-pressed=true]{background:#252f3b;border-color:var(--c)}
+.cols{font-size:12px;color:#98a7b9;padding-block:0}.editor{border-top:1px solid #343c47;margin-top:13px;padding-top:14px}
+.fields{display:grid;grid-template-columns:1.32fr 1fr 1fr;gap:8px;margin:11px 0}label{min-width:0;color:#b1bccb;font-size:13px}input,select{width:100%;font-size:14px;color:#eef1f5;padding:7px;margin-top:4px}
+.editor button{flex:1}#detail{display:block;border-top:1px solid #343c47;padding-top:13px;margin-top:15px;line-height:1.9}
+@media(max-width:1020px){.layout{grid-template-columns:minmax(0,1fr)}aside{display:grid;grid-template-columns:1fr 1fr;gap:24px}.editor{border:none;padding:0;margin:0}}
+@media(max-width:650px){aside{display:block}.editor{border-top:1px solid #343c47;margin-top:13px;padding-top:14px}main{padding:15px 10px}.diagram{overflow-x:auto}svg{min-width:630px}.bar{padding:11px}.legend{padding:12px}header{margin-bottom:14px}}
+</style>
+<main>
+<header><div><small>VISUNOVIA　 /　 E711B　·　节点 21</small><h1>立绘站位校验</h1></div>
+<div class="controls"><button id="reset">恢复实测值</button><button id="add">＋ 添加第 5 人</button></div></header>
+<div class="layout"><div>
+<section>
+<div class="bar"><h2 id="mode" aria-live="polite"></h2><small>画布 3000 × 1687.5　 /　 舞台 2400 × 1350</small></div>
+<div class="diagram"><svg id="stage" viewBox="0 0 3000 1687.5" aria-label="舞台裁剪与站位图"></svg></div>
+<div class="legend"><span><i></i>身体范围</span><span><i style="border-style:dashed"></i>面部范围</span><span>◆　当前发言</span><span>┊　锚点轴</span></div>
+</section>
+<div class="notes"><p>上方为槽号，下方为锚点 X。原点在舞台底边中点，X 向右、Y 向上。实测根节点 Y 为 −750，位于裁剪区下方。</p>
+<p>矩形由图层偏移、尺寸和缩放推算，含透明留白。配色仅供区分。第五人使用示例尺寸，调整只在本页生效。</p></div>
+</div>
+<aside>
+<div><div class="bar"><h2>绘制顺序</h2><small>最前 → 最后</small></div>
+<div class="row cols"><span></span><span>角色代码</span><span>当前槽</span><span>实测深度</span></div>
+<div id="list"></div></div>
+<div class="editor"><div class="bar"><h2 id="editing"></h2><small id="origin"></small></div>
+<div class="fields"><label>锚点<select id="anchor"></select></label><label>X<input id="x" type="number" step="any"></label><label>Y<input id="y" type="number" step="any"></label></div>
+<div class="controls"><button id="front">前移一层</button><button id="back">后移一层</button></div>
+<small id="detail"></small></div>
+</aside></div>
+</main>
+<script>
+'use strict';
+// Standalone subset of E711B-21.json. Keep the original depth separate from the edited order.
+// Each rectangle stores offset from the root (bottom left), then unscaled width and height.
+const data={"scene":"E711B","pin":21,"canvas":[3000,1687.5],"mask":[2400,1350],"speaker":"단테3","anchors":[-900,-700,-500,-300,-100,0,100,300,500,700,900],"y":-750,"actors":[{"code":"로쟈","slot":2,"scale":1.3,"rank":7,"depth":8,"body":[-245,10,660,1505],"face":[-110,1302,239,213]},{"code":"파우스트","slot":1,"scale":1.3,"rank":8,"depth":10,"body":[-295,15,1127,1400],"face":[-77,1201,195,214]},{"code":"이스마엘","slot":7,"scale":1.3,"rank":9,"depth":12,"body":[-641,23,1061,1369],"face":[-144,1177,287,215]},{"code":"단테3","slot":5,"scale":1.17,"rank":10,"depth":13,"body":[-397.5,65,795,2048],"face":[0,0,0,0]}]};
+const $=id=>document.getElementById(id);
+const [width,height]=data.canvas,[w,h]=data.mask,left=(width-w)/2,topY=(height-h)/2,bottom=topY+h,mid=width/2;
+const colors=['#c4abff','#7dc4ff','#ff999e','#7fe4c2','#ffcc70'];
+let actors,chosen;
+const slotOf=a=>a.y===data.y ? data.anchors.indexOf(a.x) : -1;
+const changed=a=>a.demo || slotOf(a)!==a.slot || actors.filter(b=>!b.demo).indexOf(a)!==data.actors.indexOf(a.src);
+$('anchor').innerHTML='<option value="-1" disabled>自定义</option>'+data.anchors.map((x,i)=>'<option value="'+i+'">'+i+' · '+x+'</option>').join('');
+function reset(){
+ actors=data.actors.map((a,i)=>({...a,src:a,color:colors[i],x:data.anchors[a.slot],y:data.y})).sort((a,b)=>a.rank-b.rank);
+ chosen=actors.find(a=>a.code===data.speaker); render();
+}
+function rect(a,[dx,dy,rw,rh],face){
+ if(!rw||!rh)return '';
+ const s=a.scale, x=mid+a.x+dx*s, y=bottom-a.y-(dy+rh)*s;
+ const alpha=face ? .2 : a.code===data.speaker ? .26 : .15;
+ return '<rect data-layer="'+(face?'face':'body')+'" x="'+x+'" y="'+y+'" width="'+rw*s+'" height="'+rh*s+'" fill="'+a.color+'" fill-opacity="'+alpha+'" stroke="'+a.color+'" stroke-width="'+(chosen===a?7:4)+'" stroke-dasharray="'+(face?'15 10':'none')+'"/>';
+}
+function draw(){
+ let base='<defs><clipPath id="mask"><rect x="'+left+'" y="'+topY+'" width="'+w+'" height="'+h+'"/></clipPath></defs>';
+ base+='<rect x="'+left+'" y="'+topY+'" width="'+w+'" height="'+h+'" fill="#18212b" stroke="#758193" stroke-width="3"/>';
+ for(let i=1;i<6;i++)base+='<path d="M'+left+' '+(topY+i*h/6)+' h'+w+'" stroke="#33404e" stroke-width="2"/>';
+ data.anchors.forEach((x,i)=>{
+  const px=x+mid, picked=actors.find(a=>slotOf(a)===i), c=picked?picked.color:'#798597';
+  base+='<g class="anchor" transform="translate('+px+' 0)"><path d="M0 '+topY+' v'+h+'" stroke="'+c+'" opacity=".6" stroke-width="3" stroke-dasharray="10 14"/>'+
+  '<rect x="-42" y="40" width="84" height="80" rx="10" fill="'+c+'" fill-opacity="'+(picked?1:.14)+'"/>'+
+  '<text y="96" text-anchor="middle" class="'+(picked?'code':'')+'">'+i+'</text>'+
+  '<text y="'+(i===5?1647:1603)+'" text-anchor="middle" class="axis">'+x+'</text></g>';
+ });
+ let boxes='',labels='';
+ actors.forEach((a,i)=>{
+  const x=mid+a.x, y=topY+400+(actors.length-1-i)*160;
+  boxes+='<g data-index="'+i+'">'+rect(a,a.body,false)+rect(a,a.face,true)+'</g>';
+  if(x<left || x>left+w)return;
+  const title=(a.code===data.speaker?'◆ ':'')+a.code+' · '+(slotOf(a)<0?'自定':slotOf(a));
+  const tx=Math.max(left+200,Math.min(left+w-200,x));
+  labels+='<g data-index="'+i+'"><path d="M'+x+' '+(y+47)+' V'+bottom+'" stroke="'+a.color+'" stroke-width="4" stroke-dasharray="12 10"/>'+
+  '<circle cx="'+x+'" cy="'+bottom+'" r="12" fill="'+a.color+'"/><rect x="'+(tx-193)+'" y="'+(y-52)+'" width="386" height="104" rx="10" fill="'+a.color+'" stroke="'+(chosen===a?'#ffffff':'#18212b')+'" stroke-width="6"/>'+
+  '<text x="'+tx+'" y="'+(y+16)+'" class="code" text-anchor="middle">'+title+'</text></g>';
+ });
+ $('stage').innerHTML=base+'<g clip-path="url(#mask)">'+boxes+'</g>'+labels;
+}
+function render(keepInput=false){
+ const a=chosen,i=actors.indexOf(a), demo=actors.some(b=>b.demo), edited=actors.some(changed);
+ $('mode').className=edited?'changed':'';
+ $('mode').textContent=actors.length+' 人　·　11 个锚点　 /　'+(edited?'布局演示':'实测布局');
+ $('add').textContent=demo?'移除第 5 人':'＋ 添加第 5 人';
+ $('list').innerHTML=actors.map((b,j)=>'<button class="row" data-index="'+j+'" style="--c:'+b.color+'" aria-pressed="'+(a===b)+'"><b></b><span>'+b.code+'<em>'+(b.demo?'示例':b.code===data.speaker?'发言':'')+'</em></span><span>'+(slotOf(b)<0?'自定':slotOf(b))+'</span><span>'+(b.depth??'—')+'</span></button>').reverse().join('');
+ $('editing').textContent=a.code;$('origin').textContent=a.demo?'演示占位':'原槽 '+a.slot+'　·　实测顺位 '+a.rank;
+ $('anchor').value=slotOf(a);
+ if(!keepInput){$('x').value=a.x;$('y').value=a.y}
+ $('front').disabled=i===actors.length-1;$('back').disabled=i===0;
+ const [dx,dy,rw,rh]=a.body;
+ $('detail').innerHTML=(a.demo?'示例':'实测')+'身体尺寸　'+rw+' × '+rh+'　 /　缩放 '+a.scale+'<br>身体偏移　('+dx+', '+dy+')　 /　'+(a.face[2]?'面部 '+a.face[2]+' × '+a.face[3]:'无独立面部');
+ draw();
+}
+function select(event){const item=event.target.closest('[data-index]');if(item){chosen=actors[+item.dataset.index];render()}}
+$('list').onclick=$('stage').onclick=select;
+$('reset').onclick=reset;
+$('add').onclick=()=>{
+ const demo=actors.find(a=>a.demo);
+ if(demo){actors.splice(actors.indexOf(demo),1);if(chosen===demo)chosen=actors.find(a=>a.code===data.speaker)}
+ else{chosen={demo:true,code:'占位',x:data.anchors[9],y:data.y,scale:1.3,body:[-360,0,720,1450],face:[0,0,0,0],color:colors[4]};actors.unshift(chosen)}
+ render();
+};
+$('anchor').onchange=()=>{chosen.x=data.anchors[+$('anchor').value];chosen.y=data.y;render()};
+for(const key of ['x','y']){
+ $(key).oninput=()=>{const n=$(key).valueAsNumber;if(Number.isFinite(n)){chosen[key]=n;render(true)}};
+ $(key).onchange=()=>{$(key).value=chosen[key]};
+}
+function shift(direction){const i=actors.indexOf(chosen),j=i+direction;[actors[i],actors[j]]=[actors[j],actors[i]];render()}
+$('front').onclick=()=>shift(1);
+$('back').onclick=()=>shift(-1);
+reset();
+</script>
+</html>

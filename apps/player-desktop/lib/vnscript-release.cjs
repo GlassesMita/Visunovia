@@ -4,6 +4,7 @@ const fs = require('node:fs')
 const fsp = require('node:fs/promises')
 const os = require('node:os')
 const path = require('node:path')
+const { VnScriptHost, resolveHostLaunch } = require('../../editor-desktop/lib/vnscript/host.cjs')
 
 const BUNDLE_DIR = 'Runtime/VNScript'
 const BUNDLE_INDEX = `${BUNDLE_DIR}/bundle.json`
@@ -19,12 +20,7 @@ function isScriptProjectFile(relativePath) {
   return /^(VNScripts|Runtime\/VNScript)(\/|$)/i.test(relativePath)
 }
 
-function sharedHostModule() {
-  const resources = path.join(process.resourcesPath || '', 'editor-desktop/lib/vnscript/host.cjs')
-  return fs.existsSync(resources) ? require(resources) : require('../../editor-desktop/lib/vnscript/host.cjs')
-}
-
-async function compileReleaseScripts(projectDir, { rid = currentRid() } = {}) {
+async function compileReleaseScripts(projectDir, { rid = currentRid(), forceRestricted = false } = {}) {
   const scriptRoot = path.join(projectDir, 'VNScripts')
   const present = await fsp.lstat(scriptRoot).catch((error) => {
     if (error.code === 'ENOENT') return null
@@ -32,12 +28,11 @@ async function compileReleaseScripts(projectDir, { rid = currentRid() } = {}) {
   })
   if (!present) return []
   if (!present.isDirectory()) throw new Error('VNScripts 必须是工程中的普通目录')
-  const { listVnScripts, readValuesFile } = require('../../editor-desktop/lib/vnscript/service.cjs')
+  const { compileVnScripts, listVnScripts, readValuesFile } = require('../../editor-desktop/lib/vnscript/service.cjs')
   const { scripts } = await listVnScripts(projectDir)
   if (!scripts.length) return []
   if (!SUPPORTED_RIDS.has(rid)) throw new Error(`VNScript 不支持发布目标 ${rid}`)
 
-  const { VnScriptHost, resolveHostLaunch } = sharedHostModule()
   const compilerName = process.platform === 'win32' ? 'VNScriptHost.exe' : 'VNScriptHost'
   const packagedCompiler = path.join(process.resourcesPath || '', 'vnscript-compiler', compilerName)
   const launch = fs.existsSync(packagedCompiler) && process.resourcesPath
@@ -47,7 +42,7 @@ async function compileReleaseScripts(projectDir, { rid = currentRid() } = {}) {
   const compiler = new VnScriptHost(launch)
   const temp = await fsp.mkdtemp(path.join(os.tmpdir(), 'visunovia-vns-release-'))
   try {
-    const result = await compiler.call('compile', { projectPath: projectDir, rid, outputDir: temp }, { timeoutMs: 60_000 })
+    const { result, digest } = await compileVnScripts(compiler, { projectPath: projectDir, rid, outputDir: temp }, 60_000, forceRestricted)
     if (!result?.compiled) {
       const diagnostics = (result?.diagnostics || []).filter((item) => item.severity === 'error')
       const firstErrors = diagnostics.slice(0, 5).map((item) => `${item.file}:${item.line} ${item.id} ${item.message}`)
@@ -56,6 +51,16 @@ async function compileReleaseScripts(projectDir, { rid = currentRid() } = {}) {
     const dlls = (await fsp.readdir(temp, { withFileTypes: true }))
       .filter((entry) => entry.isFile() && DLL_NAME.test(entry.name)).map((entry) => entry.name).sort()
     if (dlls.length === 0) throw new Error('VNScript 编译没有生成可发布的程序集')
+    const assemblies = await Promise.all(dlls.map(async (name) => ({
+      relativePath: `${BUNDLE_DIR}/${name}`, data: await fsp.readFile(path.join(temp, name)),
+    })))
+    if (digest) {
+      const { singleAssemblyDigest } = require('../../editor-desktop/lib/vnscript/bundle.cjs')
+      const hash = require('node:crypto').createHash('sha256').update(assemblies[0].data).digest()
+      if (dlls.length !== 1 || singleAssemblyDigest(dlls[0], hash) !== digest) {
+        throw new Error('待发布的程序集与受限编译结果不一致，请重新编译')
+      }
+    }
     const refs = Object.create(null)
     const values = Object.create(null)
     const ids = new Set()
@@ -69,7 +74,7 @@ async function compileReleaseScripts(projectDir, { rid = currentRid() } = {}) {
     }
     return [
       { relativePath: BUNDLE_INDEX, data: Buffer.from(JSON.stringify({ version: 1, rid, dlls, refs, values })) },
-      ...await Promise.all(dlls.map(async (name) => ({ relativePath: `${BUNDLE_DIR}/${name}`, data: await fsp.readFile(path.join(temp, name)) }))),
+      ...assemblies,
     ]
   } finally {
     await compiler.stop().catch(() => {})
@@ -94,7 +99,6 @@ class PlayerVnScripts {
 
     const executable = process.platform === 'win32' ? 'VNScriptHost.exe' : 'VNScriptHost'
     const hostPath = this.resourcesPath && path.join(this.resourcesPath, 'vnscript-host', executable)
-    const { VnScriptHost, resolveHostLaunch } = sharedHostModule()
     const launch = hostPath && fs.existsSync(hostPath) ? { command: hostPath } : resolveHostLaunch({ appPath: this.appPath })
     if (!launch) throw new Error('播放器未安装适用的 VNScript 宿主')
 

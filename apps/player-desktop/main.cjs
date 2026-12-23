@@ -33,7 +33,16 @@ function embeddedSecurityOptions(targetPackagePath) {
   if (embedded && targetPackagePath && path.resolve(targetPackagePath) !== path.resolve(embedded.packagePath)) {
     throw new Error('独立发行版仅允许加载内置受保护的游戏包')
   }
-  if (embeddedBinding.openEmbeddedSource) return { openEmbeddedSource: embeddedBinding.openEmbeddedSource }
+  if (embeddedBinding.openEmbeddedSource) {
+    if (!embeddedBinding.unlockId || headlessMode) return { openEmbeddedSource: embeddedBinding.openEmbeddedSource }
+    const { createOfflineUnlockCache } = require('./lib/offlineUnlockCache.cjs')
+    const cache = createOfflineUnlockCache({
+      safeStorage: require('electron').safeStorage,
+      userData: app.getPath('userData'),
+      releaseId: embeddedBinding.unlockId,
+    })
+    return { openEmbeddedSource: (options) => embeddedBinding.openEmbeddedSource({ ...options, cache }) }
+  }
   if (embeddedBinding.sharded && embedded?.shardedDir) {
     return {
       shardedDir: embedded.shardedDir,
@@ -133,17 +142,11 @@ async function runHeadless() {
       report.scenes = manifest.scenes
       if (selftest) await source.readPlayerInterface()
 
-      // 引擎核心：加密容器态从 core.pak 内存钩子按需解密；开发态取仓库源码；普通打包态取 extraResources/core
-      let engine
-      let enginePath = null
-      if (embeddedBinding?.coreEntryUrl) {
-        engine = await import(embeddedBinding.coreEntryUrl)
-      } else {
-        const devEngine = path.join(repoRoot(), 'Visunovia.Core', 'src', 'index.mjs')
-        const packedEngine = path.join(process.resourcesPath || '', 'core', 'index.mjs')
-        enginePath = fs.existsSync(devEngine) ? devEngine : packedEngine
-        engine = await import(require('node:url').pathToFileURL(enginePath).href)
-      }
+      // 独立版在 ASAR 内保留仓库的相对目录，通用模板使用外部 core 目录。
+      const localEngine = path.join(repoRoot(), 'Visunovia.Core', 'src', 'index.mjs')
+      const enginePath = embeddedBinding?.sealed || fs.existsSync(localEngine)
+        ? localEngine : path.join(process.resourcesPath || '', 'core', 'index.mjs')
+      const engine = await import(require('node:url').pathToFileURL(enginePath).href)
 
       // 静态校验所有场景（不执行包内代码）
       const sceneReports = Object.create(null)
@@ -179,7 +182,6 @@ async function runHeadless() {
         report.coverage = walkthrough.coverage || {}
         report.ok = report.routes.length > 0 && report.routes.every((route) => route.ok === true)
       }
-      if (embeddedBinding?.jitStats) report.jitStats = embeddedBinding.jitStats()
       writeHeadlessReport(report)
       app.exit(report.ok ? 0 : 1)
     } finally {
@@ -418,7 +420,7 @@ async function startGui(source) {
             type: 'warning',
             title: '允许运行游戏脚本？',
             message: `${source.manifest.title || '此游戏'} 请求运行 C# 脚本。`,
-            detail: 'C# 脚本以当前系统账户运行。请仅授权你信任的作品。',
+            detail: 'C# 脚本以当前系统账户的权限运行，能够读写文件。解锁游戏不会授权脚本。请仅允许你信任的作品运行脚本。',
             buttons: ['取消', '允许本次运行'],
             defaultId: 0,
             cancelId: 0,
@@ -468,8 +470,8 @@ async function openGuiSource(options) {
     try {
       return await openSource({ ...options, passphrase, savesRoot })
     } catch (error) {
-      if (error.code !== 'EPASSPHRASE' && !(prompted && error.code === 'EWRONGKEY')) throw error
-      passphrase = await passwordPrompt(prompted)
+      if (error.code !== 'EPASSPHRASE' && !((prompted || embeddedBinding?.unlockId) && error.code === 'EWRONGKEY')) throw error
+      passphrase = await passwordPrompt(prompted || error.code === 'EWRONGKEY', Boolean(embeddedBinding?.unlockId))
       if (passphrase === null) return null
       prompted = true
     }

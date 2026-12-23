@@ -363,3 +363,29 @@ test('V-1: playMovie 事件携带 moviePath/loop/skippable', async () => {
     skippable: true,
   })
 })
+
+test('speakerCharacterId 动态按在场角色匹配槽位，不被静态 speakerSlot 错槽影响', async () => {
+  const shown = []
+  const { runtime, runner } = runnerFrom([
+    { id: 'st', type: 'StartNode', data: {} },
+    { id: 'd1', type: 'DialogueNode', data: { speakerSlot: '1', speakerCharacterId: '浮士德', speakerEmotion: '微笑', text: '按角色匹配槽位。' } },
+    { id: 'd2', type: 'DialogueNode', data: { speakerSlot: '1', speakerCharacterId: '未出场角色', text: '不在场时绝不冒用 1 号槽。' } },
+    { id: 'ed', type: 'EndNode', data: {} },
+  ], [
+    { id: 'c1', from: { nodeId: 'st', port: 'execOut' }, to: { nodeId: 'd1', port: 'execIn' } },
+    { id: 'c2', from: { nodeId: 'd1', port: 'execOut' }, to: { nodeId: 'd2', port: 'execIn' } },
+    { id: 'c3', from: { nodeId: 'd2', port: 'execOut' }, to: { nodeId: 'ed', port: 'execIn' } },
+  ], {
+    async showDialogue(entry) { shown.push(entry) },
+  })
+  runtime.characterSlots.set('1', { characterId: '辛克莱', displayName: '辛克莱', expression: '正常' })
+  runtime.characterSlots.set('4', { characterId: '浮士德', displayName: '浮士德', expression: '闭眼' })
+
+  await runner.run()
+  assert.strictEqual(shown[0].speaker, '浮士德')
+  assert.strictEqual(shown[0].speakerSlot, '4')
+  assert.strictEqual(runtime.characterSlots.get('4').expression, '微笑')
+  assert.strictEqual(runtime.characterSlots.get('1').expression, '正常')
+  assert.strictEqual(shown[1].speaker, '未出场角色')
+  assert.strictEqual(shown[1].speakerSlot, '6')
+})

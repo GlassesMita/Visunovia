@@ -290,6 +290,17 @@
             <div v-if="getPropertyValue('text')" class="dialogue-preview-text markdown-rendered" v-html="renderSafeMarkdown(getPropertyValue('text') || '')"></div>
             <div v-else class="dialogue-preview-placeholder">{{ t('dialogue.previewEmpty', '填写对话文本后在此预览') }}</div>
           </div>
+          <button
+            v-if="nodeGraphStore.editor"
+            type="button"
+            class="dialogue-voice-button"
+            :disabled="voiceDialogOpening"
+            @click="openVoiceGenerator"
+          >
+            <Mic :size="14" aria-hidden="true" />
+            {{ t('voiceGeneration.open', '生成配音') }}
+          </button>
+          <p v-if="voiceDialogError" class="dialogue-voice-error" role="alert">{{ voiceDialogError }}</p>
         </div>
         
         <div 
@@ -445,12 +456,20 @@
       @confirm="onResourcePicked"
       @cancel="showResourcePicker = false"
     />
+    <VoiceGenerationDialog
+      v-if="voiceTarget"
+      :text="voiceTarget.text"
+      :voice-paths="voiceTarget.voicePaths"
+      :project-path="voiceTarget.projectPath"
+      :synthesize="synthesizeDialogueVoice"
+      @close="voiceTarget = null"
+    />
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
-import { ClipboardList, FolderOpen, Smile, Users, Wrench, Zap } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { ClipboardList, FolderOpen, Mic, Smile, Users, Wrench, Zap } from 'lucide-vue-next'
 import DOMPurify from 'dompurify'
 import { getNodeIcon } from '@/baklava/nodeIcons'
 import { useLocalization } from '@/composables/useLocalization'
@@ -469,12 +488,14 @@ import {
   PropertyConfig 
 } from '@/types'
 import ResourcePickerModal from '@/components/modals/ResourcePickerModal.vue'
+import VoiceGenerationDialog from '@/components/modals/VoiceGenerationDialog.vue'
 import CSharpScriptEditor from '@/components/CSharpScriptEditor.vue'
 import { RESOURCE_TYPE_EXTENSIONS, type ResourceType } from '@/stores/useResourceRegistry'
 import { getEntries, type DirEntry } from '@/api/fileBrowser'
 import { getCurrentProject, getProjectScenes, type SceneListItem } from '@/api/projectApi'
+import { generateProjectVoice, type VoiceSynthesisInput } from '@/api/voiceApi'
 import { renderDialogueMarkdown } from '@/utils/dialogueMarkdown'
-import { resolveAssetUrl } from '@/utils/assetPaths'
+import { resolveAssetUrl, toStoredAssetPath } from '@/utils/assetPaths'
 import { joinProjectPath } from '@/utils/paths'
 import { isProjectAssetDrag, readProjectAssetDrag, type ProjectAssetKind } from '@/utils/projectAssetDrag'
 
@@ -562,6 +583,21 @@ const logicSubType = ref<LogicType>(LogicType.SetVariable)
 const activeCharacterSlot = ref('1')
 const characterControlSlots = ['1', '2', '3', '4', '5', '6']
 const projectScenes = ref<SceneListItem[]>([])
+const voiceDialogOpening = ref(false)
+const voiceDialogError = ref('')
+const voiceTarget = shallowRef<{
+  node: NonNullable<ReturnType<typeof getSelectedDialogueNode>>
+  sceneId: string | null
+  projectPath: string
+  originalText: string
+  text: string
+  voicePaths: string[]
+} | null>(null)
+
+function getSelectedDialogueNode() {
+  const node = nodeGraphStore.editor?.graph.nodes.find(candidate => candidate.id === editorStore.selectedNodeId)
+  return node?.type === 'DialogueNode' ? node : undefined
+}
 
 async function loadProjectScenes() {
   try {
@@ -589,6 +625,7 @@ onMounted(() => {
 })
 
 onBeforeUnmount(() => {
+  voiceTarget.value = null
   window.removeEventListener('visunovia:project-changed', loadProjectScenes)
   window.removeEventListener('visunovia:scene-list-changed', loadProjectScenes)
   window.removeEventListener('dragend', clearAssetDropHighlight)
@@ -611,6 +648,8 @@ watch(selectedNode, (node) => {
     logicSubType.value = (nodeRecord.subType || nodeRecord.data?.subType || LogicType.SetVariable) as LogicType
   }
 }, { immediate: true })
+
+watch(() => editorStore.selectedNodeId, () => { voiceDialogError.value = '' })
 
 // 动态计算当前节点应显示的属性列表
 const dynamicProperties = computed((): PropertyConfig[] => {
@@ -1151,6 +1190,68 @@ function getDialogueVoiceCount() {
   return Math.max(0, Math.min(5, Number(getPropertyValue('voiceCount') ?? 1) || 0))
 }
 
+async function openVoiceGenerator() {
+  const node = getSelectedDialogueNode()
+  const sceneId = nodeGraphStore.currentSceneId
+  if (!node || voiceDialogOpening.value) return
+
+  voiceDialogOpening.value = true
+  voiceDialogError.value = ''
+  try {
+    const projectPath = (await getCurrentProject()).data?.projectPath
+    if (!projectPath) throw new Error(t('voiceGeneration.openProject', '请先打开一个项目。'))
+    if (getSelectedDialogueNode() !== node || nodeGraphStore.currentSceneId !== sceneId) return
+
+    const originalText = String(getPropertyValue('text') || '')
+    const fragment = DOMPurify.sanitize(renderDialogueMarkdown(originalText), { RETURN_DOM_FRAGMENT: true })
+    fragment?.querySelectorAll('rt, rp').forEach(element => element.remove())
+    fragment?.querySelectorAll('br').forEach(element => element.replaceWith('\n'))
+    voiceTarget.value = {
+      node,
+      sceneId,
+      projectPath,
+      originalText,
+      text: fragment?.textContent?.trim() || '',
+      voicePaths: [1, 2, 3, 4, 5].map(slot => String(getPropertyValue(`voice${slot}`) || '')),
+    }
+  } catch (error) {
+    voiceDialogError.value = error instanceof Error && error.message
+      ? error.message : t('voiceGeneration.failed', '配音生成失败。')
+  } finally {
+    voiceDialogOpening.value = false
+  }
+}
+
+async function synthesizeDialogueVoice(input: VoiceSynthesisInput, slot: number) {
+  const target = voiceTarget.value
+  const property = `voice${slot}`
+  const originalCount = getDialogueVoiceCount()
+  const stillMatches = () => target && voiceTarget.value === target
+    && getSelectedDialogueNode() === target.node
+    && nodeGraphStore.currentSceneId === target.sceneId
+    && String(getPropertyValue('text') || '') === target.originalText
+    && String(getPropertyValue(property) || '') === target.voicePaths[slot - 1]
+    && getDialogueVoiceCount() === originalCount
+
+  if (!target || !stillMatches()) {
+    throw new Error(t('voiceGeneration.targetChanged', '对白已变化，请重新打开配音生成。'))
+  }
+
+  const characterId = getDialogueVoiceCharacterId(property) || undefined
+  const path = await generateProjectVoice({ ...input, projectPath: target.projectPath, characterId })
+  const project = await getCurrentProject().catch(() => null)
+  const canPreview = project?.data?.projectPath === target.projectPath
+  if (canPreview) uiStore.refreshProjectTree()
+
+  const attached = canPreview && Boolean(stillMatches())
+    && (getDialogueVoiceCharacterId(property) || undefined) === characterId
+  if (attached) {
+    updateProperty(property, toStoredAssetPath(path, 'Voices'))
+    if (slot > originalCount) updateProperty('voiceCount', slot)
+  }
+  return { path, attached, canPreview }
+}
+
 function shouldShowProperty(name: string): boolean {
   if (selectedNode.value?.type === 'EndNode' && name === 'sceneId') {
     return getPropertyValue('eventType') === 'jump_to_scene'
@@ -1431,7 +1532,7 @@ async function loadCharacterSpriteFiles() {
 async function loadDialogueVoiceFiles(propName: string) {
   const characterId = getDialogueVoiceCharacterId(propName)
   if (!characterId) {
-    currentResourceFiles.value = []
+    await loadProjectAssetFiles(propName, 'voice')
     return
   }
 
@@ -1652,6 +1753,35 @@ function onResourcePicked(path: string) {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.dialogue-voice-button {
+  align-self: start;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 8px;
+  border: 1px solid var(--vn-border);
+  color: var(--vn-text);
+  background: var(--vn-control-bg);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dialogue-voice-button:not(:disabled):hover {
+  background: var(--vn-hover);
+  border-color: var(--vn-accent);
+}
+
+.dialogue-voice-button:disabled {
+  opacity: .55;
+  cursor: default;
+}
+
+.dialogue-voice-error {
+  margin: 0;
+  color: var(--md-sys-color-error);
+  overflow-wrap: anywhere;
 }
 
 .dialogue-preview-box {

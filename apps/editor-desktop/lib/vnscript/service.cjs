@@ -9,7 +9,7 @@ const fsp = require('node:fs/promises')
 const path = require('node:path')
 const { randomUUID } = require('node:crypto')
 const { VnScriptHost, VnScriptError, resolveHostLaunch } = require('./host.cjs')
-const { assertProjectPath, digestBundle, stageBundle, removeSnapshot } = require('./bundle.cjs')
+const { assertProjectPath, digestBundle, singleAssemblyDigest, stageBundle, removeSnapshot } = require('./bundle.cjs')
 
 const SCRIPT_EXTENSION = '.vnscript'
 const VALUES_VERSION = 1
@@ -22,6 +22,41 @@ function currentRid() {
   const platform = process.platform === 'win32' ? 'win' : process.platform === 'darwin' ? 'osx' : 'linux'
   const arch = process.arch === 'arm64' ? 'arm64' : 'x64'
   return `${platform}-${arch}`
+}
+
+function compilerPolicy() {
+  const policy = process.env.VISUNOVIA_VNSCRIPT_POLICY || 'standard'
+  if (policy !== 'standard' && policy !== 'restricted') {
+    throw new VnScriptError('VNSCRIPT_INVALID_POLICY', 'VISUNOVIA_VNSCRIPT_POLICY 仅支持 standard 或 restricted', 400)
+  }
+  return policy
+}
+
+// Policy is selected by the developer process. Never forward project settings
+// or a renderer-supplied policy. Keep the standard RPC compatible with older hosts.
+async function compileVnScripts(compiler, { projectPath, rid, outputDir }, timeoutMs, forceRestricted = false) {
+  const policy = forceRestricted ? 'restricted' : compilerPolicy()
+  const params = { projectPath, rid }
+  if (outputDir !== undefined) params.outputDir = outputDir
+  if (policy === 'restricted') {
+    const hello = await compiler.call('hello', {})
+    if (!Array.isArray(hello?.policies) || !hello.policies.includes(policy)) {
+      throw new VnScriptError('VNSCRIPT_POLICY_UNSUPPORTED', '当前编译宿主不支持 restricted，请更新 VNScript 编译宿主', 501)
+    }
+    params.policy = policy
+  }
+  const result = await compiler.call('compile', params, { timeoutMs })
+  if (policy === 'standard') return { result, policy }
+  if (result?.policy !== policy || typeof result.compiled !== 'boolean') {
+    throw new VnScriptError('VNSCRIPT_POLICY_MISMATCH', '编译宿主未确认使用 restricted 策略', 502)
+  }
+  if (!result.compiled) return { result, policy }
+  if (typeof result.assembly !== 'string' || !/\.dll$/iu.test(result.assembly) ||
+      typeof result.assemblySha256 !== 'string' || !/^[\da-f]{64}$/iu.test(result.assemblySha256)) {
+    throw new VnScriptError('VNSCRIPT_POLICY_MISMATCH', '受限编译结果缺少程序集名称或摘要', 502)
+  }
+  const digest = singleAssemblyDigest(path.basename(result.assembly), Buffer.from(result.assemblySha256, 'hex'))
+  return { result, policy, digest }
 }
 
 /** 只允许 VNScripts/ 内的相对路径，拒绝绝对路径与 `..`。 */
@@ -284,7 +319,12 @@ class VnScriptService {
   }
 
   #findBundle(projectRoot) {
-    if (this.compiled?.projectRoot === projectRoot && this.compiled.bundle) return this.compiled.bundle
+    const policy = compilerPolicy()
+    if (this.compiled?.projectRoot === projectRoot && this.compiled.policy === policy && this.compiled.bundle) {
+      return this.compiled.bundle
+    }
+    // Existing project DLLs carry no trusted evidence of a restricted compile.
+    if (policy === 'restricted') return null
     const now = Date.now()
     if (this.bundleCache?.projectRoot === projectRoot && now - this.bundleCache.at < 1000) {
       return this.bundleCache.value
@@ -356,6 +396,9 @@ class VnScriptService {
       if (!bundle) throw new VnScriptError('VNSCRIPT_BUNDLE_MISSING', '请先编译 VNScript 脚本', 409)
 
       candidate = await stageBundle(projectRoot, bundle)
+      if (this.compiled?.bundle === bundle && this.compiled.digest && candidate.digest !== this.compiled.digest) {
+        throw new VnScriptError('VNSCRIPT_BUNDLE_CHANGED', '程序集与受限编译结果不一致，请重新编译', 409)
+      }
       if (revision !== this.revision || !(await confirm(candidate))) return false
       if (revision !== this.revision || this.#findBundle(projectRoot) !== bundle
           || (await this.#bundleDigest(projectRoot, bundle)) !== candidate.digest || revision !== this.revision) {
@@ -391,6 +434,7 @@ class VnScriptService {
   async compile(projectPath) {
     if (this.compiling) throw new VnScriptError('VNSCRIPT_BUSY', '脚本编译正在进行', 409)
     this.compiling = true
+    if (this.compiled?.policy === 'restricted') this.compiled = null
     const revoked = this.disableExecution()
     const revision = this.revision
     try {
@@ -399,8 +443,8 @@ class VnScriptService {
       await assertProjectPath(projectRoot, path.join(vnscriptRoot(projectRoot), 'build', currentRid()))
       if (revision !== this.revision) throw new VnScriptError('VNSCRIPT_BUNDLE_CHANGED', '工程已切换，请重新编译', 409)
       this.compiler ??= this.hostFactory({ projectPath: projectRoot })
-      const result = await this.compiler.call('compile', { projectPath: projectRoot, rid: currentRid() }, { timeoutMs: 120000 })
-      if (result?.compiled && revision === this.revision) this.compiled = { projectRoot, bundle: result.bundle }
+      const { result, policy, digest } = await compileVnScripts(this.compiler, { projectPath: projectRoot, rid: currentRid() }, 120000)
+      if (result?.compiled && revision === this.revision) this.compiled = { projectRoot, bundle: result.bundle, policy, digest }
       return result
     } catch (error) {
       if (error?.code === 'UNKNOWN_METHOD') {
@@ -635,6 +679,7 @@ class VnScriptService {
 module.exports = {
   VnScriptService,
   VnScriptError,
+  compileVnScripts,
   listVnScripts,
   readValuesFile,
   writeValuesFile,

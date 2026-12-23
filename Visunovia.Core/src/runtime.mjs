@@ -328,7 +328,18 @@ export class SceneRunner {
           const voice = node.data?.[`voice${index}`]
           if (voice) voices.push(String(voice))
         }
-        const speakerSlot = String(node.data?.speakerSlot ?? '')
+        const speakerCharacterId = String(node.data?.speakerCharacterId ?? '').trim()
+        let speakerSlot = String(node.data?.speakerSlot ?? '')
+        if (speakerCharacterId) {
+          let matchedSlot = ''
+          for (const [slotKey, slotVal] of runtime.characterSlots) {
+            if (slotVal?.characterId === speakerCharacterId || slotVal?.displayName === speakerCharacterId) {
+              matchedSlot = slotKey
+              break
+            }
+          }
+          speakerSlot = matchedSlot || '6'
+        }
         // 表情差分：说话时把表情写到角色槽位，播放器据此换立绘。
         const emotion = String(node.data?.speakerEmotion ?? '').trim()
         let speakerName = ''
@@ -338,7 +349,10 @@ export class SceneRunner {
           if (slotCharacter && emotion) slotCharacter.expression = emotion
           speakerName = slotCharacter?.displayName || slotCharacter?.characterId || ''
           speakerId = slotCharacter?.characterId || ''
-          if (speakerSlot === '6') speakerName = String(node.data?.unmanagedCharacter || '')
+          if (speakerSlot === '6') {
+            speakerName = String(node.data?.unmanagedCharacter || speakerCharacterId || '')
+            speakerId = speakerCharacterId
+          }
         } else if (speakerSlot === 'all') {
           speakerName = ''
         }

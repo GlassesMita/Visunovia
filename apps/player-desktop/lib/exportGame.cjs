@@ -14,12 +14,9 @@ const { createReleaseKeys } = require('./projectKeys.cjs')
 const { buildPerGameWasmVault } = require('./wasmVaultBuilder.cjs')
 const { shardPackageFile } = require('./shardedStore.cjs')
 const { packSealedContainerFile } = require('./sealedContainer.cjs')
-const { PROTECTED_METHOD_SPECS, extractProtectedMethods } = require('./jitMethodVault.cjs')
-const {
-  stripJsComments,
-  encryptRuntimeBundle,
-  renderObfuscatedBootstrap,
-} = require('./obfuscateBuild.cjs')
+const { PUBLIC_SLOTS, RELEASE_SLOTS } = require('./releaseBinding.cjs')
+const { validatePassphrase, sealOfflineKeys } = require('./offlineUnlock.cjs')
+const { stripJsComments } = require('./stripJsComments.cjs')
 const { hasLegacyTheme, hasLegacyThemeSandbox } = require('./playerInterfaceSandboxPath.cjs')
 const { includePlayerLicenses } = require('./playerLicenses.cjs')
 
@@ -152,200 +149,118 @@ function isRealAsarArchive(asarPath) {
   }
 }
 
-async function collectDirectoryEntries(rootDir, prefix, { stripComments = false, exclude = null } = {}) {
-  const entries = Object.create(null)
-  if (!fs.existsSync(rootDir)) return entries
-  const visit = async (dir, relBase) => {
-    const list = await fsp.readdir(dir, { withFileTypes: true })
-    for (const item of list) {
-      const abs = path.join(dir, item.name)
-      const rel = relBase ? `${relBase}/${item.name}` : item.name
-      if (item.isDirectory()) {
-        await visit(abs, rel)
-        continue
-      }
-      if (exclude && exclude(rel)) continue
-      const key = prefix ? `${prefix}/${rel}` : rel
-      if (stripComments && /\.(cjs|js|mjs)$/i.test(item.name)) {
-        const raw = await fsp.readFile(abs, 'utf8')
-        entries[key] = Buffer.from(stripJsComments(raw), 'utf8')
-      } else {
-        entries[key] = await fsp.readFile(abs)
-      }
-    }
+// 按仓库布局写入静态模块，保持 require、ESM 相对导入和两个 preload 路径一致。
+// 只收录运行时依赖，导出工具、默认密钥和编辑器插件执行器不进入游戏。
+const PLAYER_MODULES = [
+  'main.cjs', 'preload.cjs',
+  'lib/contentServer.cjs', 'lib/embeddedGame.cjs', 'lib/headlessCommands.cjs', 'lib/headlessWorker.cjs',
+  'lib/mediaRangeCache.cjs', 'lib/offlineUnlock.cjs', 'lib/offlineUnlockCache.cjs',
+  'lib/passwordPrompt.cjs', 'lib/passwordPromptPreload.cjs',
+  'lib/playerInterface.cjs', 'lib/playerInterfaceSandboxPath.cjs', 'lib/po.cjs', 'lib/projectScenes.cjs',
+  'lib/releaseBinding.cjs', 'lib/scriptRefs.cjs', 'lib/sealedContainer.cjs', 'lib/shardedStore.cjs',
+  'lib/source.cjs', 'lib/vnpkg.cjs', 'lib/vnscript-release.cjs', 'lib/wasmVaultRuntime.cjs',
+]
+const SHARED_MODULES = [
+  'plugins/scanner.cjs', 'plugins/wasmScanner.cjs', 'plugins/il/scanner.cjs',
+  'plugins/il/metadata.cjs', 'plugins/il/opcodes.cjs', 'plugins/il/facade.cjs', 'vnscript/host.cjs',
+]
+const PLAYER_ROOT = 'apps/player-desktop'
+
+async function stageStaticRuntime(asar, asarPath, resourcesDir, work) {
+  const files = new Set(asar.listPackage(asarPath).map((name) => name.replace(/\\/g, '/').replace(/^\//, '')))
+  const sharedDir = path.join(resourcesDir, 'editor-desktop/lib')
+  const coreDir = path.join(resourcesDir, 'core')
+  if (PLAYER_MODULES.some((name) => !files.has(name)) ||
+    SHARED_MODULES.some((name) => !fileExists(path.join(sharedDir, name))) ||
+    !fileExists(path.join(coreDir, 'index.mjs'))) {
+    throw new PackageError('播放器模板缺少静态发行模块，请重新构建播放器模板', 'EPLAYER_TEMPLATE_BINDING')
   }
-  await visit(rootDir, '')
+
+  const pkg = JSON.parse(asar.extractFile(asarPath, 'package.json').toString('utf8'))
+  pkg.main = PLAYER_ROOT + '/main.cjs'
+  await fsp.writeFile(path.join(work, 'package.json'), JSON.stringify(pkg))
+  async function writeModule(name, source) {
+    const target = path.join(work, name)
+    await fsp.mkdir(path.dirname(target), { recursive: true })
+    await fsp.writeFile(target, stripJsComments(source))
+  }
+  for (const name of PLAYER_MODULES) {
+    const source = asar.extractFile(asarPath, name).toString('utf8')
+    await writeModule(PLAYER_ROOT + '/' + name, source)
+  }
+  for (const name of SHARED_MODULES) {
+    await writeModule('apps/editor-desktop/lib/' + name, await fsp.readFile(path.join(sharedDir, name), 'utf8'))
+  }
+  const coreModules = (await fsp.readdir(coreDir, { recursive: true })).filter((name) => name.endsWith('.mjs'))
+  for (const name of coreModules) {
+    await writeModule('Visunovia.Core/src/' + name, await fsp.readFile(path.join(coreDir, name), 'utf8'))
+  }
+  return PLAYER_MODULES.length + SHARED_MODULES.length + coreModules.length
+}
+
+async function collectUiEntries(rootDir) {
+  if (!fileExists(path.join(rootDir, 'index.html'))) throw new PackageError('播放器模板缺少界面入口', 'EPLAYER_TEMPLATE_BINDING')
+  const entries = Object.create(null)
+  for (const item of await fsp.readdir(rootDir, { recursive: true, withFileTypes: true })) {
+    if (!item.isFile()) continue
+    const file = path.join(item.parentPath, item.name)
+    entries[path.relative(rootDir, file).replace(/\\/g, '/')] = await fsp.readFile(file)
+  }
   return entries
 }
 
 async function shieldExportedAsar({
   asarPath,
   resourcesDir,
-  embeddedDir,
   packageId,
   metaPath,
   metaSha256,
-  metaKey32,
-  projectKeys,
+  publisherPublicKeyRaw,
+  uiPack,
+  playbackKeys,
+  offlineUnlock,
 }) {
   const asar = require('@electron/asar')
   const work = await fsp.mkdtemp(path.join(os.tmpdir(), 'visunovia-shield-asar-'))
   try {
-    asar.extractAll(asarPath, work)
-
-    const keepOnDisk = new Set(['preload.cjs', 'lib/passwordPromptPreload.cjs'])
-    const moduleMap = Object.create(null)
-    const methodStore = Object.create(null)
-    const protectedMethods = []
-
-    // 1. 收集主进程敏感 .cjs 模块，剥离注释，并提取核心方法体至独立 JIT 容器
-    const walkAndCollect = async (dir, relBase) => {
-      const entries = await fsp.readdir(dir, { withFileTypes: true })
-      for (const entry of entries) {
-        const abs = path.join(dir, entry.name)
-        const rel = relBase ? `${relBase}/${entry.name}` : entry.name
-        if (entry.isDirectory()) {
-          await walkAndCollect(abs, rel)
-          continue
-        }
-        if (!entry.name.endsWith('.cjs')) continue
-        const raw = await fsp.readFile(abs, 'utf8')
-        if (keepOnDisk.has(rel)) {
-          await fsp.writeFile(abs, stripJsComments(raw), 'utf8')
-          continue
-        }
-        // 不把构建期/默认密钥工具打进独立发行包
-        if (rel === 'lib/keys.cjs' || rel === 'lib/embeddedBinding.cjs'
-          || rel === 'lib/exportGame.cjs' || rel === 'lib/exportWeb.cjs'
-          || rel === 'lib/exportMobile.cjs' || rel === 'lib/obfuscateBuild.cjs'
-          || rel === 'lib/projectKeys.cjs' || rel === 'lib/wasmVaultBuilder.cjs'
-          || rel === 'lib/jitMethodVault.cjs' || rel === 'lib/sealedContainer.cjs') {
-          await fsp.unlink(abs)
-          continue
-        }
-        let prepared = stripJsComments(raw)
-        const specs = PROTECTED_METHOD_SPECS[rel]
-        if (specs) {
-          const res = extractProtectedMethods(prepared, specs, methodStore)
-          prepared = res.source
-          for (const item of res.extracted) protectedMethods.push(`${rel}:${item.name}`)
-        }
-        moduleMap[rel] = prepared
-        await fsp.unlink(abs)
-      }
-    }
-    await walkAndCollect(work, '')
-    if (!moduleMap['lib/embeddedGame.cjs']?.includes('openEmbeddedSource') ||
-      !/\bconst\s+SHARD_VERSION\s*=\s*4\b/.test(moduleMap['lib/shardedStore.cjs'] || '') ||
-      !moduleMap['lib/vnpkg.cjs'] ||
-      moduleMap['lib/embeddedGame.cjs'].includes('RUNTIME_VAULT_SYMBOL') ||
-      /^\s*const\s+\{\s*PRIVATE_KEY_DER\s*,\s*PUBLIC_KEY_RAW\s*\}\s*=\s*require\(/m.test(moduleMap['lib/vnpkg.cjs'])) {
-      throw new PackageError('播放器模板缺少私有游戏绑定支持，请重新构建播放器模板', 'EPLAYER_TEMPLATE_BINDING')
-    }
-
-    // 2. 封装 3 个独立加密容器：methods.pak / core.pak / ui.pak，并清除磁盘明文目录
-    const methodKey32 = crypto.randomBytes(32)
-    const coreKey32 = crypto.randomBytes(32)
-    const uiKey32 = crypto.randomBytes(32)
-    const bundleKey32 = crypto.randomBytes(32)
-
-    const methodsPack = await packSealedContainerFile({
-      outputPath: path.join(embeddedDir, 'methods.pak'),
-      entries: methodStore,
-      containerKey32: methodKey32,
-      signingPrivateKeyDer: projectKeys.signing.privateKeyDer,
-    })
-
-    const coreDir = path.join(resourcesDir, 'core')
-    const editorDesktopDir = path.join(resourcesDir, 'editor-desktop')
-    const coreEntries = {
-      ...(await collectDirectoryEntries(coreDir, 'core', { stripComments: true, exclude: (r) => r.endsWith('.d.mts') })),
-      ...(await collectDirectoryEntries(editorDesktopDir, 'editor-desktop', { stripComments: true })),
-    }
-    const corePack = await packSealedContainerFile({
-      outputPath: path.join(embeddedDir, 'core.pak'),
-      entries: coreEntries,
-      containerKey32: coreKey32,
-      signingPrivateKeyDer: projectKeys.signing.privateKeyDer,
-    })
-    await fsp.rm(coreDir, { recursive: true, force: true }).catch(() => {})
-    await fsp.rm(editorDesktopDir, { recursive: true, force: true }).catch(() => {})
-    await fsp.rm(path.join(resourcesDir, 'default_app.asar'), { force: true }).catch(() => {})
-
-    const uiDir = path.join(resourcesDir, 'www_player_build')
-    const uiEntries = await collectDirectoryEntries(uiDir, '', { stripComments: false })
-    const uiPack = await packSealedContainerFile({
-      outputPath: path.join(embeddedDir, 'ui.pak'),
-      entries: uiEntries,
-      containerKey32: uiKey32,
-      signingPrivateKeyDer: projectKeys.signing.privateKeyDer,
-    })
-    await fsp.rm(uiDir, { recursive: true, force: true }).catch(() => {})
-
-    // 3. 构建本次发行专用的绑定。项目签名私钥仅在导出端使用。
-    const metaHead = (await fsp.readFile(metaPath)).subarray(0, 4).readUInt32LE(0)
+    const staticModules = await stageStaticRuntime(asar, asarPath, resourcesDir, work)
+    // 每份发行版只生成数据和 WASM 绑定，不生成 JavaScript 源码。
+    const metaHead = (await fsp.readFile(metaPath)).readUInt32LE(0)
     const proofMask = crypto.randomBytes(4).readUInt32LE(0)
     const proofTokenU32 = crypto.randomBytes(4).readUInt32LE(0)
-    const proofTarget = (((metaHead ^ proofMask) >>> 0) ^ proofTokenU32) >>> 0
-    const containerHashes96 = Buffer.concat([
-      Buffer.from(methodsPack.sha256, 'hex'),
-      Buffer.from(corePack.sha256, 'hex'),
-      Buffer.from(uiPack.sha256, 'hex'),
-    ])
-
-    const vault = buildPerGameWasmVault({
-      secrets: [
-        projectKeys.encryption.privateKeyDer,       // slot 0: 本次发行的 X25519 私钥
-        projectKeys.signing.publicKeyRaw,           // slot 1: Ed25519 发行者公钥
-        metaKey32,                                  // slot 2: meta.idx & 分片主密钥
-        bundleKey32,                                // slot 3: app.asar 主进程逐模块容器密钥
-        Buffer.from(metaSha256, 'hex'),             // slot 4: meta.idx SHA-256
-        Buffer.from(String(packageId), 'utf8'),     // slot 5: packageId
-        methodKey32,                                // slot 6: methods.pak JIT 方法体容器密钥
-        coreKey32,                                  // slot 7: core.pak 核心引擎与扫描器容器密钥
-        uiKey32,                                    // slot 8: ui.pak 前端界面容器密钥
-        containerHashes96,                          // slot 9: methods/core/ui 三个容器 SHA-256 (96B)
-      ],
-      proofTokenU32,
-    })
-
-    const wasmName = `_${crypto.randomBytes(4).toString('hex')}.wasm`
-    const bundleName = `_${crypto.randomBytes(4).toString('hex')}.bin`
-    const wasmRelPath = `lib/${wasmName}`
-    const bundleRelPath = `lib/${bundleName}`
-
-    await fsp.mkdir(path.join(work, 'lib'), { recursive: true })
+    const proofTarget = (metaHead ^ proofMask ^ proofTokenU32) >>> 0
+    const fields = {
+      publisherPublicKeyRaw,
+      metaSha256: Buffer.from(metaSha256, 'hex'),
+      packageId: Buffer.from(packageId, 'utf8'),
+      uiSha256: Buffer.from(uiPack.sha256, 'hex'),
+    }
+    // 认证版的构建路径拿不到任何明文播放密钥，严禁同时写入两种绑定。
+    if (Boolean(offlineUnlock) === Boolean(playbackKeys)) throw new PackageError('发行绑定模式冲突', 'EBINDING')
+    const slots = offlineUnlock ? PUBLIC_SLOTS : RELEASE_SLOTS
+    if (playbackKeys) Object.assign(fields, playbackKeys)
+    const vault = buildPerGameWasmVault({ secrets: slots.map((name) => fields[name]), proofTokenU32 })
+    const wasmName = '_' + crypto.randomBytes(4).toString('hex') + '.wasm'
+    const wasmRelPath = PLAYER_ROOT + '/lib/' + wasmName
     await fsp.writeFile(path.join(work, wasmRelPath), vault.wasmBytes)
-    await fsp.writeFile(
-      path.join(work, bundleRelPath),
-      encryptRuntimeBundle(moduleMap, bundleKey32, projectKeys.signing.privateKeyDer),
-    )
+    await fsp.writeFile(path.join(work, PLAYER_ROOT, 'lib/release.json'), JSON.stringify({
+      wasmName, exportNames: vault.exportNames, proofMask, proofTarget, offlineUnlock,
+    }))
 
-    // 4. 写入高强度混淆引导器 main.cjs
-    const bootstrap = renderObfuscatedBootstrap({
-      wasmRelPath,
-      bundleRelPath,
-      exportNames: vault.exportNames,
-      proofMask,
-      proofTarget,
-    })
-    await fsp.writeFile(path.join(work, 'main.cjs'), bootstrap, 'utf8')
-
+    for (const dir of ['core', 'editor-desktop', 'www_player_build']) {
+      await fsp.rm(path.join(resourcesDir, dir), { recursive: true, force: true })
+    }
+    await fsp.rm(path.join(resourcesDir, 'default_app.asar'), { force: true })
+    asar.uncache(asarPath)
     await asar.createPackage(work, asarPath)
     asar.uncache(asarPath)
     const { headerString } = asar.getRawHeader(asarPath)
     return {
       asarHeaderSha256: crypto.createHash('sha256').update(headerString).digest('hex'),
       wasmRelPath,
-      bundleRelPath,
       wasmBytes: vault.wasmBytes.length,
-      encryptedModules: Object.keys(moduleMap).length,
-      jitProtectedMethods: protectedMethods.length,
-      containers: {
-        methods: { entries: methodsPack.entryCount, bytes: methodsPack.bytes },
-        core: { entries: corePack.entryCount, bytes: corePack.bytes },
-        ui: { entries: uiPack.entryCount, bytes: uiPack.bytes },
-      },
+      staticModules,
+      containers: { ui: { entries: uiPack.entryCount, bytes: uiPack.bytes } },
     }
   } finally {
     await fsp.rm(work, { recursive: true, force: true }).catch(() => {})
@@ -393,6 +308,7 @@ async function hardenExportedExecutable(executablePath, { enableAsarIntegrity = 
 }
 
 async function exportGame({ projectDir, outputDir, playerTemplateDir, passphrase = null, legacyV1 = false }) {
+  if (!legacyV1 && passphrase != null) validatePassphrase(passphrase)
   const project = await fsp.realpath(projectDir)
   if (!fileExists(path.join(project, 'Project.tlor'))) throw new PackageError('项目缺少 Project.tlor', 'ENOTPROJECT')
   const template = resolvePlayerTemplate(playerTemplateDir)
@@ -404,7 +320,7 @@ async function exportGame({ projectDir, outputDir, playerTemplateDir, passphrase
   }
   await fsp.mkdir(target)
 
-  let projectKeys, metaKey32
+  let projectKeys, metaKey32, uiKey32
   try {
     const macBundle = process.platform === 'darwin'
     const destination = macBundle ? path.join(target, path.basename(template.directory)) : target
@@ -429,7 +345,8 @@ async function exportGame({ projectDir, outputDir, playerTemplateDir, passphrase
     const packed = await packProject({
       projectDir: project,
       outputPath: stagingPkgPath,
-      passphrase,
+      // 独立版在外层统一认证，同时保护分片、内层包和 UI。兼容单包沿用原口令逻辑。
+      passphrase: useHardenedV2 ? null : passphrase,
       ...(useHardenedV2 ? {
         formatVersion: 2,
         recipientPublicKeyRaw: projectKeys.encryption.publicKeyRaw,
@@ -479,15 +396,31 @@ async function exportGame({ projectDir, outputDir, playerTemplateDir, passphrase
       await fsp.unlink(stagingPkgPath)
       packageSha256 = shardedInfo.metaSha256
       finalPackagePath = shardedInfo.metaPath
+      uiKey32 = crypto.randomBytes(32)
+      const uiPack = await packSealedContainerFile({
+        outputPath: path.join(embedded, 'ui.pak'),
+        entries: await collectUiEntries(path.join(resources, 'www_player_build')),
+        containerKey32: uiKey32,
+        signingPrivateKeyDer: projectKeys.signing.privateKeyDer,
+      })
+      // 签名到此结束，后续构建播放器只接收发行者公钥。
+      projectKeys.signing.privateKeyDer.fill(0)
+      const playbackKeys = { privateKeyDer: projectKeys.encryption.privateKeyDer, metaKey32, uiKey32 }
+      let offlineUnlock
+      if (passphrase != null) {
+        offlineUnlock = await sealOfflineKeys(passphrase, packageSha256, playbackKeys)
+        for (const key of Object.values(playbackKeys)) key.fill(0)
+      }
       shieldInfo = await shieldExportedAsar({
         asarPath,
         resourcesDir: resources,
-        embeddedDir: embedded,
         packageId: packed.packageId,
         metaPath: shardedInfo.metaPath,
         metaSha256: shardedInfo.metaSha256,
-        metaKey32,
-        projectKeys,
+        publisherPublicKeyRaw: projectKeys.signing.publicKeyRaw,
+        uiPack,
+        playbackKeys: offlineUnlock ? null : playbackKeys,
+        offlineUnlock,
       })
       asarHeaderSha256 = shieldInfo?.asarHeaderSha256 || null
     }
@@ -568,6 +501,7 @@ async function exportGame({ projectDir, outputDir, playerTemplateDir, passphrase
     await fsp.rm(target, { recursive: true, force: true }).catch(() => {})
     throw error
   } finally {
+    uiKey32?.fill(0)
     metaKey32?.fill(0)
     projectKeys?.encryption.privateKeyDer.fill(0)
     projectKeys?.signing.privateKeyDer.fill(0)

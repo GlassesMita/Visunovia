@@ -2615,6 +2615,9 @@ msgstr "匯出桌面遊戲…"
 msgid "menu.previewPlayer"
 msgstr "以正式播放器預覽"
 
+msgid "menu.exportNative"
+msgstr "匯出 Windows 原生試玩版…"
+
 msgid "menu.exportWeb"
 msgstr "匯出網頁遊戲…"
 
@@ -2656,3 +2659,117 @@ msgstr "擴充功能管理員（Editor/）"
 
 msgid "shortcuts.newProjectConfirm"
 msgstr "建立新專案？未儲存的變更將會遺失。"
+
+msgid "voiceGeneration.open"
+msgstr "產生配音"
+
+msgid "voiceGeneration.title"
+msgstr "GPT-SoVITS 配音"
+
+msgid "voiceGeneration.text"
+msgstr "配音文字"
+
+msgid "voiceGeneration.textLang"
+msgstr "文字語言"
+
+msgid "voiceGeneration.slot"
+msgstr "語音欄位"
+
+msgid "voiceGeneration.occupied"
+msgstr "已有音訊"
+
+msgid "voiceGeneration.replace"
+msgstr "取代此欄位現有的配音"
+
+msgid "voiceGeneration.refAudioPath"
+msgstr "參考音訊路徑"
+
+msgid "voiceGeneration.refAudioHelp"
+msgstr "填寫 GPT-SoVITS 服務可讀取的路徑，建議使用 3–10 秒的清晰語音。"
+
+msgid "voiceGeneration.promptText"
+msgstr "參考音訊逐字稿"
+
+msgid "voiceGeneration.promptHelp"
+msgstr "填寫參考音訊中實際說出的內容。部分模型必須填寫。"
+
+msgid "voiceGeneration.promptLang"
+msgstr "參考音訊語言"
+
+msgid "voiceGeneration.attached"
+msgstr "已產生配音並連結至目前的對白。"
+
+msgid "voiceGeneration.savedOnly"
+msgstr "對白或目標欄位已變更。音訊已儲存至專案，可手動連結。"
+
+msgid "voiceGeneration.done"
+msgstr "完成"
+
+msgid "voiceGeneration.generating"
+msgstr "正在產生…"
+
+msgid "voiceGeneration.submit"
+msgstr "產生並連結"
+
+msgid "voiceGeneration.failed"
+msgstr "無法產生配音。"
+
+msgid "voiceGeneration.openProject"
+msgstr "請先開啟專案。"
+
+msgid "voiceGeneration.targetChanged"
+msgstr "對白已變更，請重新開啟配音產生視窗。"
+
+msgid "voiceGeneration.serviceReady"
+msgstr "GPT-SoVITS 已就緒。"
+
+msgid "voiceGeneration.checkingService"
+msgstr "正在檢查 GPT-SoVITS 服務…"
+
+msgid "voiceGeneration.serviceUnavailable"
+msgstr "尚未確認 GPT-SoVITS 已就緒。"
+
+msgid "voiceGeneration.launchService"
+msgstr "安裝或啟動 GPT-SoVITS"
+
+msgid "voiceGeneration.recheckService"
+msgstr "重新檢查服務"
+
+msgid "voiceGeneration.launcherOpened"
+msgstr "啟動器已開啟。安裝和啟動進度會顯示在終端機視窗中。"
+
+msgid "voiceGeneration.launcherFailed"
+msgstr "無法開啟啟動器。請手動執行 Start-GPT-SoVITS.cmd。"
+
+msgid "voiceGeneration.language.zh"
+msgstr "華語（簡體或繁體） / 英文"
+
+msgid "voiceGeneration.language.en"
+msgstr "英文"
+
+msgid "voiceGeneration.language.ja"
+msgstr "日文 / 英文"
+
+msgid "voiceGeneration.language.yue"
+msgstr "粵語 / 英文"
+
+msgid "voiceGeneration.language.ko"
+msgstr "韓文 / 英文"
+
+msgid "voiceGeneration.language.auto"
+msgstr "自動辨識"
+
+msgid "voiceGeneration.language.auto_yue"
+msgstr "自動辨識（中文按粵語處理）"
+
+msgid "voiceGeneration.language.all_zh"
+msgstr "僅華語"
+
+msgid "voiceGeneration.language.all_ja"
+msgstr "僅日文"
+
+msgid "voiceGeneration.language.all_yue"
+msgstr "僅粵語"
+
+msgid "voiceGeneration.language.all_ko"
+msgstr "僅韓文"

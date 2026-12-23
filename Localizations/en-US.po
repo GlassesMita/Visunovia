@@ -2632,6 +2632,9 @@ msgstr "Export Desktop Game…"
 msgid "menu.previewPlayer"
 msgstr "Playtest in Player"
 
+msgid "menu.exportNative"
+msgstr "Export Native Windows Demo…"
+
 msgid "menu.exportWeb"
 msgstr "Export Web Game…"
 
@@ -2673,3 +2676,117 @@ msgstr "Extension Manager (Editor/)"
 
 msgid "shortcuts.newProjectConfirm"
 msgstr "Create new project? Unsaved changes will be lost."
+
+msgid "voiceGeneration.open"
+msgstr "Generate voice"
+
+msgid "voiceGeneration.title"
+msgstr "GPT-SoVITS voice"
+
+msgid "voiceGeneration.text"
+msgstr "Text to synthesize"
+
+msgid "voiceGeneration.textLang"
+msgstr "Text language"
+
+msgid "voiceGeneration.slot"
+msgstr "Voice slot"
+
+msgid "voiceGeneration.occupied"
+msgstr "Audio assigned"
+
+msgid "voiceGeneration.replace"
+msgstr "Replace the voice in this slot"
+
+msgid "voiceGeneration.refAudioPath"
+msgstr "Reference audio path"
+
+msgid "voiceGeneration.refAudioHelp"
+msgstr "Enter a path the GPT-SoVITS service can read. Use 3–10 seconds of clear speech."
+
+msgid "voiceGeneration.promptText"
+msgstr "Reference transcript"
+
+msgid "voiceGeneration.promptHelp"
+msgstr "Transcribe the spoken words in the reference clip. Some models require this field."
+
+msgid "voiceGeneration.promptLang"
+msgstr "Reference language"
+
+msgid "voiceGeneration.attached"
+msgstr "Voice generated and attached to the dialogue."
+
+msgid "voiceGeneration.savedOnly"
+msgstr "The dialogue or target slot changed. The audio was saved to the project and can be attached manually."
+
+msgid "voiceGeneration.done"
+msgstr "Done"
+
+msgid "voiceGeneration.generating"
+msgstr "Generating…"
+
+msgid "voiceGeneration.submit"
+msgstr "Generate and attach"
+
+msgid "voiceGeneration.failed"
+msgstr "Voice generation failed."
+
+msgid "voiceGeneration.openProject"
+msgstr "Open a project first."
+
+msgid "voiceGeneration.targetChanged"
+msgstr "The dialogue changed. Reopen the voice generation dialog."
+
+msgid "voiceGeneration.serviceReady"
+msgstr "GPT-SoVITS is ready."
+
+msgid "voiceGeneration.checkingService"
+msgstr "Checking the GPT-SoVITS service…"
+
+msgid "voiceGeneration.serviceUnavailable"
+msgstr "GPT-SoVITS readiness has not been confirmed."
+
+msgid "voiceGeneration.launchService"
+msgstr "Install or start GPT-SoVITS"
+
+msgid "voiceGeneration.recheckService"
+msgstr "Check service again"
+
+msgid "voiceGeneration.launcherOpened"
+msgstr "The launcher is open. Installation and startup progress appear in the terminal window."
+
+msgid "voiceGeneration.launcherFailed"
+msgstr "Could not open the launcher. Run Start-GPT-SoVITS.cmd manually."
+
+msgid "voiceGeneration.language.zh"
+msgstr "Mandarin (Simplified or Traditional) / English"
+
+msgid "voiceGeneration.language.en"
+msgstr "English"
+
+msgid "voiceGeneration.language.ja"
+msgstr "Japanese / English"
+
+msgid "voiceGeneration.language.yue"
+msgstr "Cantonese / English"
+
+msgid "voiceGeneration.language.ko"
+msgstr "Korean / English"
+
+msgid "voiceGeneration.language.auto"
+msgstr "Automatic"
+
+msgid "voiceGeneration.language.auto_yue"
+msgstr "Automatic (Chinese as Cantonese)"
+
+msgid "voiceGeneration.language.all_zh"
+msgstr "Mandarin only"
+
+msgid "voiceGeneration.language.all_ja"
+msgstr "Japanese only"
+
+msgid "voiceGeneration.language.all_yue"
+msgstr "Cantonese only"
+
+msgid "voiceGeneration.language.all_ko"
+msgstr "Korean only"

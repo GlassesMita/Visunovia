@@ -345,7 +345,10 @@ export function decompileSceneGraph(graph, options = {}) {
     if (Object.keys(metadata).length) emit(indent, `# @vns ${JSON.stringify(metadata)}`)
 
     let speaker = ''
-    if (slot === '6') {
+    const explicitSpeaker = String(data.speakerCharacterId || '').trim()
+    if (explicitSpeaker && slot !== 'all') {
+      speaker = explicitSpeaker
+    } else if (slot === '6') {
       const unmanaged = String(data.unmanagedCharacter || '')
       if (unmanaged) {
         speaker = unmanaged
@@ -672,7 +675,13 @@ export function decompileSceneGraph(graph, options = {}) {
         }
         case 'CustomEventNode': {
           emitted.add(id)
+          current = next(id, 'execOut')
           const data = node.data || {}
+          const vnScript = String(data.vnScript ?? '').trim().replace(/\\/g, '/')
+          if (/^VNScripts\/[^/]+\.vnscript$/iu.test(vnScript)) {
+            emit(indent, `${command('customEvent')} ${words.refArg} ${pathArg(vnScript)}`)
+            break
+          }
           const code = String(data.code ?? '').trim()
           const scriptRef = String(data.scriptRef ?? '').trim()
           const parts = [command('customEvent')]
@@ -684,7 +693,6 @@ export function decompileSceneGraph(graph, options = {}) {
           }
           if (code || scriptRef) emit(indent, parts.join(' '))
           else reportLossy('missing-argument', `节点 ${id} 的自定义事件既没有脚本也没有引用，无法还原`)
-          current = next(id, 'execOut')
           break
         }
         case 'LogicNode': {

@@ -9,7 +9,7 @@
 'use strict'
 
 const { analyzeAssembly } = require('./il/scanner.cjs')
-const { scanWasmBytes, MAX_WASM_BYTES } = require('./wasmRuntime.cjs')
+const { scanWasmBytes, MAX_WASM_BYTES } = require('./wasmScanner.cjs')
 
 const MAX_JS_BYTES = 2 * 1024 * 1024
 

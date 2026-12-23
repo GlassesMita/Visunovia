@@ -1,0 +1,2589 @@
+{
+  "schema": 1,
+  "started": "2026-12-22T14:59:32.939Z",
+  "scene": "StoryScene",
+  "_storyID": "E711B",
+  "_pin": 21,
+  "members": [
+    {
+      "actor": "파우스트",
+      "slot": 1
+    },
+    {
+      "actor": "로쟈",
+      "slot": 2
+    },
+    {
+      "actor": "단테3",
+      "slot": 5
+    },
+    {
+      "actor": "이스마엘",
+      "slot": 7
+    }
+  ],
+  "dialog": {
+    "Id": 20,
+    "OriginalId": 20,
+    "CharacterList": "단테 : 5",
+    "Model": "단테",
+    "Feeling": null,
+    "Emotion": null,
+    "WaitTime": 0.52
+  },
+  "playing": {
+    "Teller": "但丁",
+    "Model": "단테3",
+    "ModelName": "단테3",
+    "IsMonologue": false
+  },
+  "incoming": [
+    {
+      "StandingCode": "단테3",
+      "Position": 5,
+      "PositionToIndex": 4,
+      "AppearType": "ON",
+      "FadeDuration1": 0.5,
+      "FadeDuration2": 0.5,
+      "FadeDelay1": 0,
+      "FadeDelay2": 0
+    }
+  ],
+  "controller": {
+    "_standingScaleFactor": 1.3,
+    "_stdPosY": -750,
+    "_emotionDelayTime": 2
+  },
+  "positionRule": {
+    "_isCustom": false,
+    "_width": 0
+  },
+  "opacity": 1,
+  "canvas": {
+    "renderMode": "ScreenSpaceCamera",
+    "pixelRect": [
+      0,
+      0,
+      2560,
+      1440
+    ],
+    "planeDistance": 100,
+    "scaleFactor": 0.8533334,
+    "renderOrder": 8,
+    "sortingOrder": 0,
+    "sortingLayerName": "MainUI"
+  },
+  "scaler": {
+    "uiScaleMode": "ScaleWithScreenSize",
+    "referenceResolution": [
+      3000,
+      1350
+    ],
+    "screenMatchMode": "MatchWidthOrHeight",
+    "matchWidthOrHeight": 0
+  },
+  "camera": {
+    "orthographic": false,
+    "orthographicSize": 5,
+    "fieldOfView": 60,
+    "aspect": 1.7777778,
+    "depth": -1,
+    "pixelRect": [
+      0,
+      0,
+      2560,
+      1440
+    ]
+  },
+  "zoom": {
+    "_width": 2400,
+    "_height": 1350,
+    "IsEffectActive": false,
+    "Duration": 0,
+    "HorizontalMovePercentage": 0,
+    "VerticalMovePercentage": 0,
+    "ZoomPercentage": 0
+  },
+  "layers": {
+    "[Rect]PostProcessCanvas": {
+      "rect": [
+        -1500,
+        -843.74994,
+        3000,
+        1687.4999
+      ],
+      "anchorMin": [
+        0,
+        0
+      ],
+      "anchorMax": [
+        0,
+        0
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "anchoredPosition": [
+        0,
+        1
+      ],
+      "sizeDelta": [
+        3000,
+        1687.4999
+      ],
+      "localPosition": [
+        0,
+        1,
+        90
+      ],
+      "localScale": [
+        0.068426706,
+        0.068426706,
+        0.068426706
+      ],
+      "localEulerAngles": [
+        0,
+        0,
+        0
+      ]
+    },
+    "[Rect]Images": {
+      "rect": [
+        -1200,
+        -675,
+        2400,
+        1350
+      ],
+      "anchorMin": [
+        0.5,
+        0.5
+      ],
+      "anchorMax": [
+        0.5,
+        0.5
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "anchoredPosition": [
+        0,
+        0
+      ],
+      "sizeDelta": [
+        2400,
+        1350
+      ],
+      "localPosition": [
+        0,
+        0,
+        0
+      ],
+      "localScale": [
+        1,
+        1,
+        1
+      ],
+      "localEulerAngles": [
+        0,
+        0,
+        0
+      ]
+    },
+    "[Rect]CameraZoom": {
+      "rect": [
+        -1200,
+        -675,
+        2400,
+        1350
+      ],
+      "anchorMin": [
+        0,
+        0
+      ],
+      "anchorMax": [
+        1,
+        1
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "anchoredPosition": [
+        0,
+        0
+      ],
+      "sizeDelta": [
+        0,
+        0
+      ],
+      "localPosition": [
+        0,
+        0,
+        0
+      ],
+      "localScale": [
+        1,
+        1,
+        1
+      ],
+      "localEulerAngles": [
+        0,
+        0,
+        0
+      ]
+    },
+    "[Script]Standings": {
+      "rect": [
+        -1200,
+        -675,
+        2400,
+        1350
+      ],
+      "anchorMin": [
+        0,
+        0
+      ],
+      "anchorMax": [
+        1,
+        1
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "anchoredPosition": [
+        0,
+        0
+      ],
+      "sizeDelta": [
+        0,
+        0
+      ],
+      "localPosition": [
+        0,
+        0,
+        0
+      ],
+      "localScale": [
+        1,
+        1,
+        1
+      ],
+      "localEulerAngles": [
+        0,
+        0,
+        0
+      ]
+    },
+    "[Rect]Shake": {
+      "rect": [
+        -1200,
+        -675,
+        2400,
+        1350
+      ],
+      "anchorMin": [
+        0,
+        0
+      ],
+      "anchorMax": [
+        1,
+        1
+      ],
+      "pivot": [
+        0.5,
+        0.5
+      ],
+      "anchoredPosition": [
+        0,
+        0
+      ],
+      "sizeDelta": [
+        0,
+        0
+      ],
+      "localPosition": [
+        0,
+        0,
+        0
+      ],
+      "localScale": [
+        1,
+        1,
+        1
+      ],
+      "localEulerAngles": [
+        0,
+        0,
+        0
+      ]
+    }
+  },
+  "slots": [
+    {
+      "id": 0,
+      "arrayIndex": 0,
+      "sibling": 0,
+      "activeInHierarchy": false,
+      "member": null,
+      "_isUsingMoveAnimation": true,
+      "_curScaleFactor": 0,
+      "_bodySize": [
+        0,
+        0
+      ],
+      "_headPosition": [
+        0,
+        0
+      ],
+      "_grayColor": [
+        0.33333334,
+        0.33333334,
+        0.33333334,
+        1
+      ],
+      "root": {
+        "rect": [
+          -875,
+          0,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0.5,
+          0
+        ],
+        "anchorMax": [
+          0.5,
+          0
+        ],
+        "pivot": [
+          0.5,
+          0
+        ],
+        "anchoredPosition": [
+          -900,
+          -750
+        ],
+        "sizeDelta": [
+          1750,
+          2115
+        ],
+        "localPosition": [
+          -900,
+          -1425,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move": {
+        "rect": [
+          -875,
+          -1057.5,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          1,
+          1
+        ],
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "anchoredPosition": [
+          0,
+          0
+        ],
+        "sizeDelta": [
+          0,
+          0
+        ],
+        "localPosition": [
+          0,
+          1057.5,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "opacity": 0,
+      "asset": null,
+      "graphic": {
+        "active": false,
+        "rect": {
+          "rect": [
+            0,
+            0,
+            1750,
+            2115
+          ],
+          "anchorMin": [
+            0.5,
+            0
+          ],
+          "anchorMax": [
+            0.5,
+            0
+          ],
+          "pivot": [
+            0,
+            0
+          ],
+          "anchoredPosition": [
+            0,
+            0
+          ],
+          "sizeDelta": [
+            1750,
+            2115
+          ],
+          "localPosition": [
+            0,
+            -1057.5,
+            0
+          ],
+          "localScale": [
+            1,
+            1,
+            1
+          ],
+          "localEulerAngles": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset1": [
+          0,
+          0
+        ],
+        "size1": [
+          100,
+          100
+        ],
+        "color1": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "offset2": [
+          0,
+          0
+        ],
+        "size2": [
+          100,
+          100
+        ],
+        "color2": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "absoluteDepth": -1,
+        "relativeDepth": -1,
+        "cull": false,
+        "renderOrder": 9,
+        "sortingOrder": 0,
+        "overrideSorting": false,
+        "sortingLayerName": "Default"
+      }
+    },
+    {
+      "id": 1,
+      "arrayIndex": 1,
+      "sibling": 8,
+      "activeInHierarchy": true,
+      "member": "파우스트",
+      "_isUsingMoveAnimation": true,
+      "_curScaleFactor": 1.3,
+      "_bodySize": [
+        1127,
+        1400
+      ],
+      "_headPosition": [
+        20.499985,
+        1308
+      ],
+      "_grayColor": [
+        0.33333334,
+        0.33333334,
+        0.33333334,
+        1
+      ],
+      "root": {
+        "rect": [
+          -875,
+          0,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0.5,
+          0
+        ],
+        "anchorMax": [
+          0.5,
+          0
+        ],
+        "pivot": [
+          0.5,
+          0
+        ],
+        "anchoredPosition": [
+          -700,
+          -750
+        ],
+        "sizeDelta": [
+          1750,
+          2115
+        ],
+        "localPosition": [
+          -700,
+          -1425,
+          0
+        ],
+        "localScale": [
+          1.3,
+          1.3,
+          1.3
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move": {
+        "rect": [
+          -875,
+          -1057.5,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          1,
+          1
+        ],
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "anchoredPosition": [
+          0,
+          0
+        ],
+        "sizeDelta": [
+          0,
+          0
+        ],
+        "localPosition": [
+          0,
+          1057.5,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "opacity": 1,
+      "asset": {
+        "_standingCode": "파우스트",
+        "_scale": 1,
+        "_canvasScale": 100,
+        "_pngHeight": 2048,
+        "_bodyRectPos": [
+          268.49997,
+          715
+        ],
+        "_faceRectPos": [
+          20.499985,
+          1308
+        ],
+        "_facePivotPosY": 1299
+      },
+      "graphic": {
+        "active": true,
+        "rect": {
+          "rect": [
+            0,
+            0,
+            1127,
+            1400
+          ],
+          "anchorMin": [
+            0.5,
+            0
+          ],
+          "anchorMax": [
+            0.5,
+            0
+          ],
+          "pivot": [
+            0,
+            0
+          ],
+          "anchoredPosition": [
+            0,
+            0
+          ],
+          "sizeDelta": [
+            1127,
+            1400
+          ],
+          "localPosition": [
+            0,
+            -1057.5,
+            0
+          ],
+          "localScale": [
+            1,
+            1,
+            1
+          ],
+          "localEulerAngles": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset1": [
+          -295.00003,
+          15
+        ],
+        "size1": [
+          1127,
+          1400
+        ],
+        "color1": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "offset2": [
+          -77.000015,
+          1201
+        ],
+        "size2": [
+          195,
+          214
+        ],
+        "color2": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "color": [
+          0.33333334,
+          0.33333334,
+          0.33333334,
+          1
+        ],
+        "absoluteDepth": 10,
+        "relativeDepth": 0,
+        "cull": false,
+        "renderOrder": 9,
+        "sortingOrder": 0,
+        "overrideSorting": false,
+        "sortingLayerName": "Default"
+      }
+    },
+    {
+      "id": 2,
+      "arrayIndex": 2,
+      "sibling": 7,
+      "activeInHierarchy": true,
+      "member": "로쟈",
+      "_isUsingMoveAnimation": true,
+      "_curScaleFactor": 1.3,
+      "_bodySize": [
+        660,
+        1505
+      ],
+      "_headPosition": [
+        9.5,
+        1408.5
+      ],
+      "_grayColor": [
+        0.33333334,
+        0.33333334,
+        0.33333334,
+        1
+      ],
+      "root": {
+        "rect": [
+          -875,
+          0,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0.5,
+          0
+        ],
+        "anchorMax": [
+          0.5,
+          0
+        ],
+        "pivot": [
+          0.5,
+          0
+        ],
+        "anchoredPosition": [
+          -500,
+          -750
+        ],
+        "sizeDelta": [
+          1750,
+          2115
+        ],
+        "localPosition": [
+          -500,
+          -1425,
+          0
+        ],
+        "localScale": [
+          1.3,
+          1.3,
+          1.3
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move": {
+        "rect": [
+          -875,
+          -1057.5,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          1,
+          1
+        ],
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "anchoredPosition": [
+          0,
+          0
+        ],
+        "sizeDelta": [
+          0,
+          0
+        ],
+        "localPosition": [
+          0,
+          1057.5,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "opacity": 1,
+      "asset": {
+        "_standingCode": "로쟈",
+        "_scale": 1,
+        "_canvasScale": 100,
+        "_pngHeight": 2048,
+        "_bodyRectPos": [
+          84.999985,
+          762.49994
+        ],
+        "_faceRectPos": [
+          9.5,
+          1408.5
+        ],
+        "_facePivotPosY": 1385.9999
+      },
+      "graphic": {
+        "active": true,
+        "rect": {
+          "rect": [
+            0,
+            0,
+            660,
+            1505
+          ],
+          "anchorMin": [
+            0.5,
+            0
+          ],
+          "anchorMax": [
+            0.5,
+            0
+          ],
+          "pivot": [
+            0,
+            0
+          ],
+          "anchoredPosition": [
+            0,
+            0
+          ],
+          "sizeDelta": [
+            660,
+            1505
+          ],
+          "localPosition": [
+            0,
+            -1057.5,
+            0
+          ],
+          "localScale": [
+            1,
+            1,
+            1
+          ],
+          "localEulerAngles": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset1": [
+          -245.00002,
+          9.999939
+        ],
+        "size1": [
+          660,
+          1505
+        ],
+        "color1": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "offset2": [
+          -110,
+          1302
+        ],
+        "size2": [
+          239,
+          213
+        ],
+        "color2": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "color": [
+          0.33333334,
+          0.33333334,
+          0.33333334,
+          1
+        ],
+        "absoluteDepth": 8,
+        "relativeDepth": 0,
+        "cull": false,
+        "renderOrder": 9,
+        "sortingOrder": 0,
+        "overrideSorting": false,
+        "sortingLayerName": "Default"
+      }
+    },
+    {
+      "id": 3,
+      "arrayIndex": 3,
+      "sibling": 5,
+      "activeInHierarchy": false,
+      "member": null,
+      "_isUsingMoveAnimation": true,
+      "_curScaleFactor": 1.3,
+      "_bodySize": [
+        660,
+        1505
+      ],
+      "_headPosition": [
+        9.5,
+        1408.5
+      ],
+      "_grayColor": [
+        0.33333334,
+        0.33333334,
+        0.33333334,
+        1
+      ],
+      "root": {
+        "rect": [
+          -875,
+          0,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0.5,
+          0
+        ],
+        "anchorMax": [
+          0.5,
+          0
+        ],
+        "pivot": [
+          0.5,
+          0
+        ],
+        "anchoredPosition": [
+          -300,
+          -750
+        ],
+        "sizeDelta": [
+          1750,
+          2115
+        ],
+        "localPosition": [
+          -300,
+          -1425,
+          0
+        ],
+        "localScale": [
+          1.3,
+          1.3,
+          1.3
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move": {
+        "rect": [
+          -875,
+          -1057.5,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          1,
+          1
+        ],
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "anchoredPosition": [
+          0,
+          0
+        ],
+        "sizeDelta": [
+          0,
+          0
+        ],
+        "localPosition": [
+          0,
+          1057.5,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "opacity": 0,
+      "asset": {
+        "_standingCode": "로쟈",
+        "_scale": 1,
+        "_canvasScale": 100,
+        "_pngHeight": 2048,
+        "_bodyRectPos": [
+          84.999985,
+          762.49994
+        ],
+        "_faceRectPos": [
+          9.5,
+          1408.5
+        ],
+        "_facePivotPosY": 1385.9999
+      },
+      "graphic": {
+        "active": false,
+        "rect": {
+          "rect": [
+            0,
+            0,
+            660,
+            1505
+          ],
+          "anchorMin": [
+            0.5,
+            0
+          ],
+          "anchorMax": [
+            0.5,
+            0
+          ],
+          "pivot": [
+            0,
+            0
+          ],
+          "anchoredPosition": [
+            0,
+            0
+          ],
+          "sizeDelta": [
+            660,
+            1505
+          ],
+          "localPosition": [
+            0,
+            -1057.5,
+            0
+          ],
+          "localScale": [
+            1,
+            1,
+            1
+          ],
+          "localEulerAngles": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset1": [
+          -245.00002,
+          9.999939
+        ],
+        "size1": [
+          660,
+          1505
+        ],
+        "color1": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "offset2": [
+          -110,
+          1302
+        ],
+        "size2": [
+          239,
+          213
+        ],
+        "color2": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "color": [
+          0.33333334,
+          0.33333334,
+          0.33333334,
+          1
+        ],
+        "absoluteDepth": -1,
+        "relativeDepth": -1,
+        "cull": false,
+        "renderOrder": 9,
+        "sortingOrder": 0,
+        "overrideSorting": false,
+        "sortingLayerName": "Default"
+      }
+    },
+    {
+      "id": 4,
+      "arrayIndex": 4,
+      "sibling": 1,
+      "activeInHierarchy": false,
+      "member": null,
+      "_isUsingMoveAnimation": true,
+      "_curScaleFactor": 0,
+      "_bodySize": [
+        0,
+        0
+      ],
+      "_headPosition": [
+        0,
+        0
+      ],
+      "_grayColor": [
+        0.33333334,
+        0.33333334,
+        0.33333334,
+        1
+      ],
+      "root": {
+        "rect": [
+          -875,
+          0,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0.5,
+          0
+        ],
+        "anchorMax": [
+          0.5,
+          0
+        ],
+        "pivot": [
+          0.5,
+          0
+        ],
+        "anchoredPosition": [
+          -100,
+          -750
+        ],
+        "sizeDelta": [
+          1750,
+          2115
+        ],
+        "localPosition": [
+          -100,
+          -1425,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move": {
+        "rect": [
+          -875,
+          -1057.5,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          1,
+          1
+        ],
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "anchoredPosition": [
+          0,
+          0
+        ],
+        "sizeDelta": [
+          0,
+          0
+        ],
+        "localPosition": [
+          0,
+          1057.5,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "opacity": 0,
+      "asset": null,
+      "graphic": {
+        "active": false,
+        "rect": {
+          "rect": [
+            0,
+            0,
+            1750,
+            2115
+          ],
+          "anchorMin": [
+            0.5,
+            0
+          ],
+          "anchorMax": [
+            0.5,
+            0
+          ],
+          "pivot": [
+            0,
+            0
+          ],
+          "anchoredPosition": [
+            0,
+            0
+          ],
+          "sizeDelta": [
+            1750,
+            2115
+          ],
+          "localPosition": [
+            0,
+            -1057.5,
+            0
+          ],
+          "localScale": [
+            1,
+            1,
+            1
+          ],
+          "localEulerAngles": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset1": [
+          0,
+          0
+        ],
+        "size1": [
+          100,
+          100
+        ],
+        "color1": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "offset2": [
+          0,
+          0
+        ],
+        "size2": [
+          100,
+          100
+        ],
+        "color2": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "absoluteDepth": -1,
+        "relativeDepth": -1,
+        "cull": false,
+        "renderOrder": 9,
+        "sortingOrder": 0,
+        "overrideSorting": false,
+        "sortingLayerName": "Default"
+      }
+    },
+    {
+      "id": 5,
+      "arrayIndex": 5,
+      "sibling": 10,
+      "activeInHierarchy": true,
+      "member": "단테3",
+      "_isUsingMoveAnimation": true,
+      "_curScaleFactor": 1.17,
+      "_bodySize": [
+        795,
+        2048
+      ],
+      "_headPosition": [
+        0,
+        0
+      ],
+      "_grayColor": [
+        0.33333334,
+        0.33333334,
+        0.33333334,
+        1
+      ],
+      "root": {
+        "rect": [
+          -875,
+          0,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0.5,
+          0
+        ],
+        "anchorMax": [
+          0.5,
+          0
+        ],
+        "pivot": [
+          0.5,
+          0
+        ],
+        "anchoredPosition": [
+          0,
+          -750
+        ],
+        "sizeDelta": [
+          1750,
+          2115
+        ],
+        "localPosition": [
+          0,
+          -1425,
+          0
+        ],
+        "localScale": [
+          1.17,
+          1.17,
+          1.17
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move": {
+        "rect": [
+          -875,
+          -1057.5,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          1,
+          1
+        ],
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "anchoredPosition": [
+          0,
+          0
+        ],
+        "sizeDelta": [
+          0,
+          0
+        ],
+        "localPosition": [
+          0,
+          1057.5,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "opacity": 1,
+      "asset": {
+        "_standingCode": "단테3",
+        "_scale": 0.9,
+        "_canvasScale": 100,
+        "_pngHeight": 2048,
+        "_bodyRectPos": [
+          0,
+          1089
+        ],
+        "_faceRectPos": [
+          0,
+          0
+        ],
+        "_facePivotPosY": 1519
+      },
+      "graphic": {
+        "active": true,
+        "rect": {
+          "rect": [
+            0,
+            0,
+            795,
+            2048
+          ],
+          "anchorMin": [
+            0.5,
+            0
+          ],
+          "anchorMax": [
+            0.5,
+            0
+          ],
+          "pivot": [
+            0,
+            0
+          ],
+          "anchoredPosition": [
+            0,
+            0
+          ],
+          "sizeDelta": [
+            795,
+            2048
+          ],
+          "localPosition": [
+            0,
+            -1057.5,
+            0
+          ],
+          "localScale": [
+            1,
+            1,
+            1
+          ],
+          "localEulerAngles": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset1": [
+          -397.5,
+          65
+        ],
+        "size1": [
+          795,
+          2048
+        ],
+        "color1": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "offset2": [
+          0,
+          0
+        ],
+        "size2": [
+          0,
+          0
+        ],
+        "color2": [
+          1,
+          1,
+          1,
+          0
+        ],
+        "color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "absoluteDepth": 13,
+        "relativeDepth": 0,
+        "cull": false,
+        "renderOrder": 9,
+        "sortingOrder": 0,
+        "overrideSorting": false,
+        "sortingLayerName": "Default"
+      }
+    },
+    {
+      "id": 6,
+      "arrayIndex": 6,
+      "sibling": 2,
+      "activeInHierarchy": false,
+      "member": null,
+      "_isUsingMoveAnimation": true,
+      "_curScaleFactor": 0,
+      "_bodySize": [
+        0,
+        0
+      ],
+      "_headPosition": [
+        0,
+        0
+      ],
+      "_grayColor": [
+        0.33333334,
+        0.33333334,
+        0.33333334,
+        1
+      ],
+      "root": {
+        "rect": [
+          -875,
+          0,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0.5,
+          0
+        ],
+        "anchorMax": [
+          0.5,
+          0
+        ],
+        "pivot": [
+          0.5,
+          0
+        ],
+        "anchoredPosition": [
+          100,
+          -750
+        ],
+        "sizeDelta": [
+          1750,
+          2115
+        ],
+        "localPosition": [
+          100,
+          -1425,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move": {
+        "rect": [
+          -875,
+          -1057.5,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          1,
+          1
+        ],
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "anchoredPosition": [
+          0,
+          0
+        ],
+        "sizeDelta": [
+          0,
+          0
+        ],
+        "localPosition": [
+          0,
+          1057.5,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "opacity": 0,
+      "asset": null,
+      "graphic": {
+        "active": false,
+        "rect": {
+          "rect": [
+            0,
+            0,
+            1750,
+            2115
+          ],
+          "anchorMin": [
+            0.5,
+            0
+          ],
+          "anchorMax": [
+            0.5,
+            0
+          ],
+          "pivot": [
+            0,
+            0
+          ],
+          "anchoredPosition": [
+            0,
+            0
+          ],
+          "sizeDelta": [
+            1750,
+            2115
+          ],
+          "localPosition": [
+            0,
+            -1057.5,
+            0
+          ],
+          "localScale": [
+            1,
+            1,
+            1
+          ],
+          "localEulerAngles": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset1": [
+          0,
+          0
+        ],
+        "size1": [
+          100,
+          100
+        ],
+        "color1": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "offset2": [
+          0,
+          0
+        ],
+        "size2": [
+          100,
+          100
+        ],
+        "color2": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "absoluteDepth": -1,
+        "relativeDepth": -1,
+        "cull": false,
+        "renderOrder": 9,
+        "sortingOrder": 0,
+        "overrideSorting": false,
+        "sortingLayerName": "Default"
+      }
+    },
+    {
+      "id": 7,
+      "arrayIndex": 7,
+      "sibling": 9,
+      "activeInHierarchy": true,
+      "member": "이스마엘",
+      "_isUsingMoveAnimation": true,
+      "_curScaleFactor": 1.3,
+      "_bodySize": [
+        1061,
+        1369
+      ],
+      "_headPosition": [
+        -0.5000076,
+        1284.5
+      ],
+      "_grayColor": [
+        0.33333334,
+        0.33333334,
+        0.33333334,
+        1
+      ],
+      "root": {
+        "rect": [
+          -875,
+          0,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0.5,
+          0
+        ],
+        "anchorMax": [
+          0.5,
+          0
+        ],
+        "pivot": [
+          0.5,
+          0
+        ],
+        "anchoredPosition": [
+          300,
+          -750
+        ],
+        "sizeDelta": [
+          1750,
+          2115
+        ],
+        "localPosition": [
+          300,
+          -1425,
+          0
+        ],
+        "localScale": [
+          1.3,
+          1.3,
+          1.3
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move": {
+        "rect": [
+          -875,
+          -1057.5,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          1,
+          1
+        ],
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "anchoredPosition": [
+          0,
+          0
+        ],
+        "sizeDelta": [
+          0,
+          0
+        ],
+        "localPosition": [
+          0,
+          1057.5,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "opacity": 1,
+      "asset": {
+        "_standingCode": "이스마엘",
+        "_scale": 1,
+        "_canvasScale": 100,
+        "_pngHeight": 2048,
+        "_bodyRectPos": [
+          -110.5,
+          707.5
+        ],
+        "_faceRectPos": [
+          -0.5000076,
+          1284.5
+        ],
+        "_facePivotPosY": 1273
+      },
+      "graphic": {
+        "active": true,
+        "rect": {
+          "rect": [
+            0,
+            0,
+            1061,
+            1369
+          ],
+          "anchorMin": [
+            0.5,
+            0
+          ],
+          "anchorMax": [
+            0.5,
+            0
+          ],
+          "pivot": [
+            0,
+            0
+          ],
+          "anchoredPosition": [
+            0,
+            0
+          ],
+          "sizeDelta": [
+            1061,
+            1369
+          ],
+          "localPosition": [
+            0,
+            -1057.5,
+            0
+          ],
+          "localScale": [
+            1,
+            1,
+            1
+          ],
+          "localEulerAngles": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset1": [
+          -641,
+          23
+        ],
+        "size1": [
+          1061,
+          1369
+        ],
+        "color1": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "offset2": [
+          -144,
+          1177
+        ],
+        "size2": [
+          287,
+          215
+        ],
+        "color2": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "color": [
+          0.33333334,
+          0.33333334,
+          0.33333334,
+          1
+        ],
+        "absoluteDepth": 12,
+        "relativeDepth": 0,
+        "cull": false,
+        "renderOrder": 9,
+        "sortingOrder": 0,
+        "overrideSorting": false,
+        "sortingLayerName": "Default"
+      }
+    },
+    {
+      "id": 8,
+      "arrayIndex": 8,
+      "sibling": 3,
+      "activeInHierarchy": false,
+      "member": null,
+      "_isUsingMoveAnimation": true,
+      "_curScaleFactor": 0,
+      "_bodySize": [
+        0,
+        0
+      ],
+      "_headPosition": [
+        0,
+        0
+      ],
+      "_grayColor": [
+        0.33333334,
+        0.33333334,
+        0.33333334,
+        1
+      ],
+      "root": {
+        "rect": [
+          -875,
+          0,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0.5,
+          0
+        ],
+        "anchorMax": [
+          0.5,
+          0
+        ],
+        "pivot": [
+          0.5,
+          0
+        ],
+        "anchoredPosition": [
+          500,
+          -750
+        ],
+        "sizeDelta": [
+          1750,
+          2115
+        ],
+        "localPosition": [
+          500,
+          -1425,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move": {
+        "rect": [
+          -875,
+          -1057.5,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          1,
+          1
+        ],
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "anchoredPosition": [
+          0,
+          0
+        ],
+        "sizeDelta": [
+          0,
+          0
+        ],
+        "localPosition": [
+          0,
+          1057.5,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "opacity": 0,
+      "asset": null,
+      "graphic": {
+        "active": false,
+        "rect": {
+          "rect": [
+            0,
+            0,
+            1750,
+            2115
+          ],
+          "anchorMin": [
+            0.5,
+            0
+          ],
+          "anchorMax": [
+            0.5,
+            0
+          ],
+          "pivot": [
+            0,
+            0
+          ],
+          "anchoredPosition": [
+            0,
+            0
+          ],
+          "sizeDelta": [
+            1750,
+            2115
+          ],
+          "localPosition": [
+            0,
+            -1057.5,
+            0
+          ],
+          "localScale": [
+            1,
+            1,
+            1
+          ],
+          "localEulerAngles": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset1": [
+          0,
+          0
+        ],
+        "size1": [
+          100,
+          100
+        ],
+        "color1": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "offset2": [
+          0,
+          0
+        ],
+        "size2": [
+          100,
+          100
+        ],
+        "color2": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "absoluteDepth": -1,
+        "relativeDepth": -1,
+        "cull": false,
+        "renderOrder": 9,
+        "sortingOrder": 0,
+        "overrideSorting": false,
+        "sortingLayerName": "Default"
+      }
+    },
+    {
+      "id": 9,
+      "arrayIndex": 9,
+      "sibling": 6,
+      "activeInHierarchy": false,
+      "member": null,
+      "_isUsingMoveAnimation": true,
+      "_curScaleFactor": 1.3,
+      "_bodySize": [
+        585,
+        1422
+      ],
+      "_headPosition": [
+        0.49996376,
+        1351
+      ],
+      "_grayColor": [
+        0.33333334,
+        0.33333334,
+        0.33333334,
+        1
+      ],
+      "root": {
+        "rect": [
+          -875,
+          0,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0.5,
+          0
+        ],
+        "anchorMax": [
+          0.5,
+          0
+        ],
+        "pivot": [
+          0.5,
+          0
+        ],
+        "anchoredPosition": [
+          700,
+          -750
+        ],
+        "sizeDelta": [
+          1750,
+          2115
+        ],
+        "localPosition": [
+          700,
+          -1425,
+          0
+        ],
+        "localScale": [
+          1.3,
+          1.3,
+          1.3
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move": {
+        "rect": [
+          -875,
+          -1057.5,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          1,
+          1
+        ],
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "anchoredPosition": [
+          0,
+          0
+        ],
+        "sizeDelta": [
+          0,
+          0
+        ],
+        "localPosition": [
+          0,
+          1057.5,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "opacity": 0,
+      "asset": {
+        "_standingCode": "이상",
+        "_scale": 1,
+        "_canvasScale": 100,
+        "_pngHeight": 2048,
+        "_bodyRectPos": [
+          9.499979,
+          741
+        ],
+        "_faceRectPos": [
+          0.49996376,
+          1351
+        ],
+        "_facePivotPosY": 1330
+      },
+      "graphic": {
+        "active": false,
+        "rect": {
+          "rect": [
+            0,
+            0,
+            585,
+            1422
+          ],
+          "anchorMin": [
+            0.5,
+            0
+          ],
+          "anchorMax": [
+            0.5,
+            0
+          ],
+          "pivot": [
+            0,
+            0
+          ],
+          "anchoredPosition": [
+            0,
+            0
+          ],
+          "sizeDelta": [
+            585,
+            1422
+          ],
+          "localPosition": [
+            0,
+            -1057.5,
+            0
+          ],
+          "localScale": [
+            1,
+            1,
+            1
+          ],
+          "localEulerAngles": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset1": [
+          -283.00003,
+          30
+        ],
+        "size1": [
+          585,
+          1422
+        ],
+        "color1": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "offset2": [
+          -75.00004,
+          1250
+        ],
+        "size2": [
+          151,
+          202
+        ],
+        "color2": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "color": [
+          0.33333334,
+          0.33333334,
+          0.33333334,
+          1
+        ],
+        "absoluteDepth": -1,
+        "relativeDepth": -1,
+        "cull": false,
+        "renderOrder": 9,
+        "sortingOrder": 0,
+        "overrideSorting": false,
+        "sortingLayerName": "Default"
+      }
+    },
+    {
+      "id": 10,
+      "arrayIndex": 10,
+      "sibling": 4,
+      "activeInHierarchy": false,
+      "member": null,
+      "_isUsingMoveAnimation": true,
+      "_curScaleFactor": 0,
+      "_bodySize": [
+        0,
+        0
+      ],
+      "_headPosition": [
+        0,
+        0
+      ],
+      "_grayColor": [
+        0.33333334,
+        0.33333334,
+        0.33333334,
+        1
+      ],
+      "root": {
+        "rect": [
+          -875,
+          0,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0.5,
+          0
+        ],
+        "anchorMax": [
+          0.5,
+          0
+        ],
+        "pivot": [
+          0.5,
+          0
+        ],
+        "anchoredPosition": [
+          900,
+          -750
+        ],
+        "sizeDelta": [
+          1750,
+          2115
+        ],
+        "localPosition": [
+          900,
+          -1425,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "move": {
+        "rect": [
+          -875,
+          -1057.5,
+          1750,
+          2115
+        ],
+        "anchorMin": [
+          0,
+          0
+        ],
+        "anchorMax": [
+          1,
+          1
+        ],
+        "pivot": [
+          0.5,
+          0.5
+        ],
+        "anchoredPosition": [
+          0,
+          0
+        ],
+        "sizeDelta": [
+          0,
+          0
+        ],
+        "localPosition": [
+          0,
+          1057.5,
+          0
+        ],
+        "localScale": [
+          1,
+          1,
+          1
+        ],
+        "localEulerAngles": [
+          0,
+          0,
+          0
+        ]
+      },
+      "opacity": 0,
+      "asset": null,
+      "graphic": {
+        "active": false,
+        "rect": {
+          "rect": [
+            0,
+            0,
+            1750,
+            2115
+          ],
+          "anchorMin": [
+            0.5,
+            0
+          ],
+          "anchorMax": [
+            0.5,
+            0
+          ],
+          "pivot": [
+            0,
+            0
+          ],
+          "anchoredPosition": [
+            0,
+            0
+          ],
+          "sizeDelta": [
+            1750,
+            2115
+          ],
+          "localPosition": [
+            0,
+            -1057.5,
+            0
+          ],
+          "localScale": [
+            1,
+            1,
+            1
+          ],
+          "localEulerAngles": [
+            0,
+            0,
+            0
+          ]
+        },
+        "offset1": [
+          0,
+          0
+        ],
+        "size1": [
+          100,
+          100
+        ],
+        "color1": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "offset2": [
+          0,
+          0
+        ],
+        "size2": [
+          100,
+          100
+        ],
+        "color2": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "color": [
+          1,
+          1,
+          1,
+          1
+        ],
+        "absoluteDepth": -1,
+        "relativeDepth": -1,
+        "cull": false,
+        "renderOrder": 9,
+        "sortingOrder": 0,
+        "overrideSorting": false,
+        "sortingLayerName": "Default"
+      }
+    }
+  ],
+  "finished": "2026-12-22T14:59:34.121Z"
+}

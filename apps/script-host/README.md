@@ -1,11 +1,14 @@
 # VNScript Host
 
-VNScript 的运行时骨架：把项目里的 `.vnscript`（真 C#）编译成程序集，在**旁挂的 .NET 进程**里加载、执行，并把脚本字段的元数据暴露给编辑器的检查器。
+编辑器和 Electron 使用 VNScriptHost，把项目里的 `.vnscript`（真 C#）编译成程序集，在**旁挂的 .NET 进程**里加载、执行，并把脚本字段的元数据暴露给编辑器的检查器。
 
-对应规格：[../docs/VNScript-规格.md](../docs/VNScript-规格.md)。
+Windows 原生播放器从 VNPN/4 开始只使用 [VNScriptAotHost](VNScriptAotHost/Program.cs)。编辑器在制作机编译受限脚本，[生成静态注册表](VNScriptAotHost/RegistryGenerator/RegistryGenerator.cs)并发布专用原生宿主。游戏运行时不加载脚本 DLL。参见[打包与兼容性](../native-player-prototype/README.md)。
+
+对应规格见[VNScript 规格](../../docs/VNScript-规格.md)。
 
 ```
-VNScriptHost/          # 宿主进程（stdin/stdout JSON-RPC，行分隔）
+VNScriptHost/              # 进程入口与行分隔 RPC，编译器版本另带 Roslyn
+Visunovia.ScriptEngine/    # 程序集加载、生命周期、检查器和事件调用
 Visunovia.Scripting/   # 脚本引用的 API 程序集（特性、Vector2、Color、Debug…）
 samples/WeatherScripts # 演示脚本
 samples/drive.mjs      # Node 侧最小客户端：hello → load → schema → setValues → invoke
@@ -27,7 +30,7 @@ dotnet publish VNScriptHost/VNScriptHost.csproj -c Release -p:VNScriptPlayer=tru
 
 ## 编译（编辑器宿主专有）
 
-`compile { projectPath, rid, outputDir? }` 用 Roslyn 把 `VNScripts/*.vnscript` 编成**一个** `VNScript.<project>.dll`：
+`compile { projectPath, rid, outputDir?, policy? }` 用 Roslyn 把 `VNScripts/*.vnscript` 编成**一个** `VNScript.<project>.dll`：
 
 ```
 VNScripts/
@@ -44,19 +47,46 @@ VNScripts/
 - 失败时 `compiled:false`、`bundle:null`，诊断数组直接喂 Monaco：`{ severity, id, message, file, line, column }`，`file` 是相对工程的 `VNScripts/xxx.vnscript`。
 - 宿主启动时用后台线程预热 Roslyn（冷启首编 1.4–2.3 s → 之后 60–150 ms）。
 
+## 受限源码检查
+
+开发者可在启动编辑器或导出命令前设置进程环境变量。默认 `standard` 保持原有兼容性。以下示例从仓库根目录运行，环境变量仅对当前 PowerShell 及其子进程生效。
+
+```powershell
+node scripts/publish-script-host.cjs editor win-x64
+$env:VISUNOVIA_VNSCRIPT_POLICY = 'restricted'
+node scripts/export-native.cjs build/sample-project -o build/restricted-demo --zip
+```
+
+取消设置时执行 `Remove-Item Env:VISUNOVIA_VNSCRIPT_POLICY`。项目配置和场景节点不能自行放宽该选项。原生导出的 `--check` 只检查工程结构，真正编译在导出期间进行。
+
+[编译器策略](VNScriptHost/CompilerPolicy.cs)通过 Roslyn 绑定符号，能识别别名和静态导入。两种模式都禁用 `unsafe`。受限模式只引用框架和脚本 SDK，忽略 `VNScripts/Lib`。它会报告下列常见直接调用，返回 `VNCS001`、源文件和行列号。显式 `dynamic` 类型会触发 `VNCS002`。编译被拒绝时不输出新 DLL。
+
+| 需求 | 受限模式会报告的示例 | 游戏脚本可使用 |
+| --- | --- | --- |
+| 跨存档进度 | `File.WriteAllText`、注册表 | `Game.SetPersistent("chapter", 2)` 和 `Game.GetPersistent<int>("chapter")` |
+| 本次游玩状态 | 环境变量 | `Game.SetVariable` 和 `Game.GetVariable<T>` |
+| 音频 | 脚本直接访问音频文件 | `Audio.PlaySfx("Assets/Sfx/bell.wav")` 或 `Audio.PlayBgm` |
+| 调试输出 | `Console.WriteLine` | `Visunovia.Debug.Log` |
+| 启动进程、网络、反射和原生互操作 | `Process.Start`、`HttpClient`、`Assembly.Load`、`DllImport` | 暂无通用代理接口 |
+
+[编辑器](../editor-desktop/lib/vnscript/service.cjs)和[导出器](../player-desktop/lib/vnscript-release.cjs)先检查编译器是否声明支持该模式，再核对实际模式及产物摘要。旧编译器需要更新。受限模式要求本次会话编译成功，重新编译失败后不能直接授权旧产物。导出只接受与编译器摘要匹配的单个 DLL。
+
+**这些诊断只检查源码中可解析的调用。** 无法覆盖间接调用、所有框架入口或已有游戏包中的预编译代码。`[Capability]` 只记录声明。运行脚本仍须确认来源，独立进程以当前用户权限运行。处理不可信代码还需要操作系统级隔离，参见 [Microsoft 的 .NET 插件安全说明](https://learn.microsoft.com/en-us/dotnet/core/tutorials/creating-app-with-plugin-support)。
+
 ## 协议（v1）
 
 每行一条 JSON，`{ id, method, params }` → `{ id, ok, result | error }`。
 
 | 方法 | 说明 |
 | --- | --- |
-| `hello` | 返回协议版本、运行时版本、宿主 RID |
+| `hello` | 返回协议版本、运行时版本、宿主 RID。编译器另返回 `policies` 数组 |
 | `load { bundle }` | 加载目录下全部程序集，反射发现 `[Script]` 类，返回脚本与钩子；会先卸载上一个 ALC |
 | `schema { script }` | 检查器成员表：分组头、控件种类、当前值、范围、枚举选项、资产种类 |
 | `setValues { script, values }` | 写入字段；`[Range]` 钳制、`[ReadOnly]` 拒绝、未知字段报错；随后调用 `OnValidate` |
 | `invoke { script, method }` | 调用脚本的公开实例方法 |
-| `compile { projectPath, rid }` | Roslyn 编译，返回诊断与产物目录（`-p:VNScriptPlayer=true` 的构建里没有这个方法） |
-| `dispose` | 卸载 ALC 并退出 |
+| `compile { projectPath, rid, outputDir?, policy? }` | 仅编译器支持。返回诊断、产物目录、实际策略，受限模式成功时附 `assemblySha256` |
+| `loadMemory { assemblies }` | 仅播放器版支持。从内存加载清单声明的程序集 |
+| `dispose` | 卸载当前会话的 ALC 并清空实例，输入管道关闭时进程退出 |
 
 `setValues` 返回 `applied` / `errors`，面板据此精确标红字段，而不是整表单报错。
 
@@ -96,6 +126,8 @@ VNScripts/
 ## 测试
 
 ```powershell
+node --test tests/vnscript-compiler-policy.test.cjs tests/vnscript-policy.test.cjs
+dotnet run --project tests/native-script-engine/ScriptEngineTests.csproj -c Release
 node --test tests/vnscript-host.test.cjs tests/vnscript-service.test.cjs tests/vnscript-inspector.test.cjs
 node --test tests/vnscript-backend.test.cjs   # 有 .NET 时跑真实宿主，没有则跳过端到端用例
 ```

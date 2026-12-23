@@ -461,6 +461,34 @@ test('往返：脚本 → 场景（落盘） → 脚本，行为保持一致', a
   })
 })
 
+test('C# 自定义事件引用可随剧本保存、重新加载和反编译', async () => {
+  const { decompileSceneGraph } = require('../Visunovia.Editor/src/script/vnsDecompile.mjs')
+  const vnScript = 'VNScripts/Night Drive.vnscript'
+  const source = `#lang zh-CN\n自定义事件 引用 "${vnScript}"\n返回标题\n`
+  const compiled = compileVns(source, { sceneId: 'chapter' })
+  assert.deepStrictEqual(compiled.diagnostics, [])
+
+  await withProject(async ({ root, state }) => {
+    await fs.mkdir(path.join(root, 'VNScripts'), { recursive: true })
+    await fs.writeFile(path.join(root, vnScript), 'using Visunovia;')
+    const endpoint = '/scenegraphs/chapter/vns'
+    const saved = await request(state, 'PUT', endpoint, {
+      data: { content: source, revision: null, graph: compiled.graph },
+    })
+    assert.strictEqual(saved.status, 200)
+
+    const { graph, sourceOutOfDate } = (await request(state, 'GET', endpoint)).data.data
+    assert.strictEqual(sourceOutOfDate, false)
+    assert.deepStrictEqual(graph.nodes.find(node => node.type === 'CustomEventNode').data, { vnScript })
+
+    const restored = decompileSceneGraph(graph)
+    assert.deepStrictEqual(restored.diagnostics, [])
+    const recompiled = compileVns(restored.source)
+    assert.deepStrictEqual(recompiled.diagnostics, [])
+    assert.deepStrictEqual(recompiled.graph.nodes.find(node => node.type === 'CustomEventNode').data, { vnScript })
+  })
+})
+
 test('复制场景：源场景图原样落成新场景，id 不冲突', async () => {
   await withProject(async ({ root, state }) => {
     await fs.mkdir(path.join(root, 'Scripts', 'Main'), { recursive: true })

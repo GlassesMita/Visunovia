@@ -40,6 +40,9 @@ test('同项目的每次发行沿用签名身份，只有当次 X25519 密钥能
   assert.deepEqual(stored.signing, encodePair(a.signing))
   assert.deepEqual(a.signing, b.signing)
   assert.notDeepEqual(a.encryption.publicKeyRaw, b.encryption.publicKeyRaw)
+  fs.mkdirSync(path.join(project, 'Archive'))
+  fs.copyFileSync(file, path.join(project, 'Archive', 'ReleaseKeys.json'))
+  fs.copyFileSync(file, path.join(project, 'ReleaseKeys.JSON.bak'))
   if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o077, 0)
 
   const ids = new Set()
@@ -60,6 +63,7 @@ test('同项目的每次发行沿用签名身份，只有当次 X25519 密钥能
     try {
       assert.equal(reader.manifest.entryScene, 'start')
       assert.equal(reader.list().some((entry) => entry.startsWith('Settings/')), false)
+      assert.equal(reader.list().some((entry) => /releasekeys\.json/i.test(entry)), false)
     } finally {
       await reader.close()
     }
