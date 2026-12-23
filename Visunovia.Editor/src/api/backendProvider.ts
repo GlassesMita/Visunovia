@@ -1,5 +1,6 @@
 import axios, { type AxiosInstance, type AxiosResponse } from 'axios'
 import { desktopBridgeFor } from '@/utils/desktopBridge'
+import { editorPreferences } from '@/utils/editorPreferences'
 import { reportBackendRequestFailure, reportBackendRequestSuccess } from '@/composables/useBackendConnectionMonitor'
 
 export interface BackendRequest {
@@ -32,8 +33,6 @@ export class HttpBackendProvider implements BackendProvider {
 
   constructor() {
     this.client = axios.create({
-      baseURL: '/api',
-      timeout: 30000,
       headers: {
         'Content-Type': 'application/json',
       },
@@ -42,7 +41,11 @@ export class HttpBackendProvider implements BackendProvider {
 
   async request<T = unknown>(request: BackendRequest): Promise<BackendResponse<T>> {
     try {
-      const response = await this.client.request<T>(request)
+      const response = await this.client.request<T>({
+        ...request,
+        baseURL: editorPreferences.value.apiBaseUrl,
+        timeout: request.timeout ?? editorPreferences.value.requestTimeout,
+      })
       reportBackendRequestSuccess()
       return response
     } catch (error) {
@@ -56,13 +59,11 @@ export class HttpBackendProvider implements BackendProvider {
   }
 
   checkHealth(): Promise<BackendResponse> {
-    return this.client.request({ ...HEALTH_REQUEST, validateStatus: () => true })
+    return this.client.request({ ...HEALTH_REQUEST, baseURL: editorPreferences.value.apiBaseUrl, validateStatus: () => true })
   }
 }
 
 export class ElectronBackendProvider implements BackendProvider {
-  private static readonly DEFAULT_TIMEOUT_MS = 30_000
-
   constructor(private readonly bridge: DesktopBridge) {}
 
   async request<T = unknown>(request: BackendRequest): Promise<BackendResponse<T>> {
@@ -90,7 +91,7 @@ export class ElectronBackendProvider implements BackendProvider {
   }
 
   private async invoke<T>(request: ElectronRequest): Promise<BackendResponse<T>> {
-    const timeoutMs = request.timeout ?? ElectronBackendProvider.DEFAULT_TIMEOUT_MS
+    const timeoutMs = request.timeout ?? editorPreferences.value.requestTimeout
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined
     return Promise.race([
       this.bridge.request<T>(request),

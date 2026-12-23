@@ -149,6 +149,11 @@ async function inspectGraph(graph, project) {
         const mode = String(control.mode || control.action || 'none').trim().toLowerCase()
         if (mode === 'none') continue
         check(['show', 'hide', 'expression', 'update', 'move'].includes(mode), where + '暂不支持角色动作 ' + mode)
+        if (mode === 'expression') {
+          for (const key of ['expressionPreset', 'expressionBalloon', 'expressionIcon']) {
+            check(!String(control[key] || '').trim(), where + '暂不支持表情叠图 ' + key + '（槽位 ' + control.slot + '）')
+          }
+        }
         check(/^[1-6]$/.test(String(control.slot)), where + '角色槽位无效')
         if (mode === 'move' && control.toPosition && control.toPosition !== 'none') {
           check(['left', 'center', 'right', 'farleft', 'farright', '1', '2', '3'].includes(String(control.toPosition).toLowerCase()),

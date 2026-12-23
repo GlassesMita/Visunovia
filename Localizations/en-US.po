@@ -90,6 +90,15 @@ msgstr "Scene Editor"
 msgid "Editor.NewScene"
 msgstr "New Scene"
 
+msgid "characterControl.jsEffect"
+msgstr "This action works in preview, desktop JS and Web. Native export does not support it yet."
+
+msgid "characterControl.jsOverlay"
+msgstr "Native export supports sprite changes. Expression presets, balloons and icons require preview, desktop JS or Web."
+
+msgid "shortcuts.newSceneConfirm"
+msgstr "Create a new scene and discard unsaved changes?"
+
 #. Menu item or button to open an existing project
 #: js/app.js
 msgid "Editor.OpenProject"

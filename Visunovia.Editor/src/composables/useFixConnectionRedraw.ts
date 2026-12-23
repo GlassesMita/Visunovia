@@ -1,3 +1,5 @@
+import { editorPreferences, snapPosition } from '@/utils/editorPreferences'
+
 /**
  * 强制刷新 BaklavaJS 连接线端点
  *
@@ -14,6 +16,7 @@ export function useFixConnectionRedraw(baklava: any | null): { destroy(): void }
 
   let frameId: number | null = null
   let draggedNode: any | null = null
+  const initialPositions = new Map<any, { x: number; y: number }>()
   let pendingRefreshNode: any | null = null
 
   function refreshDraggedNodePositions() {
@@ -46,6 +49,12 @@ export function useFixConnectionRedraw(baklava: any | null): { destroy(): void }
     if (target?.closest('.baklava-node .__title')) {
       const nodeElement = target.closest('.baklava-node') as HTMLElement | null
       draggedNode = findNodeByElement(nodeElement)
+      initialPositions.clear()
+      if (!draggedNode) return
+      const graph = (baklava.viewModel ?? baklava).displayedGraph
+      for (const node of [draggedNode, ...graph.selectedNodes]) {
+        if (node.position) initialPositions.set(node, { ...node.position })
+      }
     }
   }
 
@@ -59,6 +68,13 @@ export function useFixConnectionRedraw(baklava: any | null): { destroy(): void }
 
   function onPointerUp() {
     if (draggedNode) {
+      if (editorPreferences.value.snapToGrid) {
+        for (const [node, start] of initialPositions) {
+          const { x, y } = node.position
+          if (x !== start.x || y !== start.y) node.position = snapPosition(node.position)
+        }
+      }
+      initialPositions.clear()
       scheduleRefresh()
       draggedNode = null
     }

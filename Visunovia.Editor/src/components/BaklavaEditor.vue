@@ -1,5 +1,5 @@
 <template>
-  <div class="baklava-editor-wrapper" :class="{ '--palette-collapsed': paletteCollapsed }" @pointerdown="onCanvasPointerDown" @pointerup="onCanvasPointerUp">
+  <div class="baklava-editor-wrapper" :class="{ '--palette-collapsed': paletteCollapsed, '--grid-hidden': !editorPreferences.showGrid }" @pointerdown="onCanvasPointerDown" @pointerup="onCanvasPointerUp">
     <button
       type="button"
       class="visunovia-palette-toggle"
@@ -149,7 +149,7 @@
     >
       <button type="button" class="visunovia-node-context-item" @click="duplicateContextNode">
         <span>{{ tSync('nodeUI.duplicateNode', '复制节点') }}</span>
-        <kbd>Ctrl+D</kbd>
+        <kbd>{{ shortcutLabel('Ctrl+D') }}</kbd>
       </button>
       <button
         v-if="nodeMenu.node && getNodeInterfaces(nodeMenu.node).advancedCount > 0"
@@ -207,6 +207,7 @@
 import { nextTick, onMounted, onUnmounted, reactive, ref, shallowRef, watch } from 'vue'
 import type { AbstractNode } from '@baklavajs/core'
 import { BaklavaEditor, Components, useBaklava } from '@baklavajs/renderer-vue'
+import { editorPreferences, snapPosition } from '@/utils/editorPreferences'
 import { ChevronLeft, ChevronRight, Mic, MoreVertical } from 'lucide-vue-next'
 import { getNodeIcon } from '@/baklava/nodeIcons'
 import { getNodeAssetTargets } from '@/baklava/nodeAssetDrop'
@@ -234,6 +235,8 @@ import { useUIStore } from '@/stores/useUIStore'
 import { useConnectionColors } from '@/composables/useConnectionColors'
 import { useFixConnectionRedraw } from '@/composables/useFixConnectionRedraw'
 import { useFixNodeSelection } from '@/composables/useFixNodeSelection'
+import { useNodeClipboard } from '@/composables/useShortcuts'
+import { shortcutLabel } from '@/utils/editorShortcuts'
 import StartNode from '@/components/baklava-nodes/StartNode'
 import { isProjectAssetDrag, readProjectAssetDrag } from '@/utils/projectAssetDrag'
 
@@ -243,6 +246,7 @@ const localizationStore = useLocalizationStore()
 const editorStore = useEditorStore()
 const nodeGraphStore = useNodeGraphStore()
 const undoRedoStore = useUndoRedoStore()
+const clipboard = useNodeClipboard()
 const uiStore = useUIStore()
 const assetDropTarget = shallowRef<{ nodeId: string; inputId?: string } | null>(null)
 const nodeMenu = reactive({
@@ -486,7 +490,10 @@ function onCanvasPointerUp() {
     graph.selectedNodes.splice(0, graph.selectedNodes.length, node)
     editorStore.selectNode(node.id)
 
-    if (!hiddenByPalette) return
+    if (!hiddenByPalette) {
+      if (editorPreferences.value.snapToGrid) node.position = snapPosition(node.position)
+      return
+    }
     const canvas = document.querySelector('.baklava-editor') as HTMLElement | null
     const canvasRect = canvas?.getBoundingClientRect()
     if (!canvasRect?.width) return
@@ -496,6 +503,7 @@ function onCanvasPointerUp() {
     const heightWorld = rect.height / scale
     node.position.x = Math.round(canvasRect.width / 2 / scale - Number(pan.x || 0) - widthWorld / 2)
     node.position.y = Math.round(canvasRect.height / 2 / scale - Number(pan.y || 0) - heightWorld / 2)
+    if (editorPreferences.value.snapToGrid) node.position = snapPosition(node.position)
     showCanvasHint(`${tSync('nodeUI.addedNode', '已添加节点')} · ${node.title || ''}`.trim())
   }, 0)
 }
@@ -617,62 +625,15 @@ function openNodeDetails(node: any) {
 }
 
 function deleteContextNode() {
-  const graph = baklava.value?.displayedGraph
-  if (!graph || !nodeMenu.node) return
-
-  // removeNode 事件会自动捕捉删除后的撤销快照，无需手动 push
-  graph.removeNode(nodeMenu.node)
-  graph.selectedNodes = graph.selectedNodes.filter((node: any) => node !== nodeMenu.node)
-  editorStore.selectNode(null)
-  nodeGraphStore.isDirty = true
+  const nodeId = nodeMenu.node?.id
   closeNodeMenu()
+  if (nodeId) return clipboard.deleteSelectedNodes([nodeId])
 }
 
-async function duplicateContextNode() {
-  const graph = baklava.value?.displayedGraph
-  const source = nodeMenu.node
-  if (!graph || !source) return
-
-  const typeInfo = baklava.value?.editor?.nodeTypes?.get(source.type)
-  if (!typeInfo) return
-
-  // DATA-5：先同步快照源节点属性值，后续流程不再依赖 source 仍然存活
-  const sourceValues: Record<string, unknown> = {}
-  for (const [key, iface] of Object.entries(source.inputs || {})) {
-    if (key === 'execIn' || key === 'exec_in' || key === 'subType') continue
-    sourceValues[key] = (iface as any)?.value
-  }
-
-  const clone: any = new typeInfo.type()
-  clone.id = `dup-${source.id}-${Math.random().toString(36).slice(2, 8)}`
-  clone.position = { x: source.position.x + 40, y: source.position.y + 40 }
-  for (const iface of Object.values(clone.inputs || {})) (iface as any).nodeId = clone.id
-  for (const iface of Object.values(clone.outputs || {})) (iface as any).nodeId = clone.id
-  if (source.inputs?.subType && clone.inputs?.subType) {
-    ;(clone.inputs.subType as any).value = source.inputs.subType.value
-  }
-  clone.data = JSON.parse(JSON.stringify(source.data || {}))
-  graph.addNode(clone)
-
-  // 旧实现在 60 ms 后才写属性：这段窗口里撤销/切场景就会把值写丢，或者写到
-  // 已被删除的节点上。改为「立刻写一次 + 下一帧对活节点复核一次」，
-  // 复核前先确认该节点仍在本图，节点已消失就放弃。
-  const applyValues = () => {
-    const live: any = graph.nodes.find((node: any) => node.id === clone.id)
-    if (!live) return
-    for (const [key, value] of Object.entries(sourceValues)) {
-      const target = live.inputs?.[key]
-      if (target) (target as any).value = value
-    }
-    nodeGraphStore.markDirty()
-  }
-  applyValues()
-  await nextTick()
-  applyValues()
-
-  graph.selectedNodes = [graph.nodes.find((node: any) => node.id === clone.id)].filter(Boolean)
-  editorStore.selectNode(clone.id)
+function duplicateContextNode() {
+  const nodeId = nodeMenu.node?.id
   closeNodeMenu()
+  if (nodeId) return clipboard.duplicateSelectedNodes([nodeId])
 }
 
 function watchNode(node: any) {
@@ -748,7 +709,7 @@ function focusGraphStart() {
   const graph = baklava.value?.displayedGraph as any
   if (!graph?.nodes?.length) return
   const inset = paletteCollapsed.value ? 32 : 250
-  const scale = 0.85
+  const scale = Number(editorPreferences.value.defaultZoom)
   const minX = Math.min(...graph.nodes.map((node: any) => Number(node.position?.x) || 0))
   const minY = Math.min(...graph.nodes.map((node: any) => Number(node.position?.y) || 0))
   graph.scaling = scale
@@ -776,6 +737,19 @@ let connectionRedrawCleanup: { destroy(): void } | undefined
 let portTypeCleanup: (() => void) | undefined
 let selectionFixCleanup: { destroy(): void } | undefined
 
+function applyCanvasPreferences(view: ReturnType<typeof useBaklava>) {
+  const { defaultNodeSize, gridSize } = editorPreferences.value
+  view.settings.nodes.defaultWidth = defaultNodeSize
+  // 吸附步长对应 Baklava 主网格内的次网格。
+  view.settings.background.gridSize = gridSize * view.settings.background.gridDivision
+}
+
+watch(editorPreferences, (next, previous) => {
+  if (!baklava.value) return
+  applyCanvasPreferences(baklava.value)
+  if (next.defaultZoom !== previous.defaultZoom) focusGraphStart()
+})
+
 onMounted(async () => {
   try {
     // 初始化本地化不应阻塞 Baklava 编辑器挂载，避免启动时返回空内容。
@@ -787,8 +761,7 @@ onMounted(async () => {
     const baklavaInstance = useBaklava()
     baklava.value = baklavaInstance
 
-    // 节点卡片更宽一点以容纳「说话 Slot + 文本」等主字段；配合自动布局按实际宽度排布
-    baklavaInstance.settings.nodes.defaultWidth = 236
+    applyCanvasPreferences(baklavaInstance)
 
     // 注册所有节点
     registerAllNodes(baklavaInstance.editor)
@@ -842,7 +815,8 @@ onMounted(async () => {
 
     // 创建一个默认 Start 节点
     setTimeout(() => {
-      if (baklavaInstance.editor && baklavaInstance.editor.graph.nodes.length === 0) {
+      if (!nodeGraphStore.currentSceneId && !nodeGraphStore.isLoadingScene && !nodeGraphStore.isRestoring
+        && baklavaInstance.editor && baklavaInstance.editor.graph.nodes.length === 0) {
         const startNode = new StartNode()
         startNode.position = { x: 250, y: 50 }
         baklavaInstance.editor.graph.addNode(startNode)
@@ -876,6 +850,10 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.baklava-editor-wrapper.--grid-hidden :deep(.baklava-editor .background) {
+  background-image: none !important;
+}
+
 .baklava-editor-wrapper {
   position: relative;
   width: 100%;

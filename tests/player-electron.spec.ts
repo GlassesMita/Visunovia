@@ -50,6 +50,17 @@ test.beforeAll(async () => {
     scene.connections.push({ id: `after-${node.id}`, from: { nodeId: node.id, port: 'execOut' }, to: branch.to })
     branch.to = { nodeId: node.id, port: 'execIn' }
   }
+  const emoji = path.join(projectDir, 'Assets', 'Emoji')
+  await fs.mkdir(emoji, { recursive: true })
+  await fs.copyFile(path.join(projectDir, 'Assets', 'Characters', 'ayase', 'normal.png'), path.join(emoji, 'mark.png'))
+  await fs.writeFile(path.join(emoji, 'Manifest.resona'), JSON.stringify({
+    expressions: [{ id: 'mark', layers: [{ image: 'Assets/Emoji/mark.png', opacity: 65, rotation: 15 }] }],
+  }))
+  insertAfter('ctrl', {
+    id: 'emotion', type: 'CharacterControlNode', data: { characterControlsJson: JSON.stringify([
+      { slot: '1', mode: 'expression', expressionPreset: 'mark', expressionDuration: 2 },
+    ]) },
+  })
   insertAfter('d1', {
     id: 'move-ayase', type: 'EventNode', data: {
       subType: 'animateCharacter',
@@ -127,6 +138,9 @@ test('Player 加载加密包并完整可玩（标题→对话→分支→选项�
   await expect(window.getByTestId('dialogue-window')).toHaveCSS('outline-color', 'rgb(29, 71, 116)')
   // 第一句对话来自 textKey 本地化（zh-CN.po），speaker 来自角色槽
   await expect(window.getByTestId('dialogue-text')).toHaveText('早安，绫濑同学。（本地化）')
+  const expression = window.locator('.vn-expression img')
+  await expect(expression).toHaveCSS('opacity', '0.65')
+  await expect.poll(() => expression.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0)
   // 对话框外壳在场景载入前已可见，第一句出现时 onSceneStart 才保证已执行。
   const assemblyScenes = await window.evaluate(() => (window as any).__visunoviaAssembly?.scenes ?? [])
   expect(assemblyScenes).toContain('start')

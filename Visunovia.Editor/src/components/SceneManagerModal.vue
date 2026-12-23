@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { X } from 'lucide-vue-next'
-import { computed, ref, watch } from 'vue'
-import { createScene, deleteScene, getCurrentProject, getProjectScenes, renameScene, type SceneListItem } from '@/api/projectApi'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { createScene, deleteScene, getCurrentProject, getProjectScenes, getSceneReferences, renameScene, type SceneListItem } from '@/api/projectApi'
+import { getScriptWorkspaceCommands } from '@/script/workspaceCommands'
+import { isComposingKey } from '@/utils/editorShortcuts'
 import { sceneGraphApi } from '@/api'
 import { useUIStore } from '@/stores/useUIStore'
 import { useEditorStore } from '@/stores/useEditorStore'
@@ -19,10 +21,23 @@ const error = ref('')
 const newSceneName = ref('')
 const renameTarget = ref<SceneListItem | null>(null)
 const renameSceneName = ref('')
+const references = ref<string[] | null>(null)
+let sceneChannel: BroadcastChannel | undefined
+
+onMounted(() => {
+  if (typeof BroadcastChannel === 'undefined') return
+  sceneChannel = new BroadcastChannel('visunovia:scene-list-changed')
+  sceneChannel.onmessage = () => {
+    uiStore.refreshProjectTree()
+    window.dispatchEvent(new CustomEvent('visunovia:scene-list-changed'))
+    if (uiStore.showSceneManager && !isLoading.value) void loadScenes()
+  }
+})
+onBeforeUnmount(() => sceneChannel?.close())
 
 const currentSceneId = computed(() => nodeGraphStore.currentSceneId || '')
 const canCreate = computed(() => newSceneName.value.trim().length > 0 && !isLoading.value)
-const canRename = computed(() => renameTarget.value !== null && renameSceneName.value.trim().length > 0 && !isLoading.value)
+const canRename = computed(() => renameTarget.value !== null && references.value !== null && renameSceneName.value.trim().length > 0 && !isLoading.value)
 
 watch(
   () => uiStore.showSceneManager,
@@ -67,12 +82,20 @@ function validateSceneName(value: string): string {
 }
 
 async function saveCurrentSceneIfNeeded() {
-  if (nodeGraphStore.currentSceneId && editorStore.isModified) {
-    await editorStore.save()
-    if (editorStore.error) {
-      throw new Error(editorStore.error)
-    }
+  if (await editorStore.prepareSceneSwitch()) return true
+  if (uiStore.showSceneSaveAs) close()
+  else error.value = editorStore.error || '场景仍在保存或修改中，请稍后重试'
+  return false
+}
+
+function checkSceneDrafts(sceneIds: string[]) {
+  if (getScriptWorkspaceCommands('script')?.hasSceneDraft?.(sceneIds)) {
+    throw new Error('关联的剧本有未保存修改，请先保存剧本后重试')
   }
+}
+
+async function openSavedGraph(sceneId: string) {
+  if (!await loadSceneGraph(sceneId)) throw new Error(editorStore.error || '无法载入场景，请重新打开')
 }
 
 async function handleCreateScene() {
@@ -82,11 +105,11 @@ async function handleCreateScene() {
   isLoading.value = true
   error.value = ''
   try {
-    await saveCurrentSceneIfNeeded()
+    if (!await saveCurrentSceneIfNeeded()) return
     await createScene(sceneId)
     await loadScenes()
     window.dispatchEvent(new CustomEvent('visunovia:scene-list-changed'))
-    await loadSceneGraph(sceneId)
+    await openSavedGraph(sceneId)
     newSceneName.value = ''
     uiStore.refreshProjectTree()
   } catch (err) {
@@ -104,7 +127,7 @@ async function handleDuplicateScene(scene: SceneListItem) {
   isLoading.value = true
   error.value = ''
   try {
-    await saveCurrentSceneIfNeeded()
+    if (!await saveCurrentSceneIfNeeded()) return
     const base = `${scene.id}_copy`
     let candidate = base
     let suffix = 2
@@ -124,18 +147,27 @@ async function handleDuplicateScene(scene: SceneListItem) {
   }
 }
 
-function startRename(scene: SceneListItem) {  renameTarget.value = scene
+async function startRename(scene: SceneListItem) {
+  renameTarget.value = scene
   renameSceneName.value = scene.id
   error.value = ''
+  references.value = null
+  try {
+    const result = await getSceneReferences(scene.id)
+    if (renameTarget.value?.id === scene.id) references.value = result
+  } catch (err) {
+    if (renameTarget.value?.id === scene.id) error.value = err instanceof Error ? err.message : '无法检查场景引用'
+  }
 }
 
 function cancelRename() {
   renameTarget.value = null
+  references.value = null
   renameSceneName.value = ''
 }
 
 async function handleRenameScene() {
-  if (!renameTarget.value) return
+  if (!renameTarget.value || !canRename.value) return
 
   const oldSceneId = renameTarget.value.id
   const newSceneId = validateSceneName(renameSceneName.value)
@@ -144,18 +176,18 @@ async function handleRenameScene() {
   isLoading.value = true
   error.value = ''
   try {
-    if (currentSceneId.value === oldSceneId) {
-      await saveCurrentSceneIfNeeded()
-    }
-
-    await renameScene(oldSceneId, newSceneId)
+    if (!await saveCurrentSceneIfNeeded()) return
+    checkSceneDrafts([oldSceneId, ...(references.value ?? [])])
+    const active = currentSceneId.value
+    const changedSources = await renameScene(oldSceneId, newSceneId)
     await loadScenes()
     window.dispatchEvent(new CustomEvent('visunovia:scene-list-changed'))
-    if (currentSceneId.value === oldSceneId) {
-      await loadSceneGraph(newSceneId)
-    }
     cancelRename()
     uiStore.refreshProjectTree()
+    // Reset the undo baseline and revision of an already open jump source as well.
+    if (active === oldSceneId || changedSources.includes(active)) {
+      await openSavedGraph(active === oldSceneId ? newSceneId : active)
+    }
   } catch (err) {
     error.value = err instanceof Error ? err.message : '重命名场景失败'
   } finally {
@@ -170,9 +202,8 @@ async function handleDeleteScene(scene: SceneListItem) {
   error.value = ''
   try {
     const deletingCurrent = currentSceneId.value === scene.id
-    if (deletingCurrent) {
-      await saveCurrentSceneIfNeeded()
-    }
+    if (!await saveCurrentSceneIfNeeded()) return
+    checkSceneDrafts([scene.id])
 
     await deleteScene(scene.id)
     await loadScenes()
@@ -180,7 +211,7 @@ async function handleDeleteScene(scene: SceneListItem) {
     if (deletingCurrent) {
       const nextScene = scenes.value[0]
       if (nextScene) {
-        await loadSceneGraph(nextScene.id)
+        await openSavedGraph(nextScene.id)
       }
     }
     uiStore.refreshProjectTree()
@@ -197,8 +228,8 @@ async function openScene(scene: SceneListItem) {
   isLoading.value = true
   error.value = ''
   try {
-    await saveCurrentSceneIfNeeded()
-    await loadSceneGraph(scene.id)
+    if (!await saveCurrentSceneIfNeeded()) return
+    await openSavedGraph(scene.id)
   } catch (err) {
     error.value = err instanceof Error ? err.message : '打开场景失败'
   } finally {
@@ -230,12 +261,13 @@ function close() {
               type="text"
               placeholder="新场景名称，例如 chapter_01"
               :disabled="isLoading"
-              @keyup.enter="handleCreateScene"
+              @keydown.enter="!isComposingKey($event) && !$event.repeat && !isLoading && handleCreateScene()"
             />
             <button type="button" class="primary" :disabled="!canCreate" @click="handleCreateScene">新建场景</button>
           </div>
 
           <p v-if="error" class="scene-error">{{ error }}</p>
+          <p v-else-if="renameTarget && references?.length">将同步更新跳转场景的引用：{{ references.join('、') }}</p>
 
           <div class="scene-list">
             <div v-if="isLoading && scenes.length === 0" class="scene-empty">正在加载场景...</div>
@@ -253,14 +285,14 @@ function close() {
                   class="rename-input"
                   type="text"
                   :disabled="isLoading"
-                  @keyup.enter="handleRenameScene"
-                  @keyup.esc="cancelRename"
+                  @keydown.enter="!isComposingKey($event) && !$event.repeat && handleRenameScene()"
+                  @keydown.esc="!isComposingKey($event) && cancelRename()"
                 />
                 <button type="button" class="primary" :disabled="!canRename" @click="handleRenameScene">保存</button>
                 <button type="button" @click="cancelRename">取消</button>
               </template>
               <template v-else>
-                <button type="button" class="scene-open" :title="scene.lorFilePath" @click="openScene(scene)">
+                <button type="button" class="scene-open" :disabled="isLoading" :title="scene.lorFilePath" @click="openScene(scene)">
                   <span class="scene-name">{{ scene.id }}</span>
                   <span v-if="scene.id === currentSceneId" class="scene-current">当前</span>
                 </button>

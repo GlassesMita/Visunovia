@@ -385,6 +385,8 @@ import {
   X,
 } from 'lucide-vue-next'
 import { useLocalization } from '@/composables/useLocalization'
+import { settingsApi } from '@/api'
+import { editorPreferences, normalizePreferences, readLocalPreferences } from '@/utils/editorPreferences'
 import { useUIStore } from '@/stores/useUIStore'
 import { useEditorStore } from '@/stores/useEditorStore'
 import { useShortcuts } from '@/composables/useShortcuts'
@@ -635,12 +637,9 @@ onMounted(() => {
 async function openSceneFromFloatingProject(sceneId: string) {
   uiStore.openCenterView('graph')
   if (nodeGraphStore.currentSceneId === sceneId) return
-  if (nodeGraphStore.currentSceneId && editorStore.isModified) {
-    await editorStore.save()
-    if (editorStore.error) {
-      projectOpenError.value = editorStore.error
-      return
-    }
+  if (!await editorStore.prepareSceneSwitch()) {
+    if (editorStore.error) projectOpenError.value = editorStore.error
+    return
   }
   uiStore.openFileByPath(sceneId)
 }
@@ -715,6 +714,25 @@ type SavedEditorSettings = {
   [key: string]: unknown
 }
 
+function applyPreferences(settings: Record<string, unknown>) {
+  const next = normalizePreferences(settings)
+  editorPreferences.value = next
+  nodeGraphStore.setAutoSave(next.autoSave, next.autoSaveInterval * 1000)
+}
+
+async function restorePreferences() {
+  // A save from a preferences window takes precedence over a slower startup read.
+  const previous = editorPreferences.value
+  const local = readLocalPreferences()
+  let saved: Record<string, unknown> | undefined
+  try {
+    saved = (await settingsApi.get()).data?.data?.settings
+  } catch {
+    // The backend monitor reports connection failures. Use the local cache offline.
+  }
+  if (previous === editorPreferences.value) applyPreferences(saved ?? local)
+}
+
 function handleSettingsSaved(event: MessageEvent) {
   if (event.origin !== window.location.origin) return
   if (event.data?.type !== 'visunovia:settings-saved') return
@@ -735,8 +753,7 @@ function handleSettingsSaved(event: MessageEvent) {
     void localizationStore.setLanguage(settings.language)
   }
 
-  const autoSaveIntervalSeconds = Math.max(10, Number(settings.autoSaveInterval) || 60)
-  nodeGraphStore.setAutoSave(Boolean(settings.autoSave), autoSaveIntervalSeconds * 1000)
+  applyPreferences({ ...editorPreferences.value, ...settings })
   window.dispatchEvent(new CustomEvent('visunovia:settings-changed', { detail: settings }))
 }
 
@@ -835,6 +852,7 @@ async function writeCurrentSceneVersion() {
 
 onMounted(async () => {
   window.addEventListener('message', handleSettingsSaved)
+  void restorePreferences()
   const handleSceneSaved = (event: Event) => {
     const sceneId = (event as CustomEvent<{ sceneId?: string }>).detail?.sceneId
     if (sceneId) void rememberSceneSignature(sceneId)

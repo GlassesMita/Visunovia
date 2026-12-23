@@ -48,8 +48,13 @@ test('动态说话人经蓝图保存和重开后仍跟随角色，换场清空�
       ]) }],
       ['CharacterControlNode', { characterControlsJson: JSON.stringify([
         { slot: '4', mode: 'move', position: 'left', toPosition: 'right', sfx: 'step.wav' },
+        { slot: '4', mode: 'expression', expressionIcon: 'Assets/Characters/alice.png', expressionDuration: 5 },
       ]) }],
       ['DialogueNode', { speakerCharacterId: line.speakerCharacterId, ...line, unmanagedCharacter: 'Offstage' }],
+      ['CharacterControlNode', { characterControlsJson: JSON.stringify([
+        { slot: '4', mode: 'exitRight', duration: 0.5 },
+      ]) }],
+      ['DialogueNode', { speakerSlot: '4', text: 'Exited' }],
       ['EndNode', { eventType: 'jump_to_scene', sceneId: 'second' }],
     ])))
     await fs.writeFile(path.join(scripts, 'second.lor'), JSON.stringify(scene('second', [
@@ -67,7 +72,7 @@ test('动态说话人经蓝图保存和重开后仍跟随角色，换场清空�
     await expect.poll(() => Boolean(findEditor()), { timeout: 25_000 }).toBe(true)
     const editor = findEditor()!
     const selectDialogue = async () => {
-      const item = editor.locator('.hierarchy-panel .node-item.DialogueNode')
+      const item = editor.locator('.hierarchy-panel .node-item.DialogueNode').first()
       await expect(item).toBeVisible()
       if (!await item.evaluate(node => node.classList.contains('selected'))) await item.click()
       await expect(editor.locator('.inspector-panel .dialogue-preview-speaker')).toHaveText('Alice')
@@ -90,6 +95,7 @@ test('动态说话人经蓝图保存和重开后仍跟随角色，换场清空�
     await test.step('只拖动起点，等待定时自动保存，确认角色绑定未丢失', async () => {
       const original = await readNode('StartNode')
       const title = editor.locator('#start0 .visunovia-node-title')
+      await expect(title).toHaveCount(1)
       await title.hover()
       const bounds = (await title.boundingBox())!
       await editor.mouse.down()
@@ -113,7 +119,7 @@ test('动态说话人经蓝图保存和重开后仍跟随角色，换场清空�
       await sceneSelector.click()
       await editor.getByRole('option', { name: id, exact: true }).click()
       await expect(sceneSelector).toContainText(id)
-      await expect(editor.locator('.hierarchy-panel .node-item.CharacterControlNode')).toHaveCount(id === 'start' ? 2 : 0)
+      await expect(editor.locator('.hierarchy-panel .node-item.CharacterControlNode')).toHaveCount(id === 'start' ? 3 : 0)
     }
     await selectDialogue()
     await editor.evaluate(() => {
@@ -130,6 +136,12 @@ test('动态说话人经蓝图保存和重开后仍跟随角色，换场清空�
     await expect(preview.locator('.preview-speaker')).toHaveText('Alice')
     await expect(preview.locator('.preview-character-right[alt="Alice"]')).toHaveAttribute('src', /alice\.png$/)
     await expect(editor.locator('body')).toHaveAttribute('data-steps', '1')
+    await expect(preview.locator('.preview-expression-icon')).toHaveAttribute('src', /alice\.png$/)
+    await preview.locator('.preview-dialogue').click()
+    await expect(preview.locator('.preview-text')).toHaveText('Exited')
+    await expect(preview.locator('.preview-character')).toHaveCount(0)
+    await expect(preview.locator('.preview-speaker')).toHaveCount(0)
+    await expect(preview.locator('.preview-expression-icon')).toHaveCount(0)
     await preview.locator('.preview-dialogue').click()
     await expect(preview.locator('.preview-text')).toHaveText('Next')
     await expect(preview.locator('.preview-character')).toHaveCount(0)

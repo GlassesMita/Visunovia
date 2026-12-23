@@ -378,13 +378,16 @@ test('DATA-1: 撤销/重做不得把图标记为已保存', async () => {
     'deserializeGraph 必须按 markSaved 决定 dirty，而不是无条件置 false'
   )
   const editorStore = await readSource('Visunovia.Editor/src/stores/useEditorStore.ts')
-  assert.match(
-    editorStore,
-    /deserializeGraph\([\s\S]{0,120}?\{ markSaved: false \}\)/,
-    'useEditorStore 的撤销/重做必须传 markSaved:false'
+  assert.equal(
+    editorStore.match(/deserializeGraph\([\s\S]{0,120}?\{ markSaved: false \}\)/g)?.length,
+    2,
+    'useEditorStore 的撤销和重做均须传 markSaved:false'
   )
   const shortcuts = await readSource('Visunovia.Editor/src/composables/useShortcuts.ts')
-  assert.match(shortcuts, /markSaved: false/, '快捷键撤销/重做必须传 markSaved:false')
+  assert.match(shortcuts, /'Ctrl\+Z': \(\) => editor\.undo\(\)/, '撤销快捷键应走 useEditorStore.undo')
+  assert.match(shortcuts, /'Ctrl\+Y': \(\) => editor\.redo\(\)/, '重做快捷键应走 useEditorStore.redo')
+  assert.match(shortcuts, /'Ctrl\+Shift\+Z': \(\) => editor\.redo\(\)/, 'macOS 重做也应走 useEditorStore.redo')
+  assert.match(shortcuts, /deserializeGraph\(before, \{ markSaved: false \}\)/, '批量粘贴失败时回滚也不能清空脏标记')
 })
 
 test('DATA-3/DATA-4: 切换场景重置撤销栈并压入基线', async () => {

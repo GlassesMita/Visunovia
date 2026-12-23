@@ -54,7 +54,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, watch, watchEffect } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch, watchEffect } from 'vue'
+import { prepareScriptTransfer } from '@/script/workspaceCommands'
 import { useRoute } from 'vue-router'
 import { getPanelDefinition } from '@/config/panelRegistry'
 import { useLocalization } from '@/composables/useLocalization'
@@ -136,7 +137,8 @@ async function togglePinned() {
   pinned.value = nextPinned
 }
 
-function dockBack() {
+async function dockBack() {
+  if (!await prepareScriptTransfer(panelId.value, true)) return
   const bridge = window.visunoviaDesktop
   if (bridge?.dockPanelBack) {
     void bridge.dockPanelBack({ panelId: panelId.value })
@@ -153,11 +155,19 @@ function dockBack() {
   window.close()
 }
 
+let dockChannel: BroadcastChannel | undefined
 onMounted(() => {
   const bridge = window.visunoviaDesktop
+  if (!bridge?.dockPanelBack && typeof BroadcastChannel !== 'undefined') {
+    dockChannel = new BroadcastChannel(PANEL_CHANNEL_NAME)
+    dockChannel.onmessage = ({ data }) => {
+      if (data?.type === 'request-dock-back' && data.panelId === panelId.value) void dockBack()
+    }
+  }
   if (bridge?.notifyReady) bridge.notifyReady()
   void localizationStore.initialize().catch(() => { /* 失败时回退显示原始 key */ })
 })
+onBeforeUnmount(() => dockChannel?.close())
 </script>
 
 <style scoped>

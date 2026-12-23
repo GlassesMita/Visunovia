@@ -48,8 +48,10 @@ test('VNScript panel: compile, inspect, and surface diagnostics', async () => {
   const env = { ...process.env, VISUNOVIA_BACKEND_PORT: String(32660 + (test.info().workerIndex % 20) + (process.pid % 300) * 20) }
   delete env.ELECTRON_RUN_AS_NODE
 
+  const executablePath = process.env.VISUNOVIA_PACKED_EDITOR
   const app = await electron.launch({
-    args: [path.resolve('apps/editor-desktop/main.cjs'), `--user-data-dir=${userData}`],
+    executablePath,
+    args: [...(executablePath ? [] : [path.resolve('apps/editor-desktop/main.cjs')]), `--user-data-dir=${userData}`],
     env,
   })
   // 关窗时若还有 beforeunload 确认框，统一接受（渲染器层的框，不影响主进程原生框）

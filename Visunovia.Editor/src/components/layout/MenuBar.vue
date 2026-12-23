@@ -28,7 +28,7 @@
               @click.stop="!item.disabled && executeAction(item.action!)"
             >
               <span class="item-label">{{ t(item.labelKey) }}<template v-if="item.suffixKey">{{ t(item.suffixKey) }}</template></span>
-              <span v-if="item.shortcut" class="shortcut">{{ item.shortcut }}</span>
+              <span v-if="item.shortcut" class="shortcut">{{ shortcutLabel(item.shortcut) }}</span>
               <span v-if="item.checked !== undefined" class="checkmark" aria-hidden="true">
                 <Check v-if="item.checked" :size="14" />
               </span>
@@ -60,7 +60,7 @@ import { useLocalization } from '@/composables/useLocalization'
 import { useUIStore } from '@/stores/useUIStore'
 import { useEditorStore } from '@/stores/useEditorStore'
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
-import { useUndoRedoStore } from '@/stores/useUndoRedoStore'
+import { isComposingKey, openPreferencesWindow, shortcutLabel } from '@/utils/editorShortcuts'
 import { useNodeOperations } from '@/composables/useNodeOperations'
 import { useEditorExtensionStore } from '@/stores/useEditorExtensionStore'
 import { getCurrentProject } from '@/api/projectApi'
@@ -92,7 +92,6 @@ const { t } = useLocalization()
 const uiStore = useUIStore()
 const editorStore = useEditorStore()
 const nodeGraphStore = useNodeGraphStore()
-const undoRedoStore = useUndoRedoStore()
 const { saveSceneGraph, newGraph } = useNodeOperations()
 const { floatPanel, dockAllPanels, togglePanel, isPanelActive } = usePanelWindows()
 const extensionStore = useEditorExtensionStore()
@@ -158,7 +157,7 @@ const menus = computed<Menu[]>(() => [
       ...(activeScriptWorkspace.value
         ? [scriptMenuItem('save', 'menu.save', 'Ctrl+S')]
         : [
-            { key: 'new', labelKey: 'menu.new', action: 'newFile', shortcut: 'Ctrl+N' },
+            { key: 'new', labelKey: 'Editor.NewScene', action: 'newFile', shortcut: 'Ctrl+N' },
             { key: 'open', labelKey: 'menu.open', action: 'openFile', shortcut: 'Ctrl+O' },
             { key: 'save', labelKey: 'menu.save', action: 'saveFile', shortcut: 'Ctrl+S' },
             { key: 'saveAs', labelKey: 'menu.saveAs', action: 'saveFileAs', shortcut: 'Ctrl+Shift+S' },
@@ -261,7 +260,7 @@ const menus = computed<Menu[]>(() => [
       { key: 'divider2', labelKey: '', divider: true },
       { key: 'fullscreen', labelKey: 'menu.fullscreen', action: 'toggleFullscreen', shortcut: 'F11', checked: Boolean(document.fullscreenElement) },
       { key: 'divider3', labelKey: '', divider: true },
-      { key: 'preferences', labelKey: 'menu.preferences', action: 'openPreferences' },
+      { key: 'preferences', labelKey: 'menu.preferences', action: 'openPreferences', shortcut: 'Ctrl+,' },
       ...extensionMenuItems('view'),
     ],
   },
@@ -337,6 +336,7 @@ function focusDropdownItem(items: HTMLElement[], index: number) {
 }
 
 function handleMenubarKeydown(event: KeyboardEvent) {
+  if (isComposingKey(event)) return
   const target = event.target as HTMLElement | null
   if (!target) return
 
@@ -435,6 +435,7 @@ function handleMenubarKeydown(event: KeyboardEvent) {
 
 /** 菜单通过鼠标打开、焦点不在菜单内时，Esc 仍要能关闭。 */
 function handleMenuWindowKeydown(event: KeyboardEvent) {
+  if (isComposingKey(event)) return
   if (event.key !== 'Escape' || !activeMenu.value) return
   const trigger = getTopMenuButton(activeMenu.value)
   const focusIsInMenuBar = Boolean(menuBarRef.value?.contains(document.activeElement))
@@ -470,26 +471,15 @@ async function executeAction(action: string) {
 
     switch (action) {
       case 'newFile':
-        // BUG-NEW-2：菜单新建与 Ctrl+N 走同一套确认 + 状态复位，
-        // 旧实现直接 newGraph()，未保存的图连提示都没有就没了。
-        if (nodeGraphStore.isDirty && !confirm(t('shortcuts.newProjectConfirm', 'Create new project? Unsaved changes will be lost.'))) break
-        newGraph()
-        // 新建文档的撤销基线必须重置，否则 Ctrl+Z 会把上一个项目的节点搬进来
-        undoRedoStore.initializeWithState({ nodes: nodeGraphStore.nodes, connections: nodeGraphStore.connections })
+        await newGraph()
         break
       case 'openFile':
         // 使用项目内的场景列表选择要打开的场景；Electron 不支持 window.prompt。
         uiStore.openSceneManager()
         break
       case 'saveFile': {
-        const sceneId = nodeGraphStore.currentSceneId
-          || editorStore.currentFileName.replace(/\.lor$/i, '')
-        if (!sceneId || sceneId === 'Untitled') {
-          uiStore.openSceneSaveAs()
-          break
-        }
-        const saved = await saveSceneGraph(sceneId)
-        if (!saved) throw new Error(editorStore.error || '保存场景失败')
+        const saved = await editorStore.save()
+        if (!saved && editorStore.error) throw new Error(editorStore.error)
         break
       }
       case 'saveFileAs':
@@ -614,8 +604,7 @@ async function executeAction(action: string) {
         await toggleFullscreen()
         break
       case 'openPreferences':
-        // 使用独立 Preferences 窗口（Popup）
-        openPopup('/Preferences', 'Preferences', 'width=800,height=600,scrollbars=yes,resizable=no')
+        if (!openPreferencesWindow()) reportActionError('无法打开偏好设置窗口，请检查窗口策略。')
         break
       case 'showAbout':
         // 使用独立 About 窗口（Popup）

@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-vue-next'
 import { createFolder, createTextFile, getEntries, type DirEntry } from '@/api/fileBrowser'
-import { getCurrentProject } from '@/api/projectApi'
+import { createScene, getCurrentProject } from '@/api/projectApi'
 import { ModPlayer } from '@/runtime/modPlayer'
 import { resolveBackendUrl } from '@/utils/backendUrl'
 import { joinProjectPath } from '@/utils/paths'
@@ -216,11 +216,26 @@ async function createEntry() {
   if (!kind || !name) return
   try {
     createError.value = ''
-    const result = kind === 'folder'
-      ? await createFolder(currentPath.value, name)
-      : await createTextFile(currentPath.value, name)
-    await loadPath(currentPath.value, false)
-    selectedPath.value = result.path
+    if (kind === 'lor') {
+      if (!projectPath.value) throw new Error('请先在编辑器中打开项目')
+      const sceneId = name.replace(/\.lor$/i, '').trim()
+      if (!sceneId) throw new Error('请输入场景名称')
+      await createScene(sceneId, projectPath.value)
+      if (typeof BroadcastChannel !== 'undefined') {
+        const channel = new BroadcastChannel('visunovia:scene-list-changed')
+        channel.postMessage({ projectPath: projectPath.value })
+        channel.close()
+      }
+      await loadPath(joinProjectPath(projectPath.value, 'Scripts', 'Main'))
+      selectedPath.value = joinProjectPath(currentPath.value, sceneId + '.lor')
+    } else {
+      const fileName = kind === 'resona' && !/\.resona$/i.test(name) ? name + '.resona' : name
+      const result = kind === 'folder'
+        ? await createFolder(currentPath.value, name)
+        : await createTextFile(currentPath.value, fileName)
+      await loadPath(currentPath.value, false)
+      selectedPath.value = result.path
+    }
     closeCreate()
   } catch (reason) {
     createError.value = reason instanceof Error ? reason.message : '无法创建项目'
@@ -318,6 +333,7 @@ onUnmounted(() => modPlayer.stop())
     <div v-if="createKind" class="dialog-backdrop" @mousedown.self="closeCreate">
       <form class="create-dialog" @submit.prevent="createEntry">
         <h1>{{ createTitle }}</h1>
+        <p v-if="createKind === 'lor'">场景将保存到项目的 Scripts/Main 目录。</p>
         <input ref="nameInput" v-model="newName" :placeholder="createPlaceholder" autofocus />
         <p v-if="createError" class="create-error">{{ createError }}</p>
         <div class="dialog-actions"><button type="button" @click="closeCreate">取消</button><button type="submit">创建</button></div>

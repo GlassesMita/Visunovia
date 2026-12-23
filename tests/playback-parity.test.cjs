@@ -5,7 +5,25 @@ const os = require('node:os')
 const path = require('node:path')
 const { execFileSync } = require('node:child_process')
 const { pathToFileURL } = require('node:url')
-const { GameRuntime, normalizeSceneGraph } = require('../Visunovia.Core/src/index.mjs')
+const { GameRuntime, normalizeSceneGraph, applyCharacterControls } = require('../Visunovia.Core/src/index.mjs')
+
+test('character effects keep the original actor until an exit removes only its slot', () => {
+  for (const action of ['exitLeft', 'exitRight', 'shakeFallExit']) {
+    const runtime = new GameRuntime()
+    applyCharacterControls(runtime, [
+      { slot: '1', mode: 'show', character: 'A', sprite: 'a.png', position: 'right' },
+      { slot: '2', mode: 'show', character: 'B', sprite: 'b.png', position: 'left' },
+    ])
+    const original = structuredClone(runtime.characterSlots)
+    for (const mode of ['rotate180', 'moveReturn']) {
+      applyCharacterControls(runtime, [{ slot: '1', mode, character: 'old', position: 'left' }, { slot: '3', mode }])
+      assert.deepEqual(runtime.characterSlots, original)
+    }
+    applyCharacterControls(runtime, [{ slot: '1', action }])
+    original.delete('1')
+    assert.deepEqual(runtime.characterSlots, original)
+  }
+})
 
 function scene(id, steps) {
   const nodes = steps.map(([id, type, data = {}]) => ({ id, type: type + 'Node', data }))

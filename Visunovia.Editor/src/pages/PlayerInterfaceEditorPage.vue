@@ -163,6 +163,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { onBeforeRouteLeave } from 'vue-router'
+import { matchesShortcut } from '@/utils/editorShortcuts'
 import { getCurrentProject, getProjectPlayerInterface, saveProjectPlayerInterface } from '@/api/projectApi'
 import { useLocalization } from '@/composables/useLocalization'
 import PlayerInterfacePreview from '@/components/PlayerInterfacePreview.vue'
@@ -627,21 +628,21 @@ async function save() {
 }
 
 function keyboardShortcuts(event: KeyboardEvent) {
-  if (event.key === 'Escape' && drag.value) {
+  if (matchesShortcut(event, 'Escape') && drag.value) {
     cancelDrag()
     return
   }
-  if (!event.ctrlKey && !event.metaKey) return
-  const key = event.key.toLowerCase()
-  if (key === 's') {
+  if (matchesShortcut(event, 'Ctrl+S')) {
     event.preventDefault()
     void save()
+    return
   }
   const target = event.target
   if (target instanceof HTMLElement && target.closest('input, select, textarea, [contenteditable], .monaco-editor')) return
-  if (key === 'z' || key === 'y') {
+  const shouldRedo = matchesShortcut(event, 'Ctrl+Y') || matchesShortcut(event, 'Ctrl+Shift+Z')
+  if (shouldRedo || matchesShortcut(event, 'Ctrl+Z')) {
     event.preventDefault()
-    if (event.shiftKey || key === 'y') redo()
+    if (shouldRedo) redo()
     else undo()
   }
 }

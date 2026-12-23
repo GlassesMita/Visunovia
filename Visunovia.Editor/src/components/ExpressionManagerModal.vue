@@ -7,6 +7,7 @@
             <h2 id="expression-manager-title">{{ t('expressionManager.title', 'Expression Manager') }}</h2>
             <p>{{ t('expressionManager.descriptionPrefix', 'Create reusable expressions by dragging on the canvas and editing a timeline up to 10 seconds. Assets are read from') }} <code>Assets/Emoji/Resources</code>{{ t('expressionManager.descriptionMiddle', ', and results are saved to') }} <code>Assets/Emoji/Manifest.resona</code>.</p>
           </div>
+          <button class="primary-button save-expressions" type="button" :disabled="!canSave || isLoading || isSaving" @click="saveExpressions">{{ t('common.save', 'Save') }}</button>
           <button class="icon-button" type="button" :aria-label="t('expressionManager.closeAria', 'Close expression manager')" @click="uiStore.closeExpressionManager()">
             <X :size="16" aria-hidden="true" />
           </button>
@@ -48,7 +49,6 @@
               </label>
               <button type="button" @click="duplicateExpression">{{ t('expressionManager.duplicate', 'Duplicate Result') }}</button>
               <button type="button" class="danger-button" @click="removeExpression">{{ t('common.delete', 'Delete') }}</button>
-              <button type="button" class="primary-button" @click="saveExpressions">{{ t('common.save', 'Save') }}</button>
             </div>
 
             <div class="expression-editor-grid">
@@ -189,6 +189,8 @@ const selectedLayerId = ref('')
 const selectedKeyframeTime = ref<number | null>(null)
 const currentTime = ref(0)
 const isLoading = ref(false)
+const isSaving = ref(false)
+const canSave = ref(false)
 const message = ref('')
 const imageFiles = ref<Array<{ name: string; path: string }>>([])
 const canvasRef = ref<HTMLElement | null>(null)
@@ -214,13 +216,14 @@ watch(currentTime, (time) => {
 
 async function loadExpressions() {
   isLoading.value = true
+  canSave.value = false
   message.value = ''
   try {
     const config = await getExpressionConfig()
-    expressions.value = config.expressions
+    expressions.value = structuredClone(config.expressions)
     expressionStore.expressions = config.expressions
-    selectedExpressionId.value ||= expressions.value[0]?.id || ''
-    selectedLayerId.value ||= selectedExpression.value?.layers[0]?.id || ''
+    selectExpression(selectedExpression.value?.id ?? expressions.value[0]?.id ?? '')
+    canSave.value = true
     await loadImageFiles()
   } catch (error: any) {
     message.value = error?.message || t('expressionManager.loadFailed', 'Failed to read expression configuration')
@@ -230,12 +233,16 @@ async function loadExpressions() {
 }
 
 async function saveExpressions() {
+  if (!canSave.value || isLoading.value || isSaving.value) return
+  isSaving.value = true
   try {
-    await saveExpressionConfig({ expressions: expressions.value })
-    expressionStore.expressions = expressions.value
+    const saved = await saveExpressionConfig({ expressions: expressions.value })
+    expressionStore.expressions = saved.expressions
     message.value = t('expressionManager.saved', 'Saved. You can copy Assets/Emoji to other projects for reuse.')
   } catch (error: any) {
     message.value = error?.message || t('expressionManager.saveFailed', 'Failed to save expression configuration')
+  } finally {
+    isSaving.value = false
   }
 }
 
@@ -343,20 +350,27 @@ function duplicateExpression() {
 
 function removeExpression() {
   if (!selectedExpression.value) return
+  message.value = ''
   expressions.value = expressions.value.filter(item => item.id !== selectedExpressionId.value)
-  selectedExpressionId.value = expressions.value[0]?.id || ''
-  selectedLayerId.value = selectedExpression.value?.layers[0]?.id || ''
+  selectExpression(expressions.value[0]?.id || '')
 }
 
 function updateExpression(updates: Partial<ExpressionConfigEntry>) {
-  if (!selectedExpression.value) return
-  const oldId = selectedExpression.value.id
-  Object.assign(selectedExpression.value, updates)
-  selectedExpression.value.duration = normalizeNumber(selectedExpression.value.duration, 2, 0.1, 10)
-  if (updates.id && selectedExpressionId.value === oldId) selectedExpressionId.value = updates.id
-  if (currentTime.value > selectedExpression.value.duration) currentTime.value = selectedExpression.value.duration
-  selectedExpression.value.layers.forEach(layer => {
-    layer.keyframes = layer.keyframes.filter(keyframe => keyframe.time <= selectedExpression.value!.duration)
+  const expression = selectedExpression.value
+  if (!expression) return
+  if (updates.id && expressions.value.some(item => item !== expression && item.id === updates.id)) {
+    message.value = t('expressionManager.duplicateId', '此表情 ID 已存在')
+    return
+  }
+  message.value = ''
+  // selectedExpression is looked up by ID and is temporarily null during a rename.
+  Object.assign(expression, updates)
+  selectedExpressionId.value = expression.id
+  if (updates.duration === undefined) return
+  expression.duration = normalizeNumber(expression.duration, 2, 0.1, 10)
+  if (currentTime.value > expression.duration) currentTime.value = expression.duration
+  expression.layers.forEach(layer => {
+    layer.keyframes = layer.keyframes.filter(keyframe => keyframe.time <= expression.duration)
   })
 }
 
@@ -589,6 +603,8 @@ function updateDraggedLayer(event: PointerEvent) {
   color: var(--vn-text);
   box-shadow: 0 24px 80px rgba(0, 0, 0, 0.48);
 }
+
+.save-expressions { margin-left: auto; align-self: center; flex-shrink: 0; }
 
 .expression-manager-header {
   display: flex;

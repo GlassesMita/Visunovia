@@ -1,5 +1,6 @@
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
 import { useEditorStore } from '@/stores/useEditorStore'
+import { useUndoRedoStore } from '@/stores/useUndoRedoStore'
 import { useCharacterStore } from '@/stores/useCharacterStore'
 import { sceneGraphApi } from '@/api'
 import { tSync } from '@/services/translationService'
@@ -327,7 +328,7 @@ export function serializeSceneForSave(editor: Editor, sceneId: string): Serializ
  * 供 deserializeToEditor 的批量阶段调用，避免逐节点 50ms 串行等待
  * （串行等待在后台标签页会被浏览器节流放大，导致加载"卡死"数分钟）
  */
-function restoreNodePropertiesSync(
+export function restoreNodePropertiesSync(
   editor: Editor,
   nodeId: string,
   nodeType: string,
@@ -519,7 +520,7 @@ export function useNodeOperations() {
     return sceneId.replace(/\\/g, '/').split('/').pop()?.replace(/\.lor$/i, '') || sceneId
   }
   
-  async function saveSceneGraph(sceneId: string, { copyFromSceneId }: { copyFromSceneId?: string } = {}): Promise<boolean> {
+  async function saveSceneGraph(sceneId: string, { copyFromSceneId }: { copyFromSceneId?: string | null } = {}): Promise<boolean> {
     const normalizedSceneId = normalizeSceneId(sceneId)
     const editor = getEditorInstance()
     editorStore.error = null
@@ -527,6 +528,14 @@ export function useNodeOperations() {
 
     if (!editor) {
       console.error('[useNodeOperations] Editor instance not found, cannot save')
+      return false
+    }
+
+    // An explicit null is Save As from an unnamed canvas. Ordinary writes must
+    // still target the exact document and canvas that supplied the graph.
+    const sourceId = copyFromSceneId === undefined ? normalizedSceneId : copyFromSceneId
+    if (toRaw(nodeGraphStore.editor) !== toRaw(editor) || nodeGraphStore.currentSceneId !== sourceId) {
+      editorStore.error = '当前画布与保存目标不匹配，已停止写入。'
       return false
     }
 
@@ -561,6 +570,7 @@ export function useNodeOperations() {
       serializedData.id = normalizedSceneId
       serializedData.revision = nodeGraphStore.sceneRevision
 
+      let savedRevision = nodeGraphStore.sceneRevision
       if (copyFromSceneId) {
         const response = await sceneGraphApi.copy(copyFromSceneId, normalizedSceneId, nodeGraphStore.isDirty ? serializedData : undefined)
         if (response.data?.data?.embedded && response.data.data.graph) {
@@ -568,14 +578,16 @@ export function useNodeOperations() {
         }
         // 新场景的 revision 与源场景不同；继续沿用它会让下一次保存被 409 拒绝。
         const copied = (response as any)?.data?.data
-        nodeGraphStore.sceneRevision = typeof copied?.revision === 'string' ? copied.revision : null
+        savedRevision = typeof copied?.revision === 'string' ? copied.revision : null
       } else {
         const response = await sceneGraphApi.put(normalizedSceneId, serializedData)
         const saved = (response as any)?.data?.data ?? (response as any)?.data
         if (saved && typeof saved === 'object' && typeof saved.revision === 'string') {
-          nodeGraphStore.sceneRevision = saved.revision
+          savedRevision = saved.revision
         }
       }
+      if (toRaw(nodeGraphStore.editor) !== toRaw(editor) || nodeGraphStore.currentSceneId !== sourceId) return false
+      nodeGraphStore.sceneRevision = savedRevision
       window.dispatchEvent(new CustomEvent('visunovia:scene-saved', { detail: { sceneId: normalizedSceneId } }))
 
       nodeGraphStore.currentSceneId = normalizedSceneId
@@ -744,14 +756,7 @@ export function useNodeOperations() {
     }
   }
   
-  async function saveGraph() {
-    if (!editorStore.currentFileName) {
-      console.warn('[useNodeOperations] No file is currently open, cannot save')
-      return
-    }
-    
-    await saveSceneGraph(editorStore.currentFileName)
-  }
+  const saveGraph = () => editorStore.save()
   
   async function loadGraph(sceneId: string) {
     await loadSceneGraph(sceneId)
@@ -759,31 +764,22 @@ export function useNodeOperations() {
   
   function newGraph() {
     const editor = getEditorInstance()
-    
-    if (!editor) {
-      console.error('[useNodeOperations] Editor instance not found')
-      return
-    }
-    
-    const graph = editor.graph as any
-    if (typeof graph.clear === 'function') {
-      graph.clear()
-    } else {
-      graph.nodes = []
-      graph.connections = []
-    }
-    
-    const startNodeTypeInfo = editor.nodeTypes.get('StartNode')
-    if (startNodeTypeInfo) {
-      const startNode = new startNodeTypeInfo.type()
-      startNode.position = { x: 300, y: 200 }
-      editor.graph.addNode(startNode as any)
-    }
-    
-    editorStore.currentFileName = 'Untitled'
-    nodeGraphStore.currentSceneId = null
-    nodeGraphStore.markClean()
-    
+    if (!editor || !editor.nodeTypes.has('StartNode')) return false
+    if (nodeGraphStore.isLoadingScene || nodeGraphStore.isRestoring ||
+        nodeGraphStore.saveInFlight || nodeGraphStore.sceneDocumentWriteId) return false
+    if (nodeGraphStore.isDirty && !confirm(tSync('shortcuts.newSceneConfirm',
+      'Create a new scene and discard unsaved changes?'))) return false
+
+    // Detach the previous revision and metadata before the first graph event.
+    ++loadGeneration
+    linkedLayoutBaselines.delete(toRaw(editor))
+    nodeGraphStore.detachScene()
+    nodeGraphStore.deserializeGraph({
+      nodes: [{ id: crypto.randomUUID(), type: 'StartNode', position: { x: 300, y: 200 }, data: {} }],
+      connections: [],
+    })
+    useUndoRedoStore().initializeWithState({ nodes: nodeGraphStore.nodes, connections: [] })
+    return true
   }
   
   return {

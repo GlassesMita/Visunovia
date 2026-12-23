@@ -2,6 +2,7 @@ import { defineStore } from 'pinia'
 import { ref, computed } from 'vue'
 import { useNodeGraphStore } from './useNodeGraphStore'
 import { useUndoRedoStore } from './useUndoRedoStore'
+import { useUIStore } from './useUIStore'
 
 export const useEditorStore = defineStore('editor', () => {
   const nodeGraphStore = useNodeGraphStore()
@@ -47,13 +48,13 @@ export const useEditorStore = defineStore('editor', () => {
     }
   }
 
-  async function save() {
+  async function save(): Promise<boolean> {
+    // The displayed file name is not a binding to a loaded scene.
     const sceneId = nodeGraphStore.currentSceneId
-      || currentFileName.value.replace(/\\/g, '/').split('/').pop()?.replace(/\.lor$/i, '')
-
-    if (!sceneId || sceneId === 'Untitled') {
-      console.error('No scene ID to save')
-      return
+    if (!sceneId) {
+      error.value = null
+      useUIStore().openSceneSaveAs()
+      return false
     }
     
     isLoading.value = true
@@ -67,17 +68,22 @@ export const useEditorStore = defineStore('editor', () => {
         throw new Error(error.value || 'Failed to save scene graph')
       }
       
-      nodeGraphStore.currentSceneId = sceneId
-      currentFileName.value = `${sceneId}.lor`
       // 清脏由 saveSceneGraph 按 graphRevision 条件执行：保存期间的新编辑必须保持 dirty。
 
       return true
     } catch (err: any) {
       error.value = err.message || 'Failed to save'
       console.error('Save error:', err)
+      return false
     } finally {
       isLoading.value = false
     }
+  }
+
+  async function prepareSceneSwitch(): Promise<boolean> {
+    if (nodeGraphStore.saveInFlight || nodeGraphStore.isWritingActiveSceneDocument) return false
+    if (!nodeGraphStore.isDirty) return true
+    return await save() && !nodeGraphStore.isDirty
   }
 
   async function load(sceneId: string) {
@@ -121,6 +127,7 @@ export const useEditorStore = defineStore('editor', () => {
     undo,
     redo,
     save,
+    prepareSceneSwitch,
     load
   }
 })

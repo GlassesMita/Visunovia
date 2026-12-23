@@ -33,19 +33,28 @@
     <div class="vn-character-layer" data-vn-element="characters">
       <!-- V-2：key 带上 sprite/position，换立绘或换位置时才重放进入动画 -->
       <img
-        v-for="character in game.characters"
-        :key="`${character.slot}|${character.sprite}|${character.position}`"
+        v-for="{ character, effect } in stageCharacters"
+        :key="`${character.slot}|${character.sprite}|${character.position}|${effect?.id || 0}`"
         class="vn-character"
         :class="[
           `vn-pos-${character.position}`,
-          !game.characterMotions[character.slot] && character.transition && character.transition !== 'none'
+          !effect && !game.characterMotions[character.slot] && character.transition && character.transition !== 'none'
             ? `vn-char-anim-${character.transition}` : '',
         ]"
-        :style="characterStyle(character)"
+        :style="effect ? { animation: `vn-${effect.mode} ${effect.seconds}s ease-out forwards` } : characterStyle(character)"
+        @animationend="effect && finishCharacterEffect(character.slot, effect.id)"
         :data-speaking="characterSpeakingState(character)"
         :src="character.sprite ? assetUrl(character.sprite) : ''"
         :alt="gameClient.characterName(character.characterId, character.displayName)"
       >
+      <div
+        v-for="overlay in game.expressionOverlays" :key="overlay.id"
+        class="vn-expression" :class="['vn-pos-' + overlayPosition(overlay.slot), overlay.corner]"
+        :style="{ width: `${14 * overlay.scale}vmin`, aspectRatio: String(overlay.ratio), animationDelay: `${overlay.seconds}s` }"
+        @animationend.self="finishCharacterEffect(overlay.slot, overlay.id)"
+      >
+        <img v-for="(layer, i) in overlay.layers" :key="i" :src="assetUrl(layer.image)" :style="layer.style" alt="">
+      </div>
     </div>
 
     <ChoicesOverlay />
@@ -99,11 +108,25 @@ import { computed } from 'vue'
 import { game, type CharacterView } from '../state/gameState'
 import { playerText } from '../state/localization'
 import { gameClient } from '../runtime/gameSession'
+import { finishCharacterEffect } from '../runtime/characters'
 import { assetUrl } from '../core/assets'
 import { renderRichText } from '../utils/richText.mjs'
 import ChoicesOverlay from './ChoicesOverlay.vue'
 
 defineProps<{ themeClass?: string }>()
+
+const stageCharacters = computed(() => {
+  const actors = [...game.characters]
+  for (const effect of Object.values(game.characterEffects)) {
+    if (effect.exiting) actors.push(effect.actor)
+  }
+  return actors.sort((a, b) => Number(a.slot) - Number(b.slot))
+    .map(character => ({ character, effect: game.characterEffects[character.slot] }))
+})
+
+function overlayPosition(slot: string) {
+  return game.characters.find(actor => actor.slot === slot)?.position || 'center'
+}
 
 function characterStyle(character: CharacterView) {
   const duration = { '--vn-char-duration': `${character.duration || 300}ms` }

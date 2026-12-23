@@ -25,6 +25,10 @@ jobs:
           tests/playback-parity/Parity.csproj \
           tests/playback-parity/Program.cs \
           tests/editor-playback-electron.spec.ts \
+          tests/editor-document-electron.spec.ts \
+          tests/editor-shortcuts-electron.spec.ts \
+          tests/editor-workspace-safety-electron.spec.ts \
+          tests/editor-preferences-electron.spec.ts \
           tests/player-structure.test.cjs \
           tests/player-expressions.test.cjs \
           tests/player-release.test.cjs \
@@ -116,7 +120,7 @@ jobs:
       run: |
         set +e
         export PLAYWRIGHT_JSON_OUTPUT_NAME="$RUNNER_TEMP/playwright-report.json"
-        test_command=(npx playwright test --project=chromium --reporter=line,json,html editor-electron editor-playback-electron editor-export-access-electron editor-gpt-sovits-electron editor-menu player-electron player-release-electron player-vnscript-electron player-web scene-switch-smoke)
+        test_command=(npx playwright test --project=chromium --reporter=line,json,html editor-electron editor-playback-electron editor-document-electron editor-shortcuts-electron editor-workspace-safety-electron editor-preferences-electron editor-export-access-electron editor-gpt-sovits-electron editor-menu player-electron player-release-electron player-vnscript-electron player-web scene-switch-smoke)
         if [[ "$RUNNER_OS" == Linux ]]; then
           xvfb-run -a "${test_command[@]}"
         else

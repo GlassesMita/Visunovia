@@ -27,6 +27,22 @@ test('static browser distribution plays from a subfolder and persists saves', as
   })
   try {
     execFileSync(process.execPath, [path.join(repo, 'scripts/make-sample-project.cjs'), projectDir])
+    const sceneFile = path.join(projectDir, 'Scripts', 'Main', 'start.lor')
+    const graph = JSON.parse(await fs.readFile(sceneFile, 'utf8'))
+    const sprite = 'Assets/Characters/ayase/normal.png'
+    function addControls(after: string, controls: object[]) {
+      const id = 'effect-' + after
+      const edge = graph.connections.find((entry: any) => entry.from.nodeId === after)
+      graph.nodes.push({ id, type: 'CharacterControlNode', data: { characterControlsJson: JSON.stringify(controls) } })
+      graph.connections.push({ id: 'out-' + id, from: { nodeId: id, port: 'execOut' }, to: edge.to })
+      edge.to = { nodeId: id, port: 'execIn' }
+    }
+    addControls('ctrl', [
+      { slot: '1', mode: 'rotate180', duration: 2 },
+      { slot: '1', mode: 'expression', expressionBalloon: sprite, expressionIcon: sprite, expressionDuration: 2 },
+    ])
+    addControls('d1', [{ slot: '1', mode: 'exitRight', duration: 0.8 }])
+    await fs.writeFile(sceneFile, JSON.stringify(graph))
     const themeDirectory = path.join(projectDir, 'UI', 'Theme')
     await fs.writeFile(path.join(themeDirectory, 'dialogue.js'), `
 if (typeof document === 'undefined') visunovia.setThemeClass('legacy-web')
@@ -63,6 +79,12 @@ if (typeof document === 'undefined') visunovia.setThemeClass('legacy-web')
     await page.getByTestId('prefs-screen').locator('.vn-close').click()
     await page.getByTestId('start-button').click()
     await expect(page.getByTestId('dialogue-text')).toHaveText('早安，绫濑同学。（本地化）')
+    await expect(page.locator('.vn-character')).toHaveCSS('animation-name', 'vn-rotate180')
+    await expect(page.locator('.vn-expression img')).toHaveCount(2)
+    await page.locator('.vn-dialogue-text').click()
+    await expect(page.locator('.vn-character')).toHaveCSS('animation-name', 'vn-exitright')
+    await expect(page.locator('.vn-expression')).toHaveCount(0)
+    await expect(page.locator('.vn-character')).toHaveCount(0)
     await expect.poll(() => page.evaluate(() => Object.keys(localStorage).filter((key) => key.startsWith('visunovia:game:')).length)).toBe(1)
     await page.reload()
     await page.getByTestId('title-load').click()

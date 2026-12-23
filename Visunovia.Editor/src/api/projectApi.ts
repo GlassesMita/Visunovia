@@ -189,26 +189,36 @@ export async function getProjectScenes(projectPath: string): Promise<SceneListIt
   return response.data.data
 }
 
-export async function createScene(sceneId: string): Promise<void> {
+export async function createScene(sceneId: string, projectPath?: string): Promise<void> {
   const response = await apiClient.post<{
     success: boolean
     error?: string
-  }>('/project/scenes', { sceneId })
+  }>('/project/scenes', { sceneId, projectPath })
 
   if (!response.data?.success) {
     throw new Error(response.data?.error || '新建场景失败')
   }
 }
 
-export async function renameScene(sceneId: string, newSceneId: string): Promise<void> {
-  const response = await apiClient.put<{
-    success: boolean
-    error?: string
-  }>(`/project/scenes/${encodeURIComponent(sceneId)}/rename`, { newSceneId })
+interface SceneRenameResponse {
+  success: boolean
+  references: string[]
+  error?: string
+}
+
+export async function getSceneReferences(sceneId: string) {
+  const response = await apiClient.get<SceneRenameResponse>(`/project/scenes/${encodeURIComponent(sceneId)}/references`)
+  if (!response.data?.success) throw new Error(response.data?.error || '无法检查场景引用')
+  return response.data.references
+}
+
+export async function renameScene(sceneId: string, newSceneId: string): Promise<string[]> {
+  const response = await apiClient.put<SceneRenameResponse>(`/project/scenes/${encodeURIComponent(sceneId)}/rename`, { newSceneId })
 
   if (!response.data?.success) {
     throw new Error(response.data?.error || '重命名场景失败')
   }
+  return response.data.references ?? []
 }
 
 export async function deleteScene(sceneId: string): Promise<void> {

@@ -33,6 +33,7 @@
 <script setup lang="ts">
 import { ChevronDown } from 'lucide-vue-next'
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { isComposingKey } from '@/utils/editorShortcuts'
 
 export interface NativeFreeSelectOption {
   value: string
@@ -118,7 +119,8 @@ function moveSelection(direction: 1 | -1) {
 }
 
 function handleKeydown(event: KeyboardEvent) {
-  if (props.disabled) return
+  if (props.disabled || isComposingKey(event) || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+  if (event.repeat && !event.key.startsWith('Arrow')) return
 
   if (event.key === 'Enter' || event.key === ' ') {
     event.preventDefault()

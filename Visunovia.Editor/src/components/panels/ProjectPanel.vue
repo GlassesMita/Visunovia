@@ -218,6 +218,7 @@ import {
 import { deleteProjectAsset, getCurrentProject, getProjectFileContent, getProjectFolderTree, importProjectAsset, renameProjectAsset } from '@/api/projectApi'
 import type { FolderNode } from '@/api/projectApi'
 import { useUIStore } from '@/stores/useUIStore'
+import { useEditorStore } from '@/stores/useEditorStore'
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
 import { useNodeOperations } from '@/composables/useNodeOperations'
 import { RESOURCE_TYPE_EXTENSIONS } from '@/stores/useResourceRegistry'
@@ -227,7 +228,8 @@ import { getProjectAssetKind, writeProjectAssetDrag } from '@/utils/projectAsset
 
 const uiStore = useUIStore()
 const nodeGraphStore = useNodeGraphStore()
-const { loadSceneGraph, saveSceneGraph } = useNodeOperations()
+const editorStore = useEditorStore()
+const { loadSceneGraph } = useNodeOperations()
 
 type DisplayNode = Omit<FolderNode, 'children'> & {
   label: string
@@ -523,8 +525,8 @@ async function activateItem(node: DisplayNode) {
         uiStore.openCenterView('graph')
         return
       }
-      if (nodeGraphStore.isDirty && (!currentScene || !await saveSceneGraph(currentScene))) {
-        assetError.value = '当前场景未保存，无法打开其他场景。'
+      if (!await editorStore.prepareSceneSwitch()) {
+        assetError.value = editorStore.error || ''
         return
       }
       uiStore.openCenterView('graph')
@@ -709,7 +711,7 @@ async function submitRenameAsset() {
 
   try {
     const sceneId = nodeGraphStore.currentSceneId
-    if (nodeGraphStore.isDirty && (!sceneId || !await saveSceneGraph(sceneId))) {
+    if (!await editorStore.prepareSceneSwitch()) {
       throw new Error('请先保存当前场景，再重命名资源。')
     }
     await renameProjectAsset(renamePath, nextName)

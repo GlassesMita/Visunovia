@@ -39,7 +39,7 @@
       <button
         v-if="graphActive"
         class="toolbar-button"
-        :title="t('menu.new')"
+        :title="t('shortcuts.file.newProject', 'New Project')"
         @click="handleNew"
       >
         <FilePlus :size="18" />
@@ -90,7 +90,7 @@
       <button
         v-if="graphActive"
         class="toolbar-button"
-        :title="t('nodeUI.autoLayout', '自动整理布局 (Ctrl+Shift+L)')"
+        :title="shortcutLabel(t('nodeUI.autoLayout', '自动整理布局 (Ctrl+Shift+L)'))"
         :disabled="nodeGraphStore.nodeCount === 0"
         @click="handleAutoLayout"
       >
@@ -99,18 +99,18 @@
       <button
         v-if="graphActive"
         class="toolbar-button"
-        :title="`${t('menu.undo')} (${undoDescription || 'Ctrl+Z'})`"
+        :title="`${t('menu.undo')} (${undoDescription || shortcutLabel('Ctrl+Z')})`"
         :disabled="!undoRedoStore.canUndo"
-        @click="handleUndo"
+        @click="editorStore.undo()"
       >
         <Undo2 :size="18" />
       </button>
       <button
         v-if="graphActive"
         class="toolbar-button"
-        :title="`${t('menu.redo')} (${redoDescription || 'Ctrl+Y'})`"
+        :title="`${t('menu.redo')} (${redoDescription || shortcutLabel('Ctrl+Y')})`"
         :disabled="!undoRedoStore.canRedo"
-        @click="handleRedo"
+        @click="editorStore.redo()"
       >
         <Redo2 :size="18" />
       </button>
@@ -129,6 +129,7 @@ import { useEditorStore } from '@/stores/useEditorStore'
 import { useUndoRedoStore } from '@/stores/useUndoRedoStore'
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
 import { useNodeOperations } from '@/composables/useNodeOperations'
+import { shortcutLabel } from '@/utils/editorShortcuts'
 import { getCurrentProject, getProjectScenes, type SceneListItem } from '@/api/projectApi'
 import { getScriptWorkspaceCommands } from '@/script/workspaceCommands'
 
@@ -205,7 +206,7 @@ async function refreshSceneOptions() {
     sceneOptions.value = scenes
     if (!switchingScene.value) {
       const active = scenes.find((scene) => scene.id === nodeGraphStore.currentSceneId)
-      selectedSceneId.value = active?.id ?? scenes[0]?.id ?? ''
+      selectedSceneId.value = active?.id ?? ''
     }
   } catch (error) {
     if (request !== sceneListRequest) return
@@ -227,12 +228,11 @@ async function handleSceneSelected(targetSceneId: string) {
       pendingSceneId = null
       const currentSceneId = nodeGraphStore.currentSceneId
       if (nextSceneId === currentSceneId) continue
-      if (currentSceneId && editorStore.isModified) {
-        await editorStore.save()
-        if (editorStore.error) return
-        // 保存期间如果用户又选了场景，直接处理最后的选择。
-        if (pendingSceneId) continue
+      if (!await editorStore.prepareSceneSwitch()) {
+        pendingSceneId = null
+        return
       }
+      if (pendingSceneId) continue
       editorStore.isLoading = true
       await loadSceneGraph(nextSceneId)
     }
@@ -254,28 +254,6 @@ function handleAutoLayout() {
   nodeGraphStore.requestAutoLayout()
 }
 
-function handleUndo() {
-  const state = undoRedoStore.undo()
-  if (state) {
-    // BUG-UNDO-1：撤销/重做本身是「有未保存改动」的状态。旧实现没传
-    // { markSaved: false }，deserializeGraph 默认把 isDirty 置 false：
-    // 「已修改」标记消失、自动保存跳过，撤销后的状态反而不会被写盘。
-    nodeGraphStore.deserializeGraph({
-      nodes: state.nodes,
-      connections: state.connections
-    }, { markSaved: false })
-  }
-}
-
-function handleRedo() {
-  const state = undoRedoStore.redo()
-  if (state) {
-    nodeGraphStore.deserializeGraph({
-      nodes: state.nodes,
-      connections: state.connections
-    }, { markSaved: false })
-  }
-}
 </script>
 
 <style scoped>

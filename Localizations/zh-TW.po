@@ -210,6 +210,15 @@ msgstr "場景編輯器"
 msgid "Editor.NewScene"
 msgstr "新建場景"
 
+msgid "characterControl.jsEffect"
+msgstr "此動作支援預覽、桌面 JS 和 Web 播放器，原生匯出暫不支援。"
+
+msgid "characterControl.jsOverlay"
+msgstr "原生匯出支援切換立繪。表情預設、氣泡和圖示僅支援預覽、桌面 JS 和 Web 播放器。"
+
+msgid "shortcuts.newSceneConfirm"
+msgstr "新建場景並放棄目前未儲存的變更？"
+
 #. Menu item or button to open an existing project
 #: js/app.js
 msgid "Editor.OpenProject"

@@ -1,6 +1,25 @@
 // L1 · 平台适配层：播放器与本机回环内容服务器之间的 HTTP 契约。
 // 这一层只描述「要什么数据」，不持有任何界面状态，也不做业务判断。
 import { isWebGame, webRequest, writeWebPersistentNow } from './webApi'
+
+export interface ExpressionPreset {
+  id: string
+  name?: string
+  duration?: number
+  canvasWidth?: number
+  canvasHeight?: number
+  layers: Array<{
+    image: string
+    x: number
+    y: number
+    width: number
+    height: number
+    rotation: number
+    opacity: number
+    zIndex: number
+  }>
+}
+
 export interface Manifest {
   formatVersion: number
   packageId: string
@@ -140,7 +159,7 @@ export const playerApi = {
     requestJson<{ language: string; languages: string[]; translations: Record<string, string>; assetLanguages?: string[] }>(
       `/api/player/localization?lang=${encodeURIComponent(language)}`,
     ),
-  characters: () => requestJson<{ characters: Array<Record<string, any>> }>('/api/player/characters'),
+  characters: () => requestJson<{ characters: Array<Record<string, any>>; expressionPresets?: ExpressionPreset[] }>('/api/player/characters'),
 
   saves: () => requestJson<SaveSummary[]>('/api/player/saves'),
   writeSave: (payload: Record<string, unknown>) => postJson<unknown>('/api/player/saves/write', payload),

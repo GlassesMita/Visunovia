@@ -1,4 +1,5 @@
 import { desktopBridgeFor } from './desktopBridge'
+import { editorPreferences } from './editorPreferences'
 
 let cachedBackendBaseUrl = ''
 
@@ -18,6 +19,7 @@ export async function initializeBackendBaseUrl() {
 export function resolveBackendUrl(path: string) {
   const rawPath = String(path || '')
   if (/^(?:https?:|data:|blob:|visunovia:)/i.test(rawPath)) return rawPath
-  if (!rawPath.startsWith('/api')) return rawPath
-  return cachedBackendBaseUrl ? `${cachedBackendBaseUrl}${rawPath}` : rawPath
+  if (!/^\/api(?:[/?#]|$)/.test(rawPath)) return rawPath
+  if (cachedBackendBaseUrl) return `${cachedBackendBaseUrl}${rawPath}`
+  return desktopBridgeFor('request') ? rawPath : editorPreferences.value.apiBaseUrl + rawPath.slice(4)
 }

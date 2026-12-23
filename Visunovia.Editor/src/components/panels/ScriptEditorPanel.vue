@@ -71,10 +71,10 @@
           </span>
         </div>
         <div class="script-action-group">
-          <button type="button" class="script-button primary" :disabled="!canRunWorkspaceCommand('save')" :title="t('script.save', '保存') + ' (Ctrl+S)'" @click="saveScript">
+          <button type="button" class="script-button primary" :disabled="!canRunWorkspaceCommand('save')" :title="t('script.save', '保存') + ' (' + shortcutLabel('Ctrl+S') + ')'" @click="saveScript">
             <Save :size="15" aria-hidden="true" />{{ saving ? t('script.saving', '保存中…') : t('script.save', '保存') }}
           </button>
-          <button type="button" class="script-button" :disabled="!currentPath || running || scriptReadOnly" :title="t('script.run', '试跑') + ' (Ctrl+Enter)'" @click="runScript">
+          <button type="button" class="script-button" :disabled="!currentPath || running || scriptReadOnly" :title="t('script.run', '试跑') + ' (' + shortcutLabel('Ctrl+Enter') + ')'" @click="runScript">
             <Play :size="15" aria-hidden="true" />{{ t('script.run', '试跑') }}
           </button>
         </div>
@@ -215,6 +215,7 @@ import { resourceApi, sceneVnsApi, scriptApi, type SceneVnsDocument, type SceneV
 import { getCurrentProject, getProjectScenes } from '@/api/projectApi'
 import { useNodeOperations } from '@/composables/useNodeOperations'
 import { useCharacterStore } from '@/stores/useCharacterStore'
+import { useEditorStore } from '@/stores/useEditorStore'
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { useLocalization } from '@/composables/useLocalization'
@@ -223,6 +224,7 @@ import { decompileSceneGraph } from '@/script/vnsDecompile.mjs'
 import { formatVns } from '@/script/vnsFormat.mjs'
 import { formatSceneGraphLayout } from '@/graph/autoLayout'
 import { registerScriptWorkspaceCommands, type ScriptWorkspaceCommand } from '@/script/workspaceCommands'
+import { matchesShortcut, shortcutLabel } from '@/utils/editorShortcuts'
 import { getVnsLanguage, getVnsLanguageEdit, VNS_TEMPLATE } from '@/script/vnsLanguage.mjs'
 import {
   applyVnsMarkers,
@@ -306,9 +308,29 @@ let openingPath = ''
 
 function isBuffered(path: string) {
   void bufferVersion.value
-  const document = documents.get(documentKey(path))
+  return hasChanges(documents.get(documentKey(path)))
+}
+
+function hasChanges(document?: OpenScriptDocument) {
   return Boolean(document && (document.linked?.layoutRequested || document.linked?.refreshing
     || document.model.getAlternativeVersionId() !== document.savedVersion))
+}
+
+function dirtyVersion() {
+  const drafts = [...documents].filter(([, document]) => hasChanges(document))
+  return drafts.length ? JSON.stringify(drafts.map(([key, document]) => [key, document.model.getVersionId()])) : ''
+}
+
+async function saveAll() {
+  const project = projectPath.value
+  for (const item of [...scripts.value]) {
+    if (project !== projectPath.value || saving.value || importing.value) return
+    if (!isBuffered(item.path)) continue
+    if (currentPath.value !== item.path) await openScript(item)
+    if (project !== projectPath.value || currentPath.value !== item.path) return
+    await saveScript()
+    if (isBuffered(item.path)) return
+  }
 }
 
 function documentKey(path: string) {
@@ -532,7 +554,7 @@ function showLinkedSceneStatus(document: OpenScriptDocument) {
 
 async function ensureBlueprintScene(sceneId: string) {
   if (!graphStore.editor || graphStore.currentSceneId === sceneId) return true
-  if (graphStore.isDirty || graphStore.isLoadingScene || graphStore.isWritingActiveSceneDocument) {
+  if (graphStore.isLoadingScene || !await useEditorStore().prepareSceneSwitch()) {
     statusMessage.value = t('script.lorSaveBlueprint', '请先保存蓝图或等场景载入完成。')
     return false
   }
@@ -637,7 +659,7 @@ function closeCurrentScript() {
 
 async function createScript() {
   if (creating.value || saving.value || !projectPath.value) return
-  if (graphStore.isDirty || graphStore.isLoadingScene) {
+  if (graphStore.isLoadingScene || !await useEditorStore().prepareSceneSwitch()) {
     statusMessage.value = t('script.lorSaveBlueprint', '请先保存蓝图或等场景载入完成。')
     return
   }
@@ -900,7 +922,7 @@ async function exportToScene() {
     statusMessage.value = t('script.exportRequireSceneId', '先填一个场景 ID')
     return
   }
-  if (graphStore.isDirty || graphStore.isLoadingScene) {
+  if (graphStore.isLoadingScene || !await useEditorStore().prepareSceneSwitch()) {
     statusMessage.value = t('script.lorSaveBlueprint', '请先保存蓝图或等场景载入完成。')
     return
   }
@@ -939,10 +961,13 @@ function canRunWorkspaceCommand(command: ScriptWorkspaceCommand) {
 }
 
 function handleEditorKeyDown(event: KeyboardEvent) {
-  if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== 's') return
+  const action = matchesShortcut(event, 'Ctrl+S') ? saveScript
+    : matchesShortcut(event, 'Ctrl+Enter') ? runScript
+    : matchesShortcut(event, 'Shift+Alt+F') ? formatActiveScript : null
+  if (!action) return
   event.preventDefault()
   event.stopPropagation()
-  void saveScript()
+  void action()
 }
 
 async function toggleLanguagePicker() {
@@ -1102,12 +1127,12 @@ onMounted(() => {
     editor.value.onDidChangeCursorPosition((event) => {
       cursorPosition.value = event.position
     })
-    // Ctrl+S 保存，Ctrl+Enter 试跑：写剧本时手不用离开键盘
-    editor.value.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.Enter, () => { void runScript() })
-    editor.value.addCommand(monaco.KeyMod.Shift | monaco.KeyMod.Alt | monaco.KeyCode.KeyF, formatActiveScript, 'editorTextFocus')
     unregisterWorkspaceCommands = registerScriptWorkspaceCommands('script', {
       canRun: canRunWorkspaceCommand,
       run: runWorkspaceCommand,
+      dirtyVersion,
+      saveAll,
+      hasSceneDraft: ids => ids.some(id => isBuffered(sceneScript(id).path)),
     })
   }
 

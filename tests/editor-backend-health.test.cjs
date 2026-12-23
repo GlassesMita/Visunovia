@@ -96,6 +96,55 @@ test('编辑器后端连接回归', { skip: !vitePath && '需要安装 Editor �
     assert.equal(monitor.visible.value, false)
   })
 
+  await t.test('网络偏好即时生效，IPC 保持本地路由，Web 只接受同源路径', async (subtest) => {
+    const prefs = await vite.ssrLoadModule('/src/utils/editorPreferences.ts')
+    const urls = await vite.ssrLoadModule('/src/utils/backendUrl.ts')
+    const previous = prefs.editorPreferences.value
+    subtest.after(() => { prefs.editorPreferences.value = previous })
+    for (const apiBaseUrl of ['https://example.org/api', '//example.org', '/\\example.org', '/a/../api', '/%2Fhost', '/api?token']) {
+      assert.equal(prefs.normalizePreferences({ apiBaseUrl }).apiBaseUrl, '/api')
+    }
+    const ipcPaths = []
+    const { provider: ipc } = setup(subtest, async ({ url }) => {
+      ipcPaths.push(url)
+      return goodHealth
+    })
+    const timeouts = []
+    const schedule = global.setTimeout
+    const clock = subtest.mock.method(global, 'setTimeout', (fn, timeout, ...args) => {
+      timeouts.push(timeout)
+      return schedule(fn, timeout, ...args)
+    })
+    prefs.editorPreferences.value = prefs.normalizePreferences({ apiBaseUrl: '/alt/api/', requestTimeout: 45_000 })
+    await ipc.request({ method: 'GET', url: '/project' })
+    await ipc.request({ method: 'GET', url: '/settings', timeout: 1_200 })
+    await ipc.checkHealth()
+    clock.mock.restore()
+    assert.deepEqual(ipcPaths, ['/project', '/settings', '/system/health'])
+    assert.deepEqual(timeouts, [45_000, 1_200, 5_000])
+    assert.equal(urls.resolveBackendUrl('/api/file'), '/api/file')
+
+    delete window.visunoviaDesktop
+    const web = createBackendProvider()
+    const requests = []
+    web.client.defaults.adapter = async (config) => {
+      requests.push([config.baseURL, config.url, config.timeout])
+      return { ...goodHealth, headers: {}, config }
+    }
+    await web.request({ method: 'GET', url: '/project' })
+    assert.equal(urls.resolveBackendUrl('/api/file?id=1'), '/alt/api/file?id=1')
+    prefs.editorPreferences.value = prefs.normalizePreferences({ apiBaseUrl: '/v2', requestTimeout: 60_000 })
+    await web.request({ method: 'GET', url: '/project' })
+    await web.request({ method: 'GET', url: '/settings', timeout: 1_200 })
+    await web.checkHealth()
+    assert.deepEqual(requests, [
+      ['/alt/api', '/project', 45_000],
+      ['/v2', '/project', 60_000],
+      ['/v2', '/settings', 1_200],
+      ['/v2', '/system/health', 5_000],
+    ])
+  })
+
   await t.test('配置的 Web 服务需返回健康 JSON，HTML 页面不会被当成后端', async (subtest) => {
     const { monitor } = setup(subtest, async () => goodHealth)
     delete window.visunoviaDesktop

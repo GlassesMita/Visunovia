@@ -210,6 +210,15 @@ msgstr "シーンエディタ"
 msgid "Editor.NewScene"
 msgstr "新しいシーン"
 
+msgid "characterControl.jsEffect"
+msgstr "この動作はプレビュー、デスクトップ JS、Web で利用できます。ネイティブ出力には未対応です。"
+
+msgid "characterControl.jsOverlay"
+msgstr "ネイティブ出力は立ち絵差分に対応しています。表情プリセット、吹き出し、アイコンはプレビュー、デスクトップ JS、Web でのみ利用できます。"
+
+msgid "shortcuts.newSceneConfirm"
+msgstr "未保存の変更を破棄して新しいシーンを作成しますか？"
+
 #. Menu item or button to open an existing project
 #: js/app.js
 msgid "Editor.OpenProject"

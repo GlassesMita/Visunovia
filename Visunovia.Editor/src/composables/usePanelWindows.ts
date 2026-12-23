@@ -2,6 +2,7 @@ import { ref } from 'vue'
 import { getPanelDefinition, panelRegistry, type DockLocation, type PanelDefinition } from '@/config/panelRegistry'
 import { useUIStore } from '@/stores/useUIStore'
 import { resolveAppRoute } from '@/utils/appRoutes'
+import { getScriptWorkspaceCommands, prepareScriptTransfer } from '@/script/workspaceCommands'
 
 /** 主窗口 ↔ 独立面板窗口共用的广播通道（并入主窗口也走这里） */
 export const PANEL_CHANNEL_NAME = 'visunovia:panels'
@@ -54,6 +55,8 @@ export function usePanelWindows() {
     const definition = getPanelDefinition(panelId)
     if (!definition) return false
     lastError.value = ''
+    if (!await prepareScriptTransfer(panelId)) return false
+    const version = getScriptWorkspaceCommands(panelId)?.dirtyVersion()
 
     const bridge = window.visunoviaDesktop
     if (bridge?.openPanelWindow) {
@@ -69,6 +72,11 @@ export function usePanelWindows() {
         }
       } catch (error) {
         lastError.value = error instanceof Error ? error.message : `无法打开「${definition.titleFallback}」独立窗口`
+        return false
+      }
+      // The renderer can still accept input while Electron creates the second window.
+      if (version !== getScriptWorkspaceCommands(panelId)?.dirtyVersion()) {
+        await bridge.dockPanelBack?.({ panelId })
         return false
       }
       uiStore.setPanelFloating(panelId, true)
@@ -92,8 +100,6 @@ export function usePanelWindows() {
   function dockBack(panelId: string) {
     const definition = getPanelDefinition(panelId)
     if (!definition) return
-    uiStore.setPanelFloating(panelId, false)
-    activateInDock(panelId)
     const bridge = window.visunoviaDesktop
     if (bridge?.dockPanelBack) {
       void bridge.dockPanelBack({ panelId }).catch(() => { /* 窗口可能已被用户关闭 */ })
@@ -101,7 +107,7 @@ export function usePanelWindows() {
     }
     try {
       const channel = new BroadcastChannel(PANEL_CHANNEL_NAME)
-      channel.postMessage({ type: 'dock-back', panelId })
+      channel.postMessage({ type: 'request-dock-back', panelId })
       channel.close()
     } catch {
       // BroadcastChannel 不可用时静默忽略（仅 Web 模式会走到这里）

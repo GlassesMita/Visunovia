@@ -89,6 +89,22 @@ function sanitizeSceneGraph(graph, sceneId) {
   }
 }
 
+// Web releases embed the same data as the desktop characters endpoint. The
+// optional expression manifest remains usable even without a character file.
+async function readCharacterManifests(source) {
+  const read = async folder => {
+    try {
+      return JSON.parse((await source.readAsset('Assets/' + folder + '/Manifest.resona')).toString('utf8'))
+    } catch {
+      return null
+    }
+  }
+  const [actors, emoji] = await Promise.all([read('Characters'), read('Emoji')])
+  const result = Array.isArray(actors?.characters) ? actors : { characters: [] }
+  if (Array.isArray(emoji?.expressions)) result.expressionPresets = emoji.expressions
+  return result
+}
+
 class PackageSource {
   constructor(reader, { savesDir, passphrase, shardVersion = null } = {}) {
     this.kind = 'package'
@@ -170,13 +186,7 @@ class PackageSource {
   }
 
   async readCharacters() {
-    const entry = 'Assets/Characters/Manifest.resona'
-    if (!this.reader.has(entry)) return { characters: [] }
-    try {
-      return JSON.parse(await this.reader.readText(entry))
-    } catch {
-      return { characters: [] }
-    }
+    return readCharacterManifests(this)
   }
 
   async readPlayerInterface() {
@@ -299,12 +309,7 @@ class ProjectSource {
   }
 
   async readCharacters() {
-    const configPath = path.join(this.projectRoot, 'Assets', 'Characters', 'Manifest.resona')
-    try {
-      return JSON.parse(await fsp.readFile(configPath, 'utf8'))
-    } catch {
-      return { characters: [] }
-    }
+    return readCharacterManifests(this)
   }
 
   async readPlayerInterface() {

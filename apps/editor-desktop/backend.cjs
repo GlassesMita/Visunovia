@@ -1578,9 +1578,15 @@ async function getProjectThemeResource(request, state) {
 
 async function createScene(request, state) {
   if (!state.currentProject) return apiError('当前没有打开的项目', 400)
-  const sceneId = normalizeSceneId(request?.data?.sceneId)
-  const filePath = path.join(state.currentProject.projectPath, 'Scripts', 'Main', `${sceneId}.lor`)
-  if (await exists(filePath)) return apiError('场景已存在', 409)
+  if (request.data?.projectPath && request.data.projectPath !== state.currentProject.projectPath) return apiError('当前项目已切换，请重新打开资源浏览器', 409)
+  let sceneId
+  try {
+    sceneId = normalizeSceneId(request?.data?.sceneId)
+  } catch (error) {
+    return apiError(error.message, 400)
+  }
+  const { lorPath: filePath, graphPath } = scenePaths(state.currentProject.projectPath, sceneId)
+  if (await exists(filePath) || await exists(graphPath)) return apiError('场景已存在', 409)
   const content = createBlankLorJson(sceneId)
   await writeFileAtomic(filePath, content)
   state.sceneGraphs.set(sceneId, lorToSceneGraph(sceneId, content))
@@ -1606,62 +1612,157 @@ async function deleteScene(route, state) {
   return ok({ success: true })
 }
 
-async function renameScene(route, request, state) {
-  if (!state.currentProject) return apiError('当前没有打开的项目', 400)
+// Update only structured jump targets. Dialogue, labels, script comments and arbitrary
+// properties containing the old scene name are not references.
+function migrateSceneJumps(document, previous, next) {
+  let count = 0
+  for (const node of document?.nodes || []) {
+    if (String(node?.type || node?.nodeType).toLowerCase() !== 'endnode') continue
+    for (const data of [node.data, node.properties]) {
+      if (data?.eventType !== 'jump_to_scene' || data.sceneId !== previous) continue
+      data.sceneId = next
+      count++
+    }
+  }
+  return count
+}
+
+function migrateVnsJumps(source, previous, next) {
+  // Keep indentation, directive spelling, mixed line endings and any final newline.
+  return source.replace(/^([^\S\r\n]*(?:scenejump|跳转场景)[^\S\r\n]+)(.*?)([^\S\r\n]*)$/gim,
+    (line, prefix, id, suffix) => id === previous ? prefix + next + suffix : line)
+}
+
+async function planSceneRename(projectRoot, sceneId, newSceneId) {
+  const changes = []
+  const references = []
+  const graphs = new Map()
+  const target = scenePaths(projectRoot, newSceneId)
+  const scenes = await listProjectSceneFiles(projectRoot)
+  if (!scenes.some(scene => scene.id === sceneId)) throw new Error('找不到场景 ' + sceneId)
+  for (const { id, lorFilePath } of scenes) {
+    const moving = id === sceneId
+    const { graphPath } = scenePaths(projectRoot, id)
+    const lorText = await fs.readFile(lorFilePath, 'utf8')
+    const lor = parseLorDocument(lorText)
+    if (!lor || (lor.nodes != null && !Array.isArray(lor.nodes))) throw new Error(id + '.lor 无法解析，不能检查跳转引用')
+    const canonical = isCanonicalLorScene(lor)
+    const graphText = canonical && !moving ? null : await readFileOrNull(graphPath)
+    // A canonical LOR may have an obsolete sidecar. Move it verbatim but do not
+    // resurrect it as a source of scene data.
+    const sidecar = canonical ? null : parseLorDocument(graphText)
+    if (!canonical && graphText !== null && (!sidecar || (sidecar.nodes != null && !Array.isArray(sidecar.nodes)))) {
+      throw new Error(id + '.scenegraph.json 无法解析，不能检查跳转引用')
+    }
+    const linked = canonical ? verifiedCanonicalExport(lor) : verifiedLegacyExport(sidecar, lorText)
+    const vns = getLorVns(lor)
+    const digest = () => semanticSceneDigest(normalizeSceneGraph(lorDocumentToSceneGraph(id, lor), id))
+    const aligned = vns && vns.graphDigest === digest()
+    const lorJumps = migrateSceneJumps(lor, sceneId, newSceneId)
+    const graphJumps = migrateSceneJumps(sidecar, sceneId, newSceneId)
+    const source = vns && migrateVnsJumps(vns.source, sceneId, newSceneId)
+    const sourceChanged = vns && vns.source !== source
+    if (lorJumps || graphJumps || sourceChanged) {
+      references.push(id)
+      if (linked) throw new Error(id + ' 的跳转来自外部剧本 ' + linked.scriptPath + '，请先迁入场景再重命名')
+      if (aligned && Boolean(lorJumps) !== sourceChanged) {
+        throw new Error(id + '.lor 的剧本与节点跳转不一致，请先同步剧本')
+      }
+      if (vns) {
+        vns.source = source
+        if (aligned) vns.graphDigest = digest()
+      }
+    }
+    if (!moving && !lorJumps && !graphJumps && !sourceChanged) continue
+    if (moving) {
+      lor.id = newSceneId
+      if (typeof lor.metadata?.scene_id === 'string') lor.metadata.scene_id = newSceneId
+      if (sidecar) sidecar.id = newSceneId
+    }
+    if (linked && canonical) {
+      const { vnsExport, ...data } = lor
+      vnsExport.lorDigest = sceneDigest(JSON.stringify(data))
+    }
+    const after = moving || lorJumps || sourceChanged ? JSON.stringify(lor, null, 2) : lorText
+    if (moving || after !== lorText) {
+      changes.push({ path: lorFilePath, target: moving ? target.lorPath : lorFilePath, before: lorText, after })
+    }
+    if (graphText !== null && (moving || graphJumps)) {
+      if (linked && sidecar) {
+        const { vnsExport, ...data } = sidecar
+        vnsExport.graphDigest = sceneDigest(JSON.stringify(data))
+        vnsExport.lorDigest = sceneDigest(after)
+      }
+      changes.push({ path: graphPath, target: moving ? target.graphPath : graphPath, before: graphText,
+        after: sidecar ? JSON.stringify(sidecar, null, 2) : graphText })
+    }
+    if (newSceneId) {
+      const outputId = moving ? newSceneId : id
+      const graph = normalizeSceneGraph(sidecar || lorDocumentToSceneGraph(outputId, lor), outputId)
+      graphs.set(outputId, await hydrateCustomEventScripts(graph, projectRoot))
+    }
+  }
+  return { changes, references, graphs }
+}
+
+async function renameScene(route, request, state, preview = false) {
+  const project = state.currentProject
+  if (!project) return apiError('当前没有打开的项目', 400)
   let sceneId
   let newSceneId
   try {
     sceneId = normalizeSceneId(decodeURIComponent(route.split('/')[3] || ''))
-    newSceneId = normalizeSceneId(String(request?.data?.newSceneId || '').trim())
+    newSceneId = preview ? sceneId : normalizeSceneId(request?.data?.newSceneId)
   } catch (error) {
     return apiError(error instanceof Error ? error.message : String(error), 400)
   }
-  if (sceneId === newSceneId) return ok({ success: true })
-  const scriptsDir = path.join(state.currentProject.projectPath, 'Scripts', 'Main')
-  const editorDir = path.join(state.currentProject.projectPath, 'Settings', 'Editor')
-  const sourceLor = path.join(scriptsDir, `${sceneId}.lor`)
-  const targetLor = path.join(scriptsDir, `${newSceneId}.lor`)
-  if (!await exists(sourceLor)) return apiError(`场景 ${sceneId} 不存在`, 404)
-  if (await exists(targetLor)) return apiError(`场景 ${newSceneId} 已存在`, 409)
-  await fs.rename(sourceLor, targetLor)
-  // .lor 内部也记录了场景 id；重命名后必须同步，否则 get_scene_content/播放器
-  // 读到的仍是旧 id，编辑器和运行时会出现「文件名与场景 id 不一致」。
-  const lor = parseLorDocument(await fs.readFile(targetLor, 'utf8'))
-  if (lor && 'id' in lor && lor.id !== newSceneId) {
-    const previousExport = isCanonicalLorScene(lor) && verifiedCanonicalExport(lor)
-    lor.id = newSceneId
-    if (typeof lor.metadata?.scene_id === 'string') lor.metadata.scene_id = newSceneId
-    if (previousExport) {
-      const { vnsExport: _export, ...document } = lor
-      lor.vnsExport.lorDigest = sceneDigest(JSON.stringify(document))
+  if (!preview && sceneId === newSceneId) return ok({ success: true, references: [] })
+  const projectRoot = project.projectPath
+  const target = scenePaths(projectRoot, newSceneId)
+  if (!preview && (await exists(target.lorPath) || await exists(target.graphPath))) return apiError('场景 ' + newSceneId + ' 已存在', 409)
+  let plan
+  try {
+    // Always recheck in the project write queue, even if the UI preview was successful.
+    plan = await planSceneRename(projectRoot, sceneId, preview ? '' : newSceneId)
+  } catch (error) {
+    return apiError(error.message, 409)
+  }
+  const { changes, references } = plan
+  if (preview) return ok({ success: true, references })
+  const undo = []
+  try {
+    for (const file of changes) {
+      if (state.currentProject !== project || await readFileOrNull(file.path) !== file.before) {
+        throw new Error('项目或场景已变更，请刷新后重试')
+      }
+      if (file.path !== file.target) {
+        await fs.writeFile(file.target, file.after, { flag: 'wx' })
+        undo.push(() => fs.unlink(file.target))
+      } else {
+        await writeFileAtomic(file.path, file.after)
+        undo.push(() => writeFileAtomic(file.path, file.before))
+      }
     }
-    await writeFileAtomic(targetLor, JSON.stringify(lor, null, 2))
+    for (const file of changes.filter(file => file.path !== file.target)) {
+      await fs.unlink(file.path)
+      undo.push(() => fs.writeFile(file.path, file.before, { flag: 'wx' }))
+    }
+    const scenes = await readProjectScenes(projectRoot)
+    if (state.currentProject !== project) throw new Error('项目已切换，请重试')
+    await updateProjectEntryScene({ currentProjectPath: state.currentProjectPath, currentProject: { ...project, scenes } }, sceneId, newSceneId)
+    project.scenes = scenes
+    if (state.currentProject === project) {
+      // Legacy scenes without a sidecar are served from this cache on subsequent loads.
+      state.sceneGraphs.delete(sceneId)
+      for (const [id, graph] of plan.graphs) state.sceneGraphs.set(id, graph)
+    }
+    return ok({ success: true, references })
+  } catch (error) {
+    const failed = []
+    for (const rollback of undo.reverse()) await rollback().catch(reason => failed.push(reason.message))
+    if (failed.length) throw new Error('场景重命名回滚未完成：' + failed.join('，'))
+    return apiError('重命名失败：' + error.message, 409)
   }
-  // 场景图数据必须跟随重命名，否则编辑器读取新场景时会回退到有损的 .lor 转换
-  const sourceGraph = path.join(editorDir, `${sceneId}.scenegraph.json`)
-  const targetGraph = path.join(editorDir, `${newSceneId}.scenegraph.json`)
-  if (isCanonicalLorScene(lor)) {
-    if (await exists(sourceGraph) && !await exists(targetGraph)) await fs.rename(sourceGraph, targetGraph)
-    const graph = normalizeSceneGraph(lorDocumentToSceneGraph(newSceneId, lor), newSceneId)
-    state.sceneGraphs.delete(sceneId)
-    state.sceneGraphs.set(newSceneId, await hydrateCustomEventScripts(graph, state.currentProject.projectPath))
-  } else if (await exists(sourceGraph)) {
-    const graph = normalizeSceneGraph(JSON.parse(await fs.readFile(sourceGraph, 'utf8')), newSceneId)
-    graph.id = newSceneId
-    await writeFileAtomic(targetGraph, JSON.stringify(stripSelfHealMetadata(graph), null, 2))
-    await fs.rm(sourceGraph, { force: true })
-    await fs.rm(`${sourceGraph}.prev`, { force: true }).catch(() => {})
-    state.sceneGraphs.delete(sceneId)
-    state.sceneGraphs.set(newSceneId, await hydrateCustomEventScripts(graph, state.currentProject.projectPath))
-  } else if (state.sceneGraphs.has(sceneId)) {
-    const graph = state.sceneGraphs.get(sceneId)
-    graph.id = newSceneId
-    state.sceneGraphs.delete(sceneId)
-    state.sceneGraphs.set(newSceneId, graph)
-  }
-  state.currentProject.scenes = await readProjectScenes(state.currentProject.projectPath)
-  await updateProjectEntryScene(state, sceneId, newSceneId)
-  return ok({ success: true })
 }
 
 async function getSceneGraph(sceneId, state) {
@@ -2532,7 +2633,19 @@ async function createTextFile(request) {
   if (!fileName) return apiError('文件名不能为空', 400)
   if (/[\\/:*?"<>|]/.test(fileName) || fileName.includes('..')) return apiError('文件名包含非法字符', 400)
   const targetPath = path.join(parentPath, fileName)
-  await fs.writeFile(targetPath, '', { flag: 'wx' })
+  if (/\.lor$/i.test(fileName)) return apiError('请使用新建场景脚本，在 Scripts/Main 中创建场景', 400)
+  let content = ''
+  if (/\.resona$/i.test(fileName)) {
+    const folder = path.basename(parentPath).toLowerCase()
+    const config = folder === 'characters' ? { characters: [] } : folder === 'emoji' ? { expressions: [] } : {}
+    content = JSON.stringify(config, null, 2) + '\n'
+  }
+  try {
+    await fs.writeFile(targetPath, content, { flag: 'wx' })
+  } catch (error) {
+    if (error.code === 'EEXIST') return apiError('文件已存在', 409)
+    throw error
+  }
   return ok(apiSuccess({ path: targetPath }))
 }
 
@@ -2934,6 +3047,9 @@ async function handleBackendRequest(request, app, state = getBackendState()) {
     }
     if (method === 'PUT' && route.startsWith('/project/scenes/') && route.endsWith('/rename')) {
       return await queueCurrentProjectSceneWrite(state, () => renameScene(route, request, state))
+    }
+    if (method === 'GET' && route.startsWith('/project/scenes/') && route.endsWith('/references')) {
+      return await queueCurrentProjectSceneWrite(state, () => renameScene(route, request, state, true))
     }
     if (method === 'DELETE' && route.startsWith('/project/scenes/')) {
       return await queueCurrentProjectSceneWrite(state, () => deleteScene(route, state))

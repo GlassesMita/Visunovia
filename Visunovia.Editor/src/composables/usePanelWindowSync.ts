@@ -1,6 +1,8 @@
 import { nextTick, onMounted, onUnmounted, ref, watch, type Ref } from 'vue'
 import { useEditorStore } from '@/stores/useEditorStore'
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
+import { matchesShortcut } from '@/utils/editorShortcuts'
+import { useGraphSelection } from './useGraphSelection'
 
 /**
  * 独立面板窗口的状态同步通道。
@@ -23,7 +25,7 @@ type SyncedGraph = {
 }
 
 interface SyncMessage {
-  type: 'request-state' | 'state' | 'selection' | 'node-patch' | 'graph' | 'host-ready' | 'host-heartbeat'
+  type: 'request-state' | 'state' | 'selection' | 'node-patch' | 'save-scene' | 'graph' | 'host-ready' | 'host-heartbeat'
   from: string
   to?: string
   panelId?: string
@@ -54,6 +56,7 @@ function snapshotNodeData(nodes: Array<{ id: string; data?: unknown }>) {
 export function usePanelWindowHost() {
   const editorStore = useEditorStore()
   const nodeGraphStore = useNodeGraphStore()
+  const selection = useGraphSelection()
   const hostId = randomId('main')
 
   let channel: BroadcastChannel | null = null
@@ -108,16 +111,18 @@ export function usePanelWindowHost() {
     for (const [key, value] of Object.entries(data)) {
       if (key === 'position') continue
       const iface = editorNode.inputs?.[key]
-      if (iface) {
+      if (iface && JSON.stringify(iface.value) !== JSON.stringify(value)) {
         try {
           if (typeof iface.setValue === 'function') iface.setValue(value)
           else iface.value = value
+          changed = true
         } catch {
           // 端口类型不兼容（例如枚举 → 数字）时只更新 data，不让异常打断同步
         }
       }
       if (JSON.stringify(editorNode.data?.[key]) !== JSON.stringify(value)) {
         editorNode.data = { ...(editorNode.data || {}), [key]: value }
+        if (value === undefined) delete editorNode.data[key]
         changed = true
       }
     }
@@ -137,12 +142,22 @@ export function usePanelWindowHost() {
         postState(message.from)
         break
       case 'selection':
+        if (message.sceneId !== nodeGraphStore.currentSceneId || nodeGraphStore.isRestoring || nodeGraphStore.isLoadingScene) {
+          postState(message.from)
+          break
+        }
         applyingRemote = true
-        editorStore.selectNode(message.nodeId ?? null)
+        selection.selectNode(message.nodeId ?? null)
         void nextTick(() => { applyingRemote = false })
         break
       case 'node-patch':
-        applyNodePatch(String(message.nodeId || ''), message.data)
+      case 'save-scene':
+        if (message.sceneId !== nodeGraphStore.currentSceneId || nodeGraphStore.isRestoring || nodeGraphStore.isLoadingScene) {
+          postState(message.from)
+          break
+        }
+        if (message.type === 'node-patch') applyNodePatch(String(message.nodeId || ''), message.data)
+        else if (!nodeGraphStore.isWritingActiveSceneDocument) void editorStore.save()
         break
     }
   }
@@ -159,7 +174,7 @@ export function usePanelWindowHost() {
       () => editorStore.selectedNodeId,
       (nodeId) => {
         if (applyingRemote) return
-        post({ type: 'selection', nodeId })
+        post({ type: 'selection', nodeId, sceneId: nodeGraphStore.currentSceneId })
       },
     )
     // P2：旧实现 deep watch nodes/connections，每次结构变化（包括 syncNodes
@@ -231,12 +246,22 @@ export function usePanelWindowClient(panelId: Ref<string>) {
     if (!connected.value || applyingRemote) return
     for (const node of nodeGraphStore.nodes) {
       const signature = JSON.stringify(node.data ?? {})
-      if (lastSnapshot.get(node.id) === signature) continue
+      const previous = lastSnapshot.get(node.id)
+      if (previous === signature) continue
+      // Only send changed fields. A text edit must not re-bind an actor from an
+      // outdated snapshot. BroadcastChannel preserves undefined for removals.
+      const before = JSON.parse(previous ?? '{}')
+      const after = JSON.parse(signature)
+      const data: Record<string, unknown> = {}
+      for (const key of new Set([...Object.keys(before), ...Object.keys(after)])) {
+        if (JSON.stringify(before[key]) !== JSON.stringify(after[key])) data[key] = after[key]
+      }
       lastSnapshot.set(node.id, signature)
       post({
         type: 'node-patch',
+        sceneId: syncedSceneId.value,
         nodeId: node.id,
-        data: JSON.parse(signature || '{}') as Record<string, unknown>,
+        data,
       })
     }
   }
@@ -245,6 +270,16 @@ export function usePanelWindowClient(panelId: Ref<string>) {
     if (applyingRemote) return
     if (patchTimer !== null) window.clearTimeout(patchTimer)
     patchTimer = window.setTimeout(flushPatches, 280)
+  }
+
+  function handleSave(event: KeyboardEvent) {
+    if (panelId.value !== 'inspector' || !connected.value || event.defaultPrevented || !matchesShortcut(event, 'Ctrl+S')) return
+    if (document.querySelector('[data-modal-overlay], [aria-modal="true"], .native-free-select__dropdown')) return
+    event.preventDefault()
+    // The channel delivers patches and the subsequent save request in order.
+    if (patchTimer !== null) window.clearTimeout(patchTimer)
+    flushPatches()
+    post({ type: 'save-scene', sceneId: syncedSceneId.value })
   }
 
   function onMessage(event: MessageEvent<SyncMessage>) {
@@ -257,6 +292,7 @@ export function usePanelWindowClient(panelId: Ref<string>) {
       return
     }
     if (message.type === 'selection') {
+      if (message.sceneId !== syncedSceneId.value) return
       applyingRemote = true
       editorStore.selectNode(message.nodeId ?? null)
       void nextTick(() => { applyingRemote = false })
@@ -271,6 +307,7 @@ export function usePanelWindowClient(panelId: Ref<string>) {
     if (typeof BroadcastChannel === 'undefined') return
     channel = new BroadcastChannel(SYNC_CHANNEL_NAME)
     channel.addEventListener('message', onMessage)
+    window.addEventListener('keydown', handleSave)
     requestState()
     reconnectTimer = window.setInterval(() => {
       if (!connected.value) {
@@ -286,12 +323,13 @@ export function usePanelWindowClient(panelId: Ref<string>) {
       () => editorStore.selectedNodeId,
       (nodeId) => {
         if (applyingRemote) return
-        post({ type: 'selection', nodeId })
+        post({ type: 'selection', nodeId, sceneId: syncedSceneId.value })
       },
     )
   })
 
   onUnmounted(() => {
+    window.removeEventListener('keydown', handleSave)
     if (patchTimer !== null) window.clearTimeout(patchTimer)
     if (reconnectTimer !== null) window.clearInterval(reconnectTimer)
     channel?.close()

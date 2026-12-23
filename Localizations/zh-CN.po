@@ -90,6 +90,15 @@ msgstr "场景编辑器"
 msgid "Editor.NewScene"
 msgstr "新建场景"
 
+msgid "characterControl.jsEffect"
+msgstr "此动作支持预览、桌面 JS 和 Web 播放器，原生导出暂不支持。"
+
+msgid "characterControl.jsOverlay"
+msgstr "原生导出支持切换立绘。表情预设、气泡和图标仅支持预览、桌面 JS 和 Web 播放器。"
+
+msgid "shortcuts.newSceneConfirm"
+msgstr "新建场景并放弃当前未保存的修改？"
+
 #. Menu item or button to open an existing project
 #: js/app.js
 msgid "Editor.OpenProject"

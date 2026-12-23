@@ -550,6 +550,7 @@ async function pruneUnusedProjectFiles(files, manifest, playerInterface) {
     const lower = file.relativePath.toLowerCase()
     if (lower.startsWith('scripts/main/') && lower.endsWith('.lor')
       || lower === 'assets/characters/manifest.resona'
+      || lower === 'assets/emoji/manifest.resona'
       || lower.startsWith('ui/theme/')
       || lower.startsWith('locales/')
       || lower === 'project.tlor') {
@@ -568,7 +569,7 @@ async function pruneUnusedProjectFiles(files, manifest, playerInterface) {
       pruned.push(p)
       continue
     }
-    const isPrunableAsset = (lower.startsWith('assets/') && lower !== 'assets/characters/manifest.resona' && !lower.startsWith('assets/customscripts/'))
+    const isPrunableAsset = (lower.startsWith('assets/') && !['assets/characters/manifest.resona', 'assets/emoji/manifest.resona'].includes(lower) && !lower.startsWith('assets/customscripts/'))
       || (lower.startsWith('ui/') && !lower.startsWith('ui/theme/') && !/^ui\/images\/icon\.(ico|icns|png)$/i.test(p))
     if (!isPrunableAsset || referenced.has(p)) {
       kept.push(file)

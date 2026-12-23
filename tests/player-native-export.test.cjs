@@ -179,7 +179,11 @@ test('preflight locates incompatible media, malformed choices, unsupported event
     ['EventNode', { subType: 'playVideo' }, /playVideo/],
     ['EndNode', { eventType: 'jump_to_scene', sceneId: 'missing' }, /目标场景/],
     ['EndNode', { eventType: 'unsupported' }, /start\/b.*unsupported/],
-    ['CharacterControlNode', { characterControls: [{ slot: '1', mode: 'rotate180' }] }, /start\/b.*rotate180/],
+    ...['rotate180', 'moveReturn', 'exitLeft', 'exitRight', 'shakeFallExit'].map(mode =>
+      ['CharacterControlNode', { characterControls: [{ slot: '1', mode }] }, new RegExp('start/b.*' + mode, 'i')]),
+    ...['expressionPreset', 'expressionBalloon', 'expressionIcon'].map(key =>
+      ['CharacterControlNode', { characterControlsJson: JSON.stringify([{ slot: '1', mode: 'expression', [key]: 'bang' }]) },
+        new RegExp('start/b.*' + key)]),
     ['CharacterControlNode', { characterControlsJson: [{ slot: '2', action: 'move', toPosition: 'invalid' }] }, /start\/b.*invalid/],
     ['CustomEventNode', { vnScript: '../Outside.vnscript' }, /无效/],
     ['CustomEventNode', { vnScript: 'VNScripts/Missing.vnscript' }, /Missing/],

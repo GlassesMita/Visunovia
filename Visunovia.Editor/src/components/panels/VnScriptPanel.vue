@@ -14,8 +14,8 @@
           v-model="newName"
           class="create-input"
           placeholder="脚本名，回车确认"
-          @keyup.enter="confirmCreate"
-          @keyup.esc="creating = false"
+          @keydown.enter="!isComposingKey($event) && !$event.repeat && !busy && confirmCreate()"
+          @keydown.esc="!isComposingKey($event) && (creating = false)"
         />
       </div>
 
@@ -68,14 +68,14 @@
         <button type="button" class="action" :disabled="busy || compiling || !bundleAvailable" @click="toggleExecution">
           {{ executionEnabled ? '停用脚本执行' : '启用脚本执行' }}
         </button>
-        <button type="button" class="action" :disabled="!selectedId || busy || compiling" @click="compile">
+        <button type="button" class="action" :disabled="!selectedId || busy || compiling || dirty" :title="dirty ? '请先保存并编译修改' : shortcutLabel('Ctrl+Shift+B')" @click="compile">
           {{ compiling ? '编译中…' : '编译' }}
         </button>
         <button
           type="button"
           class="action primary"
-          :disabled="!selectedId || !dirty || busy"
-          title="Ctrl+S"
+          :disabled="!selectedId || !dirty || busy || compiling"
+          :title="shortcutLabel('Ctrl+S')"
           @click="save"
         >保存并编译</button>
       </header>
@@ -126,6 +126,7 @@ import type { VnScriptDiagnostic, VnScriptEntry, VnScriptListResult, VnScriptSch
 import { ASSET_KINDS } from '@/script/vnscriptInspector.mjs'
 import { applyVnScriptMarkers, registerVnScriptLanguage, VNSCRIPT_LANGUAGE_ID } from '@/script/vnscriptMonaco'
 import { registerScriptWorkspaceCommands, type ScriptWorkspaceCommand } from '@/script/workspaceCommands'
+import { isComposingKey, matchesShortcut, shortcutLabel } from '@/utils/editorShortcuts'
 import VnScriptInspector from './VnScriptInspector.vue'
 
 const entries = ref<VnScriptEntry[]>([])
@@ -235,7 +236,7 @@ async function refresh(resetRetries = true) {
 
 async function select(id: string) {
   if (dirty.value && selectedId.value && selectedId.value !== id) {
-    setStatus('当前脚本有未保存修改，先 Ctrl+S 保存再切换')
+    setStatus('当前脚本有未保存修改，先 ' + shortcutLabel('Ctrl+S') + ' 保存再切换')
     return
   }
   selectedId.value = id
@@ -567,34 +568,27 @@ function initEditor() {
   })
   editorVersion.value = model.getVersionId()
 
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => {
-    void save()
-  })
-  editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyB, () => {
-    void compile()
-  })
 }
 
 // Chromium 把 Ctrl+S 当「保存网页」在浏览器层吃掉，Monaco 的绑定可能收不到：
 // 在窗口的捕获阶段先兜住，但只在脚本编辑器有焦点时生效，别抢其它面板的快捷键。
 function onWindowKeydown(event: KeyboardEvent) {
   if (!editor?.hasTextFocus() || tab.value !== 'code') return
-  const key = event.key.toLowerCase()
-  if (key === 'f' && event.shiftKey && event.altKey && !event.ctrlKey && !event.metaKey) {
+  if (matchesShortcut(event, 'Shift+Alt+F')) {
     event.preventDefault()
     event.stopPropagation()
     void runWorkspaceCommand('format')
     return
   }
-  if (!(event.ctrlKey || event.metaKey)) return
-  if (key === 's' && !event.shiftKey && !event.altKey) {
+  if (matchesShortcut(event, 'Ctrl+S')) {
     event.preventDefault()
     event.stopPropagation()
     void save()
-  } else if (key === 'b' && event.shiftKey) {
+  } else if (matchesShortcut(event, 'Ctrl+Shift+B')) {
     event.preventDefault()
     event.stopPropagation()
-    void compile()
+    if (dirty.value) setStatus('请先按 ' + shortcutLabel('Ctrl+S') + ' 保存并编译修改')
+    else void compile()
   }
 }
 
@@ -604,7 +598,12 @@ watch(tab, (value) => {
 
 onMounted(async () => {
   initEditor()
-  unregisterWorkspaceCommands = registerScriptWorkspaceCommands('vnscript', { canRun: canRunWorkspaceCommand, run: runWorkspaceCommand })
+  unregisterWorkspaceCommands = registerScriptWorkspaceCommands('vnscript', {
+    canRun: canRunWorkspaceCommand,
+    run: runWorkspaceCommand,
+    dirtyVersion: () => dirty.value ? selectedId.value + ':' + editorVersion.value : '',
+    saveAll: save,
+  })
   window.addEventListener('keydown', onWindowKeydown, true)
   window.addEventListener('visunovia:theme-applied', syncVnScriptMonacoTheme)
   await refresh()

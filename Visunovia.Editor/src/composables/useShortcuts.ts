@@ -1,610 +1,222 @@
-import { nextTick, onMounted, onUnmounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { nextTick, onMounted, onUnmounted, watch } from 'vue'
+import type { Editor } from '@baklavajs/core'
 import { useEditorStore } from '@/stores/useEditorStore'
-import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
+import { useNodeGraphStore, type GraphConnection, type GraphNode } from '@/stores/useNodeGraphStore'
 import { useUndoRedoStore } from '@/stores/useUndoRedoStore'
 import { useUIStore } from '@/stores/useUIStore'
 import { getScriptWorkspaceCommands, type ScriptWorkspaceCommand } from '@/script/workspaceCommands'
-import { tSync } from '@/services/translationService'
+import { isComposingKey, matchesShortcut, openPreferencesWindow } from '@/utils/editorShortcuts'
+import { useGraphSelection } from './useGraphSelection'
+import { restoreNodePropertiesSync, useNodeOperations } from './useNodeOperations'
 
-export interface ShortcutAction {
-  action: string
-  handler: () => void
-  description: string
-  preventDefault?: boolean
+type NodeBatch = { nodes: GraphNode[]; connections: GraphConnection[] }
+
+function snapshot(batch: NodeBatch): NodeBatch {
+  return JSON.parse(JSON.stringify(batch))
 }
 
-interface ShortcutConfig {
-  key: string
-  ctrl?: boolean
-  shift?: boolean
-  alt?: boolean
-  action: ShortcutAction
-}
+// The context menu and keyboard must create the same nodes, connections and undo record.
+export function useNodeClipboard() {
+  const store = useNodeGraphStore()
+  const history = useUndoRedoStore()
+  const selection = useGraphSelection()
+  let clipboard: NodeBatch | null = null
 
-let clipboardNodes: any[] = []
-let clipboardConnections: Array<{ fromNodeId: string; fromPortKey: string; toNodeId: string; toPortKey: string }> = []
-
-export function useShortcuts() {
-  const router = useRouter()
-  const editorStore = useEditorStore()
-  const nodeGraphStore = useNodeGraphStore()
-  const undoRedoStore = useUndoRedoStore()
-  const uiStore = useUIStore()
-
-  const shortcuts: ShortcutConfig[] = [
-    {
-      key: 'o',
-      ctrl: true,
-      action: {
-        action: 'open',
-        handler: () => uiStore.openSceneManager(),
-        description: 'Open Scene',
-        preventDefault: true
-      }
-    },
-    {
-      key: 's',
-      ctrl: true,
-      shift: false,
-      action: {
-        action: 'save',
-        handler: () => editorStore.save(),
-        description: 'Save',
-        preventDefault: true
-      }
-    },
-    {
-      key: 's',
-      ctrl: true,
-      shift: true,
-      action: {
-        action: 'saveAs',
-        handler: () => uiStore.openSceneSaveAs(),
-        description: 'Save Scene As',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'F11',
-      action: {
-        action: 'toggleFullscreen',
-        handler: toggleFullscreen,
-        description: 'Toggle Fullscreen',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'z',
-      ctrl: true,
-      shift: false,
-      action: {
-        action: 'undo',
-        handler: handleUndo,
-        description: 'Undo',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'y',
-      ctrl: true,
-      action: {
-        action: 'redo',
-        handler: handleRedo,
-        description: 'Redo',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'z',
-      ctrl: true,
-      shift: true,
-      action: {
-        action: 'redo',
-        handler: handleRedo,
-        description: 'Redo (Alternative)',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'c',
-      ctrl: true,
-      action: {
-        action: 'copy',
-        handler: copySelectedNodes,
-        description: 'Copy Selected Nodes',
-        preventDefault: false
-      }
-    },
-    {
-      key: 'd',
-      ctrl: true,
-      action: {
-        action: 'duplicate',
-        handler: duplicateSelectedNodes,
-        description: 'Duplicate Selected Nodes',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'l',
-      ctrl: true,
-      shift: true,
-      action: {
-        action: 'autoLayout',
-        handler: () => nodeGraphStore.requestAutoLayout(),
-        description: 'Auto Layout Nodes',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'f',
-      action: {
-        action: 'zoomToFit',
-        handler: () => (window as any).__baklavaViewModel?.commandHandler?.executeCommand?.('ZOOM_TO_FIT_GRAPH'),
-        description: 'Zoom to Fit Graph',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'v',
-      ctrl: true,
-      action: {
-        action: 'paste',
-        handler: pasteNodes,
-        description: 'Paste Nodes',
-        preventDefault: false
-      }
-    },
-    {
-      key: 'x',
-      ctrl: true,
-      action: {
-        action: 'cut',
-        handler: cutSelectedNodes,
-        description: 'Cut Selected Nodes',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'Delete',
-      action: {
-        action: 'delete',
-        handler: deleteSelectedNodes,
-        description: 'Delete Selected Nodes',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'Backspace',
-      action: {
-        action: 'delete',
-        handler: deleteSelectedNodes,
-        description: 'Delete Selected Nodes (Backspace)',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'a',
-      ctrl: true,
-      action: {
-        action: 'selectAll',
-        handler: selectAllNodes,
-        description: 'Select All Nodes',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'n',
-      ctrl: true,
-      action: {
-        action: 'new',
-        handler: handleNew,
-        description: 'New Project',
-        preventDefault: true
-      }
-    },
-    {
-      key: 'Escape',
-      action: {
-        action: 'deselect',
-        handler: () => editorStore.selectNode(null),
-        description: 'Deselect Node',
-        preventDefault: false
-      }
-    },
-    {
-      key: ',',
-      ctrl: true,
-      action: {
-        action: 'preferences',
-        handler: () => router.push('/preferences'),
-        description: 'Open Preferences',
-        preventDefault: true
-      }
-    }
-  ]
-
-  function handleUndo() {
-    // 属性编辑/拖动是去抖提交的：先把待提交快照落进历史再判断 canUndo。
-    nodeGraphStore.commitPendingUndo()
-    if (!undoRedoStore.canUndo) return
-
-    const state = undoRedoStore.undo()
-    if (state) {
-      // DATA-1：撤销/重做后的图与磁盘不再一致，保持 dirty
-      nodeGraphStore.deserializeGraph({
-        nodes: state.nodes,
-        connections: state.connections
-      }, { markSaved: false })
-    }
+  function capture(ids: string[]): NodeBatch | null {
+    if (!ids.length) return null
+    const graph = store.serializeGraph()
+    if (!graph) return null
+    const selected = new Set(ids)
+    const nodes = graph.nodes.filter(node => selected.has(node.id))
+    if (!nodes.length) return null
+    return snapshot({
+      nodes,
+      connections: graph.connections.filter(edge => selected.has(edge.from.nodeId) && selected.has(edge.to.nodeId)),
+    })
   }
 
-  function handleRedo() {
-    if (!undoRedoStore.canRedo) return
-
-    const state = undoRedoStore.redo()
-    if (state) {
-      nodeGraphStore.deserializeGraph({
-        nodes: state.nodes,
-        connections: state.connections
-      }, { markSaved: false })
+  async function editBatch(description: string, change: (editor: Editor) => Promise<void> | void) {
+    const editor = store.editor as Editor | null
+    if (!editor || !history.isRecording || store.isRestoring || store.isLoadingScene || store.isWritingActiveSceneDocument) return
+    store.commitPendingUndo()
+    const start = store.serializeGraph()
+    if (!start) return
+    const before = snapshot(start)
+    const scene = store.currentSceneId
+    const active = () => store.editor === editor && store.currentSceneId === scene && !store.isLoadingScene
+    // Baklava emits add/remove events before the pasted node has its properties.
+    // Suppress their intermediate snapshots and commit only the complete result.
+    history.setRecording(false)
+    try {
+      await change(editor)
+    } catch (error) {
+      if (active()) store.deserializeGraph(before, { markSaved: false })
+      throw error
+    } finally {
+      history.setRecording(true)
     }
+    if (!active()) return
+    const after = store.serializeGraph()
+    if (after) history.pushState(after, description)
+  }
+
+  function insert(batch: NodeBatch | null, offset: number, description: string) {
+    if (!batch) return
+    const { nodes, connections } = snapshot(batch)
+    return editBatch(description, async editor => {
+      const copies = new Map<string, string>()
+      for (const { id, type, position, data } of nodes) {
+        const copy = store.addNode(type, { x: position.x + offset, y: position.y + offset })
+        if (!copy) throw new Error('Unknown node type ' + type)
+        copies.set(id, copy.id)
+        if (copy.inputs.subType && data.subType) copy.inputs.subType.value = data.subType
+      }
+      // A subtype change creates dynamic ports. Never write to a replacement scene.
+      await nextTick()
+      const live = new Map(editor.graph.nodes.map(node => [node.id, node]))
+      if (store.editor !== editor || store.isLoadingScene || [...copies.values()].some(id => !live.has(id))) return
+      for (const { id, type, data } of nodes) {
+        restoreNodePropertiesSync(editor, copies.get(id)!, type, data.subType, data)
+      }
+      await nextTick()
+      if (store.editor !== editor || store.isLoadingScene) return
+      for (const { from, to } of connections) {
+        const output = live.get(copies.get(from.nodeId)!)?.outputs[from.port]
+        const input = live.get(copies.get(to.nodeId)!)?.inputs[to.port]
+        if (!output || !input || !editor.graph.addConnection(output, input)) {
+          throw new Error('Could not restore connection ' + from.port + ' → ' + to.port)
+        }
+      }
+      selection.selectIds([...copies.values()])
+    })
   }
 
   function copySelectedNodes() {
-    const graph = getBaklavaGraph()
-    const selected = getSelectedBaklavaNodes()
-    if (selected.length === 0 && editorStore.selectedNodeId) {
-      const single = nodeGraphStore.nodes.find(n => n.id === editorStore.selectedNodeId)
-      if (single) {
-        clipboardNodes = [JSON.parse(JSON.stringify(single))]
-        return
-      }
-    }
-    if (selected.length > 0) {
-      // 记录克隆集合内部连线，粘贴时恢复
-      const ids = new Set(selected.map((node: any) => node.id))
-      const internalConnections = (graph?.connections || [])
-        .filter((connection: any) => ids.has(connection.from?.nodeId) && ids.has(connection.to?.nodeId))
-        .map((connection: any) => ({
-          fromNodeId: connection.from.nodeId,
-          fromPortKey: findPortKey(connection.from),
-          toNodeId: connection.to.nodeId,
-          toPortKey: findPortKey(connection.to),
-        }))
-      clipboardNodes = selected.map((node: any) => ({
-        id: node.id,
-        type: node.type,
-        position: JSON.parse(JSON.stringify(node.position)),
-        data: JSON.parse(JSON.stringify((node as any).data || {})),
-        subType: node.inputs?.subType?.value,
-        inputs: Object.fromEntries(Object.entries(node.inputs || {})
-          .filter(([key]) => key !== 'execIn' && key !== 'exec_in' && key !== 'subType')
-          .map(([key, iface]: [string, any]) => [key, iface.value])),
-      }))
-      clipboardConnections = internalConnections
-    }
+    const batch = capture(selection.selectedIds())
+    if (batch) clipboard = batch
   }
 
-  function findPortKey(interfaceRef: any): string {
-    const graph = getBaklavaGraph()
-    for (const node of graph?.nodes || []) {
-      for (const [key, iface] of Object.entries({ ...node.inputs, ...node.outputs })) {
-        if (iface === interfaceRef) return key
-      }
-    }
-    return String(interfaceRef?.name || '')
+  function duplicateSelectedNodes(ids = selection.selectedIds()) {
+    return insert(capture(ids), 40, 'Duplicate Nodes')
   }
 
-  async function duplicateSelectedNodes() {
-    const graph = getBaklavaGraph()
-    const selected = getSelectedBaklavaNodes()
-    if (!graph || selected.length === 0) return
+  function pasteNodes() {
+    return insert(clipboard, 30, 'Paste Nodes')
+  }
 
-    // 快照在克隆完成后由事件系统/手动 push 一起形成完整撤销点
-    const undoRedo = undoRedoStore
-    undoRedo.setRecording(false)
-    const idMap = new Map<string, string>()
-    const clones: any[] = []
-    // DATA-5：先把属性值快照下来（key → value），后续不再依赖 source 存活
-    const valueSnapshots = new Map<string, Record<string, unknown>>()
-
-    try {
-      const OFFSET = 40
-      for (const source of selected) {
-        const typeInfo = (window as any).__editor?.nodeTypes?.get(source.type)
-        if (!typeInfo) continue
-        const values: Record<string, unknown> = {}
-        for (const [key, iface] of Object.entries(source.inputs || {})) {
-          if (key === 'execIn' || key === 'exec_in' || key === 'subType') continue
-          values[key] = (iface as any)?.value
-        }
-        const clone: any = new typeInfo.type()
-        clone.id = `dup-${source.id}-${Math.random().toString(36).slice(2, 8)}`
-        clone.position = { x: source.position.x + OFFSET, y: source.position.y + OFFSET }
-        for (const iface of Object.values(clone.inputs || {})) (iface as any).nodeId = clone.id
-        for (const iface of Object.values(clone.outputs || {})) (iface as any).nodeId = clone.id
-        if (source.inputs?.subType && clone.inputs?.subType) {
-          ;(clone.inputs.subType as any).value = source.inputs.subType.value
-        }
-        ;(clone as any).data = JSON.parse(JSON.stringify((source as any).data || {}))
-        graph.addNode(clone)
-        const proxy = graph.nodes.find((candidate: any) => candidate.id === clone.id)
-        idMap.set(source.id, proxy.id)
-        valueSnapshots.set(proxy.id, values)
-        clones.push({ source, clone: proxy })
-      }
-    } finally {
-      undoRedo.setRecording(true)
-    }
-
-    // 动态节点接口重建完成后恢复属性值与克隆集合内部连线。
-    // 旧实现固定等 60 ms；改为「立刻写 + 下一帧复核」，并跳过已被撤销/切场景
-    // 删除的节点，避免把属性写到已经不存在的克隆上。
-    const applyValues = () => {
-      for (const { clone } of clones) {
-        const live: any = graph.nodes.find((node: any) => node.id === clone.id)
-        if (!live) continue
-        for (const [key, value] of Object.entries(valueSnapshots.get(clone.id) || {})) {
-          const target = live.inputs?.[key]
-          if (target) (target as any).value = value
-        }
-      }
-    }
-    applyValues()
-    await nextTick()
-    applyValues()
-
-    for (const connection of [...(graph.connections || [])]) {
-      const cloneFromId = idMap.get(connection.from?.nodeId)
-      const cloneToId = idMap.get(connection.to?.nodeId)
-      if (!cloneFromId || !cloneToId) continue
-      const cloneFrom = graph.nodes.find((node: any) => node.id === cloneFromId)
-      const cloneTo = graph.nodes.find((node: any) => node.id === cloneToId)
-      if (!cloneFrom || !cloneTo) continue
-      const fromPort = Object.values(cloneFrom?.outputs || {}).find((candidate: any) => candidate === connection.from)
-      const toPort = Object.values(cloneTo?.inputs || {}).find((candidate: any) => candidate === connection.to)
-      if (fromPort && toPort) graph.addConnection(fromPort, toPort)
-    }
-    graph.selectedNodes = clones.map(({ clone }) => graph.nodes.find((node: any) => node.id === clone.id)).filter(Boolean)
-    if (graph.selectedNodes[0]) editorStore.selectNode(graph.selectedNodes[0].id)
-    const snapshot = nodeGraphStore.serializeGraph()
-    if (snapshot) undoRedo.pushState(snapshot, 'Duplicate Nodes')
-    nodeGraphStore.markDirty()
+  function deleteSelectedNodes(ids = selection.selectedIds()) {
+    if (!ids.length) return
+    return editBatch('Remove Nodes', () => {
+      selection.selectNode(null)
+      for (const id of ids) store.removeNode(id)
+    })
   }
 
   function cutSelectedNodes() {
-    if (!editorStore.selectedNodeId) return
-
-    copySelectedNodes()
-    deleteSelectedNodes()
+    const ids = selection.selectedIds()
+    const batch = capture(ids)
+    if (!batch) return
+    clipboard = batch
+    return deleteSelectedNodes(ids)
   }
 
-  async function pasteNodes() {
-    if (clipboardNodes.length === 0) return
+  return { copySelectedNodes, duplicateSelectedNodes, pasteNodes, deleteSelectedNodes, cutSelectedNodes }
+}
 
-    // 不在粘贴前手动压栈：addNode 事件会为每个节点压入「变更后」状态。
-    // 旧实现先压一次当前状态，导致撤销出现空步/重复状态。
-    const idMap = new Map<string, any>()
-    const pending: Array<{ nodeId: string; inputs: Record<string, unknown> }> = []
-    clipboardNodes.forEach((nodeData, index) => {
-      const newNode = nodeGraphStore.addNode(nodeData.type, {
-        x: nodeData.position.x + 30 * (index + 1),
-        y: nodeData.position.y + 30 * (index + 1)
-      })
+const scriptKeys: Record<string, ScriptWorkspaceCommand> = {
+  'Ctrl+S': 'save',
+  'Ctrl+Z': 'undo',
+  'Ctrl+Shift+Z': 'redo',
+  'Ctrl+Y': 'redo',
+  'Ctrl+A': 'selectAll',
+  'Shift+Alt+F': 'format',
+}
 
-      if (newNode) {
-        idMap.set(nodeData.id, newNode.id)
-        // 恢复子类型与属性接口值（动态节点需先设子类型再等接口重建）
-        const graph = getBaklavaGraph()
-        const proxy = graph?.nodes.find((candidate: any) => candidate.id === newNode.id)
-        if (proxy) {
-          if (nodeData.subType && proxy.inputs?.subType) proxy.inputs.subType.value = nodeData.subType
-          ;(proxy as any).data = JSON.parse(JSON.stringify(nodeData.data || {}))
-          pending.push({ nodeId: newNode.id, inputs: nodeData.inputs || {} })
-        }
-        editorStore.selectNode(newNode.id)
-      }
-    })
+const overlays = [
+  '[data-modal-overlay]', '[aria-modal="true"]', '.native-free-select__dropdown',
+  '.menu-dropdown', '.dock-context-menu', '.visunovia-node-context-menu',
+  '.asset-context-menu', '.console-context-menu', '.script-language-menu',
+].join(',')
 
-    // DATA-5：粘贴同样不再用固定 60/120 ms 等接口重建，改为
-    // 「立刻写 + nextTick 后对活节点复核」，节点已被删除就跳过。
-    const applyValues = () => {
-      const graph = getBaklavaGraph()
-      if (!graph) return
-      for (const { nodeId, inputs } of pending) {
-        const live: any = graph.nodes.find((node: any) => node.id === nodeId)
-        if (!live) continue
-        for (const [key, value] of Object.entries(inputs)) {
-          if (live.inputs?.[key]) live.inputs[key].value = value
-        }
-      }
+export function useShortcuts() {
+  const editor = useEditorStore()
+  const graph = useNodeGraphStore()
+  const ui = useUIStore()
+  const { newGraph } = useNodeOperations()
+  const selection = useGraphSelection()
+  const clipboard = useNodeClipboard()
+
+  // Mouse/box selection originates inside Baklava. Keep a live primary node for
+  // the inspector, including when undo or scene loading replaces the graph.
+  watch(selection.selectedIds, ids => {
+    if (!editor.selectedNodeId || !ids.includes(editor.selectedNodeId)) {
+      editor.selectNode(ids[0] ?? null)
     }
-    const restoreConnections = () => {
-      const graph = getBaklavaGraph()
-      if (!graph || clipboardConnections.length === 0) return
-      for (const connection of clipboardConnections) {
-        const fromId = idMap.get(connection.fromNodeId)
-        const toId = idMap.get(connection.toNodeId)
-        if (!fromId || !toId) continue
-        const fromNode = graph.nodes.find((node: any) => node.id === fromId)
-        const toNode = graph.nodes.find((node: any) => node.id === toId)
-        const fromPort = fromNode?.outputs?.[connection.fromPortKey]
-        const toPort = toNode?.inputs?.[connection.toPortKey]
-        if (fromPort && toPort) graph.addConnection(fromPort, toPort)
-      }
-    }
+  })
 
-    applyValues()
-    await nextTick()
-    applyValues()
-    restoreConnections()
-    nodeGraphStore.markDirty()
+  const commands: Record<string, () => unknown> = {
+    'Ctrl+O': () => ui.openSceneManager(),
+    'Ctrl+S': () => editor.save(),
+    'Ctrl+Shift+S': () => ui.openSceneSaveAs(),
+    'Ctrl+,': openPreferencesWindow,
+    'Ctrl+N': newGraph,
+    'F11': () => document.fullscreenElement
+      ? document.exitFullscreen() : document.documentElement.requestFullscreen(),
+    'Ctrl+Z': () => editor.undo(),
+    'Ctrl+Shift+Z': () => editor.redo(),
+    'Ctrl+Y': () => editor.redo(),
+    'Ctrl+C': clipboard.copySelectedNodes,
+    'Ctrl+D': clipboard.duplicateSelectedNodes,
+    'Ctrl+V': clipboard.pasteNodes,
+    'Ctrl+X': clipboard.cutSelectedNodes,
+    'Ctrl+Shift+L': () => graph.requestAutoLayout(),
+    'F': () => (window as any).__baklavaViewModel?.commandHandler?.executeCommand?.('ZOOM_TO_FIT_GRAPH'),
+    'Delete': clipboard.deleteSelectedNodes,
+    'Backspace': clipboard.deleteSelectedNodes,
+    'Ctrl+A': () => selection.selectIds(graph.editor?.graph.nodes.map(node => node.id) ?? []),
+    'Escape': () => selection.selectNode(null),
   }
 
-  function deleteSelectedNodes() {
-    if (hasPanelShortcutFocus()) return
-
-    const graph = getBaklavaGraph()
-    const selectedNodes = getSelectedBaklavaNodes()
-
-    if (graph && selectedNodes.length > 0) {
-      // removeNode 事件会为每个节点压入「变更后」状态，不再手动先压一次。
-      for (const node of selectedNodes) {
-        if (graph.nodes?.includes(node)) {
-          graph.removeNode(node)
-        }
-      }
-
-      graph.selectedNodes = []
-      editorStore.selectNode(null)
-      nodeGraphStore.markDirty()
-      return
-    }
-
-    if (!editorStore.selectedNodeId) return
-
-    nodeGraphStore.removeNode(editorStore.selectedNodeId)
-    editorStore.selectNode(null)
-  }
-
-  function selectAllNodes() {
-    const graph = getBaklavaGraph()
-    if (graph?.nodes && graph?.selectedNodes) {
-      graph.selectedNodes = [...graph.nodes]
-      return
-    }
-
-    if (nodeGraphStore.nodes.length > 0) {
-      editorStore.selectNode(nodeGraphStore.nodes[0].id)
-    }
-  }
-
-  function getBaklavaGraph(): any | null {
-    return (window as any).__baklavaViewModel?.displayedGraph || (window as any).__editor?.graph || null
-  }
-
-  function getSelectedBaklavaNodes(): any[] {
-    const graph = getBaklavaGraph()
-    if (!graph?.selectedNodes) return []
-    return [...graph.selectedNodes]
-  }
-
-  function handleNew() {
-    if (confirm(tSync('shortcuts.newProjectConfirm', 'Create new project? Unsaved changes will be lost.'))) {
-      nodeGraphStore.deserializeGraph({ nodes: [], connections: [] })
-      // BUG-NEW-1：新建后必须解除「当前场景」绑定。旧实现保留了 currentSceneId，
-      // 于是新建文档里的第一次编辑会让自动保存把这张（几乎是空的）图写回
-      // 上一个场景文件，直接覆盖掉正在编辑的 chapter_01。
-      nodeGraphStore.currentSceneId = null
-      nodeGraphStore.markClean()
-      editorStore.currentFileName = 'Untitled'
-      // DATA-4：空图也要有基线，否则新建后的第一个编辑无法撤销
-      undoRedoStore.initializeWithState({ nodes: [], connections: [] })
-      editorStore.selectNode(null)
-    }
-  }
-
-  async function toggleFullscreen() {
-    try {
-      if (document.fullscreenElement) {
-        await document.exitFullscreen()
-      } else {
-        await document.documentElement.requestFullscreen()
-      }
-    } catch (error) {
-      console.warn('[Shortcuts] Fullscreen toggle failed:', error)
-    }
-  }
-
-  function hasPanelShortcutFocus(): boolean {
-    const activeElement = document.activeElement
-    if (!activeElement) return false
-
-    const tagName = activeElement.tagName
-    const isInput = tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT'
-    const isContentEditable = (activeElement as HTMLElement).isContentEditable
-
-    return isInput || isContentEditable || Boolean(activeElement.closest('.monaco-editor, .project-panel'))
-  }
-
-  function matchesShortcut(event: KeyboardEvent, shortcut: ShortcutConfig): boolean {
-    if (event.key.toLowerCase() !== shortcut.key.toLowerCase()) return false
-    if (shortcut.ctrl !== undefined && event.ctrlKey !== shortcut.ctrl) return false
-    if (shortcut.shift !== undefined && event.shiftKey !== shortcut.shift) return false
-    if (shortcut.alt !== undefined && event.altKey !== shortcut.alt) return false
-
-    return true
-  }
-
-  function getScriptShortcut(event: KeyboardEvent): ScriptWorkspaceCommand | undefined {
-    const key = event.key.toLowerCase()
-    if (key === 'f' && event.shiftKey && event.altKey && !event.ctrlKey && !event.metaKey) return 'format'
-    if (!(event.ctrlKey || event.metaKey) || event.altKey) return
-    if (key === 'z') return event.shiftKey ? 'redo' : 'undo'
-    if (event.shiftKey) return
-    if (key === 's') return 'save'
-    if (key === 'y') return 'redo'
-    if (key === 'a') return 'selectAll'
-  }
+  const graphBindings = Object.keys(commands)
+  const scriptBindings = [...Object.keys(scriptKeys), 'Ctrl+O', 'Ctrl+,', 'F11']
 
   function handleKeyDown(event: KeyboardEvent) {
-    if (hasPanelShortcutFocus()) return
-    if ((event.ctrlKey || event.metaKey) && ['c', 'x'].includes(event.key.toLowerCase()) && !window.getSelection()?.isCollapsed) return
-    // 菜单打开时 Esc 交给 MenuBar 关闭菜单，Delete/Backspace 不能删后台节点。
-    if (document.querySelector('.menu-bar .menu-dropdown')
-      && ['Escape', 'Delete', 'Backspace'].includes(event.key)) return
-    // 预览、外部变更对话框等模态浮层打开时，图编辑快捷键一律让位。
-    // 新增弹窗统一标记 data-modal-overlay；已有的 role=dialog/alertdialog 也纳入守卫。
-    if (document.querySelector('[data-modal-overlay], [role="dialog"][aria-modal="true"], [role="alertdialog"][aria-modal="true"]')) return
-    const workspace = uiStore.dockLayout.center.activeTab
-    if (workspace === 'script' || workspace === 'vnscript') {
-      const command = getScriptShortcut(event)
-      const actions = getScriptWorkspaceCommands(workspace)
-      if (command && actions?.canRun(command)) {
-        event.preventDefault()
-        event.stopPropagation()
-        void Promise.resolve().then(() => actions.run(command)).catch(error => console.error('[Shortcuts]', error))
-      }
-      const key = event.key.toLowerCase()
-      const isWorkspaceWideShortcut = Boolean(event.ctrlKey && !event.shiftKey && key === 'o')
-        || (key === 'f11' && !event.ctrlKey && !event.altKey && !event.shiftKey)
-      if (!(event.ctrlKey && event.key === ',') && !isWorkspaceWideShortcut) return
+    if (event.defaultPrevented || isComposingKey(event)) return
+    const focus = document.activeElement
+    if (focus?.closest('.monaco-editor, .project-panel, [role="listbox"]') || document.querySelector(overlays)) return
+    const editingText = focus?.matches('input, textarea, select') || (focus as HTMLElement)?.isContentEditable
+    // On Windows Chromium may undo the last text field even after it lost focus.
+    if (!editingText && event.altKey && event.key === 'Backspace') {
+      event.preventDefault()
+      return
     }
-    if (nodeGraphStore.isWritingActiveSceneDocument) return
-
-    for (const shortcut of shortcuts) {
-      if (matchesShortcut(event, shortcut)) {
-        if (shortcut.action.preventDefault) {
-          event.preventDefault()
-        }
-        event.stopPropagation()
-
-        try {
-          shortcut.action.handler()
-        } catch (error) {
-          console.error(`[Shortcuts] Error executing ${shortcut.action.action}:`, error)
-        }
-
-        return
+    if (event.repeat) return
+    const workspace = ui.dockLayout.center.activeTab
+    const script = (workspace === 'script' || workspace === 'vnscript') && !ui.isPanelFloating(workspace)
+    const keys = (script ? scriptBindings : graphBindings).find(keys => matchesShortcut(event, keys))
+    if (!keys) return
+    // Save the current document without stealing native text editing or IME commands.
+    if (keys !== 'Ctrl+S' && editingText) return
+    if ((keys === 'Ctrl+C' || keys === 'Ctrl+X') && !window.getSelection()?.isCollapsed) return
+    let run = commands[keys]
+    if (script) {
+      const action = scriptKeys[keys]
+      if (action) {
+        const handler = getScriptWorkspaceCommands(workspace)
+        if (!handler?.canRun(action)) return
+        run = () => handler.run(action)
       }
+    } else if (graph.isWritingActiveSceneDocument || graph.isLoadingScene || graph.isRestoring) return
+    event.preventDefault()
+    event.stopPropagation()
+    try {
+      void Promise.resolve(run()).catch(error => console.error('[Shortcuts]', error))
+    } catch (error) {
+      console.error('[Shortcuts]', error)
     }
   }
 
-  onMounted(() => {
-    window.addEventListener('keydown', handleKeyDown, true)
-  })
-
-  onUnmounted(() => {
-    window.removeEventListener('keydown', handleKeyDown, true)
-  })
-
-  return {
-    shortcuts,
-    copySelectedNodes,
-    pasteNodes,
-    cutSelectedNodes,
-    deleteSelectedNodes
-  }
+  onMounted(() => window.addEventListener('keydown', handleKeyDown, true))
+  onUnmounted(() => window.removeEventListener('keydown', handleKeyDown, true))
+  return clipboard
 }

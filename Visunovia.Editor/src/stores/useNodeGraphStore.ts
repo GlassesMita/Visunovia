@@ -1,9 +1,11 @@
 import { defineStore } from 'pinia'
-import { ref, computed } from 'vue'
+import { ref, computed, toRaw } from 'vue'
 import type { Editor } from '@baklavajs/core'
 import { sceneGraphApi } from '@/api'
 import { useUndoRedoStore } from './useUndoRedoStore'
+import { useEditorStore } from './useEditorStore'
 import { normalizeAssetProperties } from '@/utils/assetPaths'
+import { defaultPreferences, editorPreferences, snapPosition } from '@/utils/editorPreferences'
 import {
   extractNodeType,
   normalizeNodeType,
@@ -43,8 +45,9 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
   // 当前会话内是否见过非空场景：用于识别"空图写盘"事故
   const hasSeenNonEmptyScene = ref(false)
 
-  const autoSaveEnabled = ref(true)
-  const autoSaveInterval = ref(30000)
+  // Wait for the current profile before allowing any writes, including on hide.
+  const autoSaveEnabled = ref(false)
+  const autoSaveInterval = ref(defaultPreferences.autoSaveInterval * 1000)
   const isRestoring = ref(false)
   /** 自动保存请求计数器：Toolbar/菜单只发请求，由 BaklavaEditor 结合真实 DOM 尺寸执行 */
   const autoLayoutRequest = ref(0)
@@ -72,7 +75,29 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
   const nodeCount = computed(() => nodes.value.length)
   const connectionCount = computed(() => connections.value.length)
 
+  function clearSelection() {
+    const graph = editor.value?.graph as any
+    if (graph?.selectedNodes) graph.selectedNodes = []
+    useEditorStore().selectNode(null)
+  }
+
+  function detachScene() {
+    cancelPendingUndo()
+    clearSelection()
+    currentSceneId.value = null
+    sceneRevision.value = null
+    sceneConfig.value = {}
+    blueprintOriginY.value = null
+    hasSeenNonEmptyScene.value = false
+    const document = useEditorStore()
+    document.currentFileName = 'Untitled'
+    document.error = null
+    useUndoRedoStore().clearHistory()
+  }
+
   function initializeEditor(editorInstance: Editor) {
+    // A fresh Baklava canvas must never inherit the previous document's save target.
+    if (editor.value && toRaw(editor.value) !== toRaw(editorInstance)) detachScene()
     editor.value = editorInstance
 
     editorInstance.graph.events.addNode.subscribe(editorInstance, () => {
@@ -112,6 +137,7 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
 
   function captureUndoState(description: string) {
     const undoRedoStore = useUndoRedoStore()
+    if (!undoRedoStore.isRecording) return
     const serialized = serializeGraph()
     if (serialized) {
       undoRedoStore.pushState(serialized, description)
@@ -156,7 +182,7 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
   }
 
   function startAutoSaveTimer() {
-    if (autoSaveTimer !== null) return
+    if (!autoSaveEnabled.value || autoSaveTimer !== null) return
 
     autoSaveTimer = setInterval(() => {
       if (autoSaveEnabled.value && isDirty.value && currentSceneId.value
@@ -182,6 +208,7 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
   }
 
   async function performAutoSave() {
+    if (!autoSaveEnabled.value) return
     const sceneId = currentSceneId.value
     if (!sceneId || !editor.value || saveInFlight.value || isWritingActiveSceneDocument.value) return
     // 双重检查：定时器触发瞬间可能正处于场景切换/加载中途
@@ -205,6 +232,7 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
       // 两条写路径不一致的后果是「自动保存一次、重开场景整张图下移一次」，
       // 而且每会话累计漂移。这里改为直接复用与手动保存完全相同的序列化。
       const { serializeSceneForSave } = await import('../composables/useNodeOperations')
+      if (!autoSaveEnabled.value) return
       const graphData = editor.value ? serializeSceneForSave(editor.value as any, sceneId) : null
       if (!graphData) return
       // 序列化后场景已经切换（恢复了其他场景）时放弃本次保存，避免用旧场景内容覆盖新场景
@@ -225,6 +253,7 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
           ...(graphData.sceneConfig || {}),
         },
       })
+      if (currentSceneId.value !== sceneId) return
       const saved = (response as any)?.data?.data ?? (response as any)?.data
       if (saved && typeof saved === 'object' && typeof saved.revision === 'string') {
         sceneRevision.value = saved.revision
@@ -336,7 +365,7 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
    */
   function findFreeNodePosition(): { x: number; y: number } {
     const graph = editor.value?.graph as any
-    const defaultWidth = 236
+    const defaultWidth = editorPreferences.value.defaultNodeSize
     const defaultHeight = 150
     const gapX = 72
     const gapY = 48
@@ -345,7 +374,7 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
 
     const selected = graph?.selectedNodes?.[0]
     if (selected?.position) {
-      return { x: Number(selected.position.x || 0) + defaultWidth + gapX, y: Number(selected.position.y || 0) }
+      return { x: Number(selected.position.x || 0) + Number(selected.width || defaultWidth) + gapX, y: Number(selected.position.y || 0) }
     }
 
     const occupied = (graph?.nodes || []).map((node: any) => ({
@@ -379,7 +408,8 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     const nodeTypeInfo = editor.value.nodeTypes.get(type)
     if (nodeTypeInfo) {
       const node = new nodeTypeInfo.type()
-      node.position = position || findFreeNodePosition()
+      const freePosition = position ?? findFreeNodePosition()
+      node.position = !position && editorPreferences.value.snapToGrid ? snapPosition(freePosition) : freePosition
       editor.value.graph.addNode(node)
       return node
     }
@@ -408,10 +438,10 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     scheduleAutoSave()
   }
 
-  function alignNodesToGrid(gridSize = 40) {
+  function alignNodesToGrid(gridSize = editorPreferences.value.gridSize) {
     if (!editor.value) return 0
 
-    const normalizedGridSize = Math.max(1, Number(gridSize) || 40)
+    const normalizedGridSize = Math.max(1, Number(gridSize) || editorPreferences.value.gridSize)
     const graph = editor.value.graph as any
     const selectedNodes = Array.isArray(graph.selectedNodes) && graph.selectedNodes.length > 0
       ? graph.selectedNodes
@@ -421,18 +451,14 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     if (targetNodes.length === 0) return 0
 
     const movedNodes = targetNodes.filter((node: any) => {
-      const x = Math.round(Number(node.position.x || 0) / normalizedGridSize) * normalizedGridSize
-      const y = Math.round(Number(node.position.y || 0) / normalizedGridSize) * normalizedGridSize
+      const { x, y } = snapPosition(node.position, normalizedGridSize)
       return x !== node.position.x || y !== node.position.y
     })
 
     if (movedNodes.length === 0) return 0
 
     movedNodes.forEach((node: any) => {
-      node.position = {
-        x: Math.round(Number(node.position.x || 0) / normalizedGridSize) * normalizedGridSize,
-        y: Math.round(Number(node.position.y || 0) / normalizedGridSize) * normalizedGridSize,
-      }
+      node.position = snapPosition(node.position, normalizedGridSize)
     })
 
     syncNodes()
@@ -501,6 +527,8 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
   ) {
     if (!editor.value) return
 
+    cancelPendingUndo()
+    clearSelection()
     const undoRedoStore = useUndoRedoStore()
     const wasRestoring = isRestoring.value
     isRestoring.value = true
@@ -523,7 +551,9 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
           editor.value!.graph.addNode(node as any)
 
           // 先恢复子类型，让动态节点创建该类型的字段，再写入各字段的值。
-          Object.entries({ subType: nodeData.data?.subType, ...nodeData.data }).forEach(([key, value]) => {
+          const { speakerCharacterId, ...properties } = nodeData.data || {}
+          // Restore the binding last. Changes to slot/name intentionally unbind the actor.
+          Object.entries({ subType: properties.subType, ...properties, speakerCharacterId }).forEach(([key, value]) => {
             const iface = (node.inputs as any)?.[key]
             if (!iface || value === undefined) return
 
@@ -581,6 +611,8 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
   }
 
   async function restoreScene<T>(sceneId: string, restore: () => Promise<T>): Promise<T> {
+    cancelPendingUndo()
+    clearSelection()
     const previousSceneId = currentSceneId.value
     const wasRestoring = isRestoring.value
     isRestoring.value = true
@@ -650,19 +682,19 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
   }
 
   /**
-   * 立即把待保存内容落盘（不等 30 s 定时器）。
+   * 启用自动保存时立即把待保存内容落盘。
    * 返回 promise 便于调用方 await；内部复用 performAutoSave 的全套守卫。
    */
   async function flushAutoSave() {
-    if (!isDirty.value || !currentSceneId.value) return
+    if (!autoSaveEnabled.value || !isDirty.value || !currentSceneId.value) return
     await performAutoSave()
   }
 
   let unloadGuardInstalled = false
 
   /**
-   * DATA-2：自动保存是 30 s 间隔的，关窗口时最多会丢 30 s 编辑且没有任何提示。
-   * 这里在「页面隐藏」和「即将卸载」两个时机强制冲刷：
+   * DATA-2：自动保存启用时在「页面隐藏」和「即将卸载」两个时机冲刷。
+   * 关闭自动保存也要保留未保存确认框。
    *  - 隐藏：切标签/最小化时先存，缩小丢失窗口；
    *  - 卸载：尽力同步发起保存，并阻止卸载以弹出确认（主进程侧
    *    will-prevent-unload 给出原生对话框）。
@@ -712,6 +744,7 @@ export const useNodeGraphStore = defineStore('nodeGraph', () => {
     connectionCount,
 
     initializeEditor,
+    detachScene,
     syncNodes,
     syncConnections,
     addNode,

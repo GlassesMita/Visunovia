@@ -613,10 +613,12 @@ export function applyCharacterControls(runtime, controls) {
     if (!slot) continue
     const mode = String(control?.mode || control?.action || 'none').trim().toLowerCase()
     if (mode === 'none') continue
-    if (mode === 'hide') {
+    if (['hide', 'exitleft', 'exitright', 'shakefallexit'].includes(mode)) {
       runtime.characterSlots.delete(slot)
       continue
     }
+    // Transient animations act on the current actor. Never create or rebind a slot.
+    if (mode === 'rotate180' || mode === 'movereturn') continue
     const characterId = String(control?.character || control?.unmanagedCharacter || '').trim()
     if (mode === 'expression') {
       const existing = runtime.characterSlots.get(slot)

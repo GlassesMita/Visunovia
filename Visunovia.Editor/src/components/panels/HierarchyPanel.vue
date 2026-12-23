@@ -38,10 +38,12 @@ import { getNodeIcon } from '@/baklava/nodeIcons'
 import { useLocalization } from '@/composables/useLocalization'
 import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
 import { useEditorStore } from '@/stores/useEditorStore'
+import { useGraphSelection } from '@/composables/useGraphSelection'
 
 const { t } = useLocalization()
 const nodeGraphStore = useNodeGraphStore()
 const editorStore = useEditorStore()
+const selection = useGraphSelection()
 
 // 从 store 获取节点列表
 const nodes = computed(() => nodeGraphStore.nodes)
@@ -51,21 +53,11 @@ function isSelected(nodeId: string): boolean {
 }
 
 function selectNode(id: string) {
-  editorStore.selectNode(editorStore.selectedNodeId === id ? null : id)
-  syncGraphSelection(editorStore.selectedNodeId)
-}
-
-/** 层级面板与画布共用一份选中状态：点击行时同步 graph.selectedNodes */
-function syncGraphSelection(id: string | null) {
-  const graph = nodeGraphStore.editor?.graph as any
-  if (!graph?.nodes) return
-  const node = graph.nodes.find((item: any) => item.id === id)
-  graph.selectedNodes.splice(0, graph.selectedNodes.length, ...(node ? [node] : []))
+  selection.selectNode(editorStore.selectedNodeId === id ? null : id)
 }
 
 function focusNode(id: string) {
-  editorStore.selectNode(id)
-  syncGraphSelection(id)
+  selection.selectNode(id)
   const vm = (window as any).__baklavaViewModel
   const el = document.getElementById(id)
   if (!vm || !el) return

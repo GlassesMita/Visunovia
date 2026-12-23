@@ -588,7 +588,19 @@ async function createMainWindow(projectPath = '') {
   }
   mainWindow.on('resize', () => scheduleMainWindowStateSave(mainWindow))
   mainWindow.on('move', () => scheduleMainWindowStateSave(mainWindow))
-  mainWindow.on('close', () => {
+  mainWindow.on('close', (event) => {
+    // A detached script editor owns its Monaco buffers. Let it veto closing before
+    // the host is destroyed. Close one at a time so a cancellation stops the chain.
+    for (const id of ['script', 'vnscript']) {
+      const panel = floatingPanelWindows.get(id)
+      if (!panel || panel.isDestroyed()) continue
+      event.preventDefault()
+      if (!panel.__closingWithHost) {
+        panel.__closingWithHost = true
+        panel.close()
+      }
+      return
+    }
     clearTimeout(windowStateSaveTimer)
     saveMainWindowState(mainWindow).catch(error => console.warn('Failed to save window state:', error))
   })
@@ -604,7 +616,7 @@ async function createMainWindow(projectPath = '') {
       cancelId: 0,
       noLink: true,
       title: '未保存的修改',
-      message: '当前场景还有尚未保存的修改。',
+      message: '当前场景或脚本还有尚未保存的修改。',
       detail: '自动保存可能尚未完成。选择「仍然关闭」会丢失这些修改。',
     })
     if (choice === 1) event.preventDefault()
@@ -1163,6 +1175,20 @@ handleIpc('panels:open-window', async (event, payload = {}) => {
   window.setMenu(null)
   floatingPanelWindows.set(panelId, window)
   hardenWebContents(window)
+  if (panelId === 'script' || panelId === 'vnscript') {
+    window.webContents.on('will-prevent-unload', event => {
+      const choice = dialog.showMessageBoxSync(window, {
+        type: 'warning', title: '未保存的修改', buttons: ['取消', '放弃修改'],
+        defaultId: 0, cancelId: 0, noLink: true,
+        message: '脚本还有未保存的修改。取消后可以返回编辑器保存。',
+      })
+      if (choice === 1) event.preventDefault()
+      else {
+        window.__closingWithHost = false
+        window.__closingForDock = false
+      }
+    })
+  }
   window.once('ready-to-show', () => {
     if (!window.isDestroyed()) window.show()
   })
@@ -1171,10 +1197,11 @@ handleIpc('panels:open-window', async (event, payload = {}) => {
   window.on('close', () => rememberPanelWindowBounds(panelId, window))
   window.on('closed', () => {
     floatingPanelWindows.delete(panelId)
-    if (window.__closingForDock) return
     const main = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
-    // 用户直接关闭面板窗口时，主窗口需要把面板放回停靠槽，否则该面板会永久消失
-    if (main) main.webContents.send('panels:floating-closed', panelId)
+    if (main) main.webContents.send(window.__closingForDock ? 'panels:dock-back' : 'panels:floating-closed', panelId)
+    if (main && window.__closingWithHost) setImmediate(() => {
+      if (!main.isDestroyed()) main.close()
+    })
   })
 
   const entry = await resolveClientEntry()
@@ -1189,17 +1216,16 @@ handleIpc('panels:open-window', async (event, payload = {}) => {
   return { ok: true }
 })
 
-// 面板窗口请求并入主窗口：通知主窗口渲染器恢复停靠，然后关闭面板窗口
+// 只有在窗口确实关闭后才恢复停靠。取消关闭时仍由原窗口持有草稿。
 handleIpc('panels:dock-back', async (_event, payload = {}) => {
   const panelId = String(payload.panelId || '')
-  const main = mainWindow && !mainWindow.isDestroyed() ? mainWindow : null
-  if (main) main.webContents.send('panels:dock-back', panelId)
   const floating = floatingPanelWindows.get(panelId)
   if (floating && !floating.isDestroyed()) {
     floating.__closingForDock = true
     floating.close()
+  } else if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send('panels:dock-back', panelId)
   }
-  floatingPanelWindows.delete(panelId)
   return { ok: true }
 })
 

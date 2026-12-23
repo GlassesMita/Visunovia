@@ -25,7 +25,8 @@ import { restorePosition } from './restorePosition'
 import { DialogueBox, type DialogueEntry } from './dialogueBox'
 import { EventFx } from './eventFx'
 import { RollbackLog } from './rollbackLog'
-import { refreshCharacterSprites } from './characters'
+import { projectCharacterEffects, refreshCharacterSprites, resetCharacterEffects } from './characters'
+import type { ExpressionPreset } from '../core/api'
 import { normalizePlayerInterface } from '../../../Visunovia.Shared/playerInterface'
 
 /** ENG-3：场景跳转允许的最大嵌套层数。成环（A→B→A）由 jumpChain 直接拒绝，
@@ -61,6 +62,7 @@ export class GameSession {
 
   private readonly sceneGraphs = new Map<string, engine.NormalizedGraph>()
   private charactersManifest: Array<Record<string, any>> = []
+  private expressionPresets: ExpressionPreset[] = []
   private scriptDialogueQueue: Array<{ text: string; speaker: string }> = []
   private pendingCommands?: ScriptCommand[]
   private currentSceneId = ''
@@ -124,7 +126,7 @@ export class GameSession {
           console.warn('[Visunovia Player] 无法读取播放器界面:', error)
           return {}
         }),
-        playerApi.characters().catch(() => ({ characters: [] as Array<Record<string, any>> })),
+        playerApi.characters().catch(() => ({ characters: [], expressionPresets: [] })),
         playerApi.localization(this.preferredLanguage()).catch(() => ({
           translations: {} as Record<string, string>,
           languages: [] as string[],
@@ -133,6 +135,7 @@ export class GameSession {
         })),
       ])
       this.charactersManifest = characters.characters || []
+      this.expressionPresets = characters.expressionPresets || []
       game.languages = [...new Set([...UI_LANGUAGES, ...languages.languages])].sort()
       const language = this.preferredLanguage(languages.languages)
       const localization = languages.language === language
@@ -540,6 +543,7 @@ export class GameSession {
   }
 
   private stopExecution(): AbortSignal {
+    resetCharacterEffects()
     ++this.loadRequest
     this.runner?.abort()
     this.runner = null
@@ -619,6 +623,7 @@ export class GameSession {
           }
           this.runtime.characterSlots.clear()
           game.characters = []
+          resetCharacterEffects()
           this.events.restoreCharacterMotions()
           await this.runScene(next, { signal, jumpChain: chain })
           return
@@ -633,6 +638,7 @@ export class GameSession {
           if (nextScene) {
             this.runtime.characterSlots.clear()
             game.characters = []
+            resetCharacterEffects()
             this.events.restoreCharacterMotions()
             await this.runScene(nextScene, { signal, jumpChain })
             return
@@ -677,8 +683,10 @@ export class GameSession {
         this.waitInput(prompt, timeoutSeconds, sceneId, signal),
       applyEvent: (payload: Record<string, any>) => this.events.apply(payload, signal),
       applyCharacterControls: (controls: unknown) => {
+        const previous = game.characters
         engine.applyCharacterControls(this.runtime!, controls)
         refreshCharacterSprites(this.runtime!, this.charactersManifest)
+        projectCharacterEffects(previous, controls, this.expressionPresets)
       },
       preload: async ({ resourceType, resourcePath }: { resourceType: string; resourcePath: string }) => {
         if (resourcePath) await this.preloadAsset(resourceType, resourcePath, signal).catch(() => {})

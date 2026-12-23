@@ -138,6 +138,10 @@
                 <option value="shakeFallExit">左右晃动后倒地退出</option>
                 <option value="expression">表情表达</option>
               </select>
+              <small v-if="['rotate180', 'moveReturn', 'exitLeft', 'exitRight', 'shakeFallExit'].includes(activeCharacterControl.mode)">
+                {{ t('characterControl.jsEffect') }}
+              </small>
+              <small v-if="activeCharacterControl.mode === 'expression'">{{ t('characterControl.jsOverlay') }}</small>
             </div>
 
             <template v-if="activeCharacterControl.mode !== 'none'">

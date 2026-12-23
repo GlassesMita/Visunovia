@@ -52,7 +52,7 @@ test('新工程的蓝图、剧本和两种播放器读取同一份 LOR 场景配
     await welcome.locator('.wm-btn-primary').click()
     const editor = await editorWindow
     const form = editor.locator('.npm-overlay')
-    if (!await form.isVisible()) await editor.locator('.app-toolbar button[title="新建"]').click()
+    if (!await form.isVisible()) await editor.locator('.app-toolbar button[title="新建项目"]').click()
     await form.locator('#npm-project-name').fill(projectName)
     await form.locator('.npm-browse-btn').click()
     await expect(form.locator('.npm-path-input')).toHaveValue(root)

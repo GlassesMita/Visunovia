@@ -314,6 +314,36 @@ body,
 .vn-pos-center { left: 50%; transform: translateX(-50%); }
 .vn-pos-right { right: 6%; }
 
+@keyframes vn-rotate180 { from { rotate: 0deg; } to { rotate: 180deg; } }
+@keyframes vn-movereturn {
+  0%, 100% { translate: 0 0; }
+  25% { translate: -5% 0; }
+  50% { translate: 5% 0; }
+  75% { translate: -2% 0; }
+}
+@keyframes vn-exitleft { to { translate: -130vw 0; opacity: 0; } }
+@keyframes vn-exitright { to { translate: 130vw 0; opacity: 0; } }
+@keyframes vn-shakefallexit {
+  0% { translate: 0 0; rotate: 0deg; opacity: 1; }
+  15% { translate: -2.5% 0; rotate: -2deg; }
+  30% { translate: 2.5% 0; rotate: 2deg; }
+  45% { translate: -2% 0; rotate: -3deg; }
+  62% { translate: 1.5% 0; rotate: 8deg; }
+  100% { translate: 0 145%; rotate: 90deg; opacity: 0; }
+}
+
+.vn-expression {
+  position: absolute;
+  top: 12%;
+  animation: vn-expression-fade 350ms ease forwards;
+}
+.vn-expression.vn-pos-left { left: 13%; }
+.vn-expression.vn-pos-right { right: 13%; }
+.vn-expression.top-left { translate: -48% 0; }
+.vn-expression.top-right { translate: 48% 0; }
+.vn-expression img { position: absolute; object-fit: contain; }
+@keyframes vn-expression-fade { to { opacity: 0; } }
+
 /* 对话窗口 */
 .vn-dialogue-window {
   position: absolute;

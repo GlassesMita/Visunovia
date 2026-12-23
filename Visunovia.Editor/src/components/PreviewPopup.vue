@@ -177,6 +177,7 @@ import { useNodeGraphStore } from '@/stores/useNodeGraphStore'
 import { useCharacterStore } from '@/stores/useCharacterStore'
 import { useExpressionStore } from '@/stores/useExpressionStore'
 import { resolveAssetUrl } from '@/utils/assetPaths'
+import { editorPreferences } from '@/utils/editorPreferences'
 import { localizationApi, sceneGraphApi } from '@/api'
 import { getProjectTheme } from '@/api/projectApi'
 import { applyCharacterControls, GameRuntime, normalizeSceneGraph, resolveCharacterSprite, SceneRunner } from '@core'
@@ -383,6 +384,7 @@ watch(
       await nextTick()
       if (!props.visible) return
       dialogRef.value?.focus()
+      if (editorPreferences.value.fullscreenPreview) requestPreviewStageFullscreen()
       await characterStore.load().catch((error) => console.warn('[PreviewPopup] 角色配置加载失败', error))
       await expressionStore.load().catch((error) => console.warn('[PreviewPopup] 表情配置加载失败', error))
       await nextTick()
@@ -432,7 +434,7 @@ function startFullscreenRecordingPreview() {
 
 function requestPreviewStageFullscreen() {
   const target = stageRef.value
-  if (!target || document.fullscreenElement) return
+  if (!target?.requestFullscreen || document.fullscreenElement) return
   target.requestFullscreen().catch((error) => {
     console.warn('[PreviewPopup] 全屏请求失败', error)
   })
@@ -724,7 +726,8 @@ function waitForChoice(
 
 function renderDialogueNode(node: PreviewNode, entry: { speaker: string; text: string; speakerSlot?: string; emotion?: string }) {
   applyPreviewControls(getCharacterControlsForDialogue(node), node)
-  const slot = entry.speakerSlot && characterSlots.value[entry.speakerSlot]
+  const slot = entry.speakerSlot && previewRuntime.characterSlots.has(entry.speakerSlot)
+    && characterSlots.value[entry.speakerSlot]
   if (slot && entry.emotion) {
     const profile = characterStore.characters.find(character => character.id === slot.character)
     const sprite = resolveCharacterSprite(profile, entry.emotion)
@@ -791,7 +794,7 @@ function getDialogueSpeaker(node: PreviewNode) {
   const speakerSlot = String(node.data.speakerSlot ?? '').trim()
   const controls = getCharacterControlsForDialogue(node)
   if (speakerSlot === 'all') {
-    return visibleCharacters.value.map(character => character.character).filter(Boolean).join(' / ')
+    return [...previewRuntime.characterSlots.values()].map(actor => actor.characterId).filter(Boolean).join(' / ')
   }
   if (speakerSlot) {
     const controlledSpeakerSlot = controls.find((control: any) => String(control?.slot || '') === speakerSlot)
@@ -806,7 +809,8 @@ function getDialogueSpeaker(node: PreviewNode) {
     if (speakerSlot === '1' && slot6OnlyControl) {
       return String((slot6OnlyControl as any).unmanagedCharacter || (slot6OnlyControl as any).character || '').trim()
     }
-    return String(characterSlots.value[speakerSlot]?.character || '').trim()
+    // The image may still be animating offstage after the actor has left.
+    return String(previewRuntime.characterSlots.get(speakerSlot)?.characterId || '').trim()
   }
 
   const directSpeaker = String(node.data.speaker || node.data.character || '').trim()
@@ -1316,6 +1320,9 @@ function applyCharacterControlData(control: any, sourceNode: PreviewNode, nextSl
   const actor = previewRuntime.characterSlots.get(slot)
 
   if (action === 'none') return
+  if (['show', 'hide', 'exitleft', 'exitright', 'shakefallexit'].includes(action)) {
+    activeExpressions.value = activeExpressions.value.filter(item => item.slot !== slot)
+  }
   if (action === 'show' && slot !== '6' && !control.character && !control.sprite && !nextSlots[slot]) return
 
   if (action === 'expression') {
@@ -1342,7 +1349,6 @@ function applyCharacterControlData(control: any, sourceNode: PreviewNode, nextSl
   }
 
   if (action === 'exitleft' || action === 'exitright' || action === 'shakefallexit') {
-    previewRuntime.characterSlots.delete(slot)
     const existing = nextSlots[slot]
     if (existing) {
       nextSlots[slot] = {
@@ -1357,7 +1363,7 @@ function applyCharacterControlData(control: any, sourceNode: PreviewNode, nextSl
           delete updated[slot]
           characterSlots.value = updated
         }
-      }, Math.max(0, Number(control.duration || 0.6)) * 1000)
+      }, Math.max(0, leaving.duration ?? 0.6) * 1000)
     } else {
       delete nextSlots[slot]
     }
@@ -1427,10 +1433,10 @@ function showCharacterExpression(control: any, sourceNode?: PreviewNode) {
       name: layer.name,
       image: layer.image,
       imageUrl: resolveAssetUrl(layer.image, 'Emoji'),
-      x: Number(layer.x || 50),
-      y: Number(layer.y || 50),
-      width: Number(layer.width || 70),
-      height: Number(layer.height || 70),
+      x: Number(layer.x ?? 50),
+      y: Number(layer.y ?? 50),
+      width: Number(layer.width ?? 70),
+      height: Number(layer.height ?? 70),
       rotation: Number(layer.rotation || 0),
       opacity: Number(layer.opacity ?? 100),
       zIndex: Number(layer.zIndex || 0),

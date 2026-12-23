@@ -24,8 +24,10 @@ test('panel teardrop window: float console, restore on close, merge back', async
   }
   // 部分 CI/沙箱环境会注入 ELECTRON_RUN_AS_NODE=1，导致 Electron 以纯 Node 启动
   delete env.ELECTRON_RUN_AS_NODE
+  const executablePath = process.env.VISUNOVIA_PACKED_EDITOR
   const app = await electron.launch({
-    args: [path.resolve('apps/editor-desktop/main.cjs'), `--user-data-dir=${userDataDir}`],
+    executablePath,
+    args: [...(executablePath ? [] : [path.resolve('apps/editor-desktop/main.cjs')]), `--user-data-dir=${userDataDir}`],
     env,
   })
 

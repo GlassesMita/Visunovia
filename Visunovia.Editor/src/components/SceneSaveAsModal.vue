@@ -60,7 +60,7 @@ async function submit() {
       throw new Error(`场景“${sceneId}”已存在，请换一个名称。`)
     }
 
-    const saved = await saveSceneGraph(sceneId, { copyFromSceneId: nodeGraphStore.currentSceneId ?? undefined })
+    const saved = await saveSceneGraph(sceneId, { copyFromSceneId: nodeGraphStore.currentSceneId })
     if (!saved) throw new Error(editorStore.error || '另存为失败')
 
     window.dispatchEvent(new CustomEvent('visunovia:scene-list-changed'))

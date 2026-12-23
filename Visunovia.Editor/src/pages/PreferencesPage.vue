@@ -256,17 +256,21 @@
         <div class="setting-row">
           <div class="setting-label">
             <label>{{ t('settings.apiBaseUrl') || 'API Base URL' }}</label>
-            <p class="setting-desc">{{ t('settings.apiBaseUrl.desc') }}</p>
+            <p class="setting-desc">{{ desktopBackend
+              ? t('settings.desktopIpc', '桌面版通过 IPC 连接本机后端，无需配置 Web 地址。')
+              : t('settings.sameOriginApi', 'Web 版只允许同源路径，例如 /api。') }}</p>
           </div>
           <div class="setting-control">
-            <input type="text" v-model="settings.apiBaseUrl" placeholder="/api" />
+            <input type="text" v-model="settings.apiBaseUrl" placeholder="/api" :disabled="desktopBackend" />
           </div>
         </div>
 
         <div class="setting-row">
           <div class="setting-label">
             <label>{{ t('settings.requestTimeout') || 'Request Timeout' }}</label>
-            <p class="setting-desc">{{ t('settings.requestTimeout.desc') }}</p>
+            <p class="setting-desc">{{ desktopBackend
+              ? t('settings.ipcTimeout', '桌面 IPC 请求超时时间（毫秒）')
+              : t('settings.requestTimeout.desc') }}</p>
           </div>
           <div class="setting-control">
             <input type="number" v-model.number="settings.requestTimeout" min="5000" max="120000" step="5000" />
@@ -422,7 +426,8 @@ import {
   type ThemeStyle,
   type MaterialYouPalette,
 } from '@/composables/useTheme'
-import { settingsApi } from '@/api'
+import { settingsApi, isDesktopBackend } from '@/api'
+import { apiPath, defaultPreferences, normalizePreferences } from '@/utils/editorPreferences'
 import type { McpRuntimeSummary } from '@/api'
 import { useThemePacks } from '@/theme'
 import {
@@ -437,6 +442,7 @@ import {
 import type { Component } from 'vue'
 
 const { t, changeLanguage, availableLanguages } = useLocalization()
+const desktopBackend = isDesktopBackend()
 const localizationStore = useLocalizationStore()
 const { loadTheme, setTheme } = useTheme()
 
@@ -554,18 +560,9 @@ const settings = reactive({
   palette: 'purple' as MaterialYouPalette,
   placeholderCompanyName: '',
   placeholderProductName: '',
-  autoSave: false,
-  autoSaveInterval: 60,
-  gridSize: 20,
-  showGrid: true,
-  snapToGrid: true,
-  defaultZoom: '1',
-  defaultNodeSize: 200,
+  ...defaultPreferences,
   previewWidth: 1280,
   previewHeight: 720,
-  fullscreenPreview: false,
-  apiBaseUrl: '/api',
-  requestTimeout: 30000,
   mcpEnabled: false,
 })
 
@@ -622,18 +619,9 @@ function applyLoadedSettings(parsed: Record<string, any>) {
     palette: parsed.palette || parsed.Palette || settings.palette,
     placeholderCompanyName: parsed.placeholderCompanyName ?? parsed.PlaceholderCompanyName ?? settings.placeholderCompanyName,
     placeholderProductName: parsed.placeholderProductName ?? parsed.PlaceholderProductName ?? settings.placeholderProductName,
-    autoSave: parsed.autoSave ?? (Number(parsed.AutoSaveInterval) > 0 ? true : settings.autoSave),
-    autoSaveInterval: parsed.autoSaveInterval ?? parsed.AutoSaveInterval ?? settings.autoSaveInterval,
-    gridSize: parsed.gridSize ?? settings.gridSize,
-    showGrid: parsed.showGrid ?? settings.showGrid,
-    snapToGrid: parsed.snapToGrid ?? settings.snapToGrid,
-    defaultZoom: parsed.defaultZoom || settings.defaultZoom,
-    defaultNodeSize: parsed.defaultNodeSize ?? settings.defaultNodeSize,
+    ...normalizePreferences(parsed),
     previewWidth: parsed.previewWidth ?? parsed.PreviewWidth ?? settings.previewWidth,
     previewHeight: parsed.previewHeight ?? parsed.PreviewHeight ?? settings.previewHeight,
-    fullscreenPreview: parsed.fullscreenPreview ?? settings.fullscreenPreview,
-    apiBaseUrl: parsed.apiBaseUrl || settings.apiBaseUrl,
-    requestTimeout: parsed.requestTimeout ?? settings.requestTimeout,
     mcpEnabled: parsed.mcpEnabled ?? parsed.McpEnabled ?? settings.mcpEnabled,
   })
   const existing = (() => {
@@ -741,6 +729,12 @@ function onThemeChange() {
 }
 
 async function saveSettings() {
+  if (!desktopBackend && !apiPath(settings.apiBaseUrl)) {
+    saveError.value = true
+    saveMessage.value = t('settings.sameOriginApi', 'Web 版只允许同源路径，例如 /api。')
+    return
+  }
+  Object.assign(settings, normalizePreferences(settings))
   const existing = (() => {
     try {
       return JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || '{}') as Record<string, any>
@@ -755,7 +749,8 @@ async function saveSettings() {
     EditorThemePack: themePackState.editorPackId.value,
     stageThemePack: themePackState.stagePackId.value,
     StageThemePack: themePackState.stagePackId.value,
-    customThemePacks: themePackState.customPacks.value,
+    // postMessage 无法复制 Vue 代理，和偏好设置文件一样使用普通数据。
+    customThemePacks: JSON.parse(JSON.stringify(themePackState.customPacks.value)),
   }
   localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(savedSettings))
 
@@ -797,18 +792,9 @@ function resetSettings() {
   settings.palette = 'purple'
   settings.placeholderCompanyName = ''
   settings.placeholderProductName = ''
-  settings.autoSave = false
-  settings.autoSaveInterval = 60
-  settings.gridSize = 20
-  settings.showGrid = true
-  settings.snapToGrid = true
-  settings.defaultZoom = '1'
-  settings.defaultNodeSize = 200
+  Object.assign(settings, defaultPreferences)
   settings.previewWidth = 1280
   settings.previewHeight = 720
-  settings.fullscreenPreview = false
-  settings.apiBaseUrl = '/api'
-  settings.requestTimeout = 30000
   settings.mcpEnabled = false
 
   void themePackState.setEditorPack('visunovia-studio').catch(() => {})

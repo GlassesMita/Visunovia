@@ -27,6 +27,24 @@ export interface CharacterMotion extends CharacterMotionSnapshot {
   easing: string
 }
 
+export interface CharacterEffect {
+  id: number
+  mode: string
+  seconds: number
+  actor: CharacterView
+  exiting: boolean
+}
+
+export interface ExpressionOverlay {
+  id: number
+  slot: string
+  seconds: number
+  scale: number
+  corner: string
+  ratio: number
+  layers: Array<{ image: string; style: Record<string, string | number> }>
+}
+
 export interface PlayerPrefs {
   textSpeed: number
   autoSpeed: number
@@ -104,6 +122,8 @@ export const game = reactive({
   location: '',
   characters: [] as CharacterView[],
   characterMotions: {} as Record<string, CharacterMotion>,
+  characterEffects: {} as Record<string, CharacterEffect>,
+  expressionOverlays: {} as Record<string, ExpressionOverlay>,
   dialogue: {
     speaker: '',
     text: '',
